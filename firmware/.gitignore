@@ -1,0 +1,29 @@
+# PlatformIO
+.build/
+.piolibdeps/
+.pioenvs/
+.test/
+
+# Arduino IDE
+*.hex
+*.elf
+*.bin
+*.map
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*.swo
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Custom
+data/*.json
+data/*.log
