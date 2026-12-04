@@ -1,0 +1,28 @@
+# PlatformIO / Firmware
+.pio/
+firmware/.vscode/
+*.bin
+*.elf
+
+# Python / Server
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+server/mosquitto/data/
+server/mosquitto/log/
+server/pgdata/
+
+# Flutter / Mobile
+mobile/.dart_tool/
+mobile/.packages
+mobile/build/
+*.apk
+*.aab
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
