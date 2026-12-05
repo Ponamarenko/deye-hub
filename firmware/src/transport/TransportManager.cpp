@@ -32,29 +32,26 @@ bool TransportManager::switchTransport(TransportMode mode) {
   
   switch (mode) {
     case TRANSPORT_BLE: {
-      const Config& cfg = config.get();
       if (!bleTransport) {
-        bleTransport = new BleWibleTransport(cfg.getBleMac(), cfg.getBleName(), cfg.getBleKeepConnected());
+        bleTransport = new BleWibleTransport(config.getBleMac(), config.getBleName(), config.getBleKeepConnected());
       }
       currentTransport = bleTransport;
       break;
     }
     case TRANSPORT_WIFI_SOLARMAN: {
-      const Config& cfg = config.get();
       if (!solarmanTransport) {
-        solarmanTransport = new SolarmanV5Transport(cfg.getInverterIP(), cfg.getInverterSN(), cfg.getModbusSlaveId());
+        solarmanTransport = new SolarmanV5Transport(config.getInverterIP(), config.getInverterSN(), config.getModbusSlaveId());
       }
       currentTransport = solarmanTransport;
       break;
     }
     case TRANSPORT_RS485: {
-      const Config& cfg = config.get();
       if (!rs485Transport) {
         // UART1 pins: GPIO12=TX, GPIO13=RX (configurable via menuconfig)
-        rs485Serial.begin(cfg.getRs485Baud(), SERIAL_8N1, 13, 12);
+        rs485Serial.begin(config.getRs485Baud(), SERIAL_8N1, 13, 12);
         rs485Transport = new Rs485Transport(rs485Serial, -1); // -1 = auto DE/RE
-        rs485Transport->setSlaveID(cfg.getModbusSlaveId());
-        rs485Transport->setBaudRate(cfg.getRs485Baud());
+        rs485Transport->setSlaveID(config.getModbusSlaveId());
+        rs485Transport->setBaudRate(config.getRs485Baud());
       }
       currentTransport = rs485Transport;
       break;

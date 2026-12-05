@@ -102,15 +102,15 @@ void NetworkManager::loadCACert() {
     return;
   }
   
-  String caCert = caFile.readString();
-  caFile.close();
-  
-  if (wifiClient.loadCACert(caCert.c_str())) {
+  // WiFiClientSecure in Arduino ESP32 3.x uses Stream-based API
+  size_t caSize = caFile.size();
+  if (wifiClient.loadCACert(caFile, caSize)) {
     Serial.println("CA certificate loaded successfully");
   } else {
     Serial.println("Failed to load CA certificate");
     wifiClient.setInsecure();
   }
+  caFile.close();
 }
 
 void NetworkManager::connectMQTT() {
@@ -194,9 +194,9 @@ void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int 
   }
 }
 
-bool NetworkManager::publishTelemetry(const JsonDocument& telemetry) {
+bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
   if (!mqttConnected) {
-    return writeOfflineRecord("telemetry", telemetry);
+    return writeOfflineRecord("telemetry", telemetry, false);
   }
   
   const Config& cfg = config.get();
@@ -208,12 +208,12 @@ bool NetworkManager::publishTelemetry(const JsonDocument& telemetry) {
   bool result = mqttClient.publish(topic.c_str(), payload.c_str(), false);
   if (!result) {
     Serial.println("Failed to publish telemetry, buffering offline");
-    return writeOfflineRecord("telemetry", telemetry);
+    return writeOfflineRecord("telemetry", telemetry, false);
   }
   return true;
 }
 
-bool NetworkManager::publishSettings(const JsonDocument& settings) {
+bool NetworkManager::publishSettings(JsonVariantConst settings) {
   if (!mqttConnected) {
     return writeOfflineRecord("settings", settings, true);
   }
@@ -232,7 +232,7 @@ bool NetworkManager::publishSettings(const JsonDocument& settings) {
   return true;
 }
 
-bool NetworkManager::publishStatus(const String& status, const JsonDocument& extra) {
+bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra) {
   if (!mqttConnected && status != "offline") {
     // Don't buffer status messages except final offline
     return false;
@@ -245,15 +245,20 @@ bool NetworkManager::publishStatus(const String& status, const JsonDocument& ext
   doc["online"] = (status == "online");
   doc["fw"] = "1.0.0";
   doc["transport"] = cfg.transport_mode;
-  config["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   
   if (!extra.isNull()) {
-    for (JsonPair kv : extra) {
-      doc[kv.key()] = kv.value();
+    // JsonVariantConst doesn't support range-based for directly
+    // Convert to JsonObjectConst if possible
+    if (extra.is<JsonObjectConst>()) {
+      JsonObjectConst obj = extra.as<JsonObjectConst>();
+      for (JsonPairConst kv : obj) {
+        doc[kv.key().c_str()] = kv.value();
+      }
     }
   }
   
@@ -264,7 +269,7 @@ bool NetworkManager::publishStatus(const String& status, const JsonDocument& ext
   return mqttClient.publish(topic.c_str(), payload.c_str(), retain);
 }
 
-bool NetworkManager::writeOfflineRecord(const char* type, const JsonDocument& data, bool retain) {
+bool NetworkManager::writeOfflineRecord(const char* type, JsonVariantConst data, bool retain) {
   if (getOfflineRecordCount() >= MAX_OFFLINE_RECORDS) {
     // Remove oldest record (FIFO)
     removeOfflineRecord(0);

@@ -29,7 +29,7 @@ public:
   ~TransportManager();
   
   bool initialize();
-  void switchTransport(TransportMode mode);
+  bool switchTransport(TransportMode mode);
   
   IModbusTransport* getTransport() { return currentTransport; }
   TransportMode getCurrentMode() const { return currentMode; }

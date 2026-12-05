@@ -4,6 +4,8 @@
 #include <PubSubClient.h>
 #include <WiFiClientSecure.h>
 #include <LittleFS.h>
+#include <ESPmDNS.h>
+#include <ArduinoJson.h>
 #include "../config/ConfigManager.h"
 
 class NetworkManager {
@@ -39,7 +41,7 @@ private:
   void loadCACert();
   void handleMQTTMessage(char* topic, byte* payload, unsigned int length);
   void drainOfflineBuffer();
-  bool writeOfflineRecord(const char* topic, const char* payload, bool retain);
+  bool writeOfflineRecord(const char* type, JsonVariantConst data, bool retain);
   bool readOfflineRecord(OfflineRecord& record, size_t index);
   void removeOfflineRecord(size_t index);
   size_t getOfflineRecordCount();
@@ -55,9 +57,9 @@ public:
   bool isFullyConnected() const { return wifiConnected && mqttConnected; }
   
   // Publishing
-  bool publishTelemetry(const JsonDocument& telemetry);
-  bool publishSettings(const JsonDocument& settings);
-  bool publishStatus(const String& status, const JsonDocument& extra = JsonDocument());
+  bool publishTelemetry(JsonVariantConst telemetry);
+  bool publishSettings(JsonVariantConst settings);
+  bool publishStatus(const String& status, JsonVariantConst extra = JsonVariantConst());
   
   // Command handling
   void onCommand(void (*callback)(const String&, const JsonDocument&));

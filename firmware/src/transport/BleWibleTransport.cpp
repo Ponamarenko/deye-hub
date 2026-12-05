@@ -33,7 +33,7 @@ bool BleWibleTransport::connect() {
   NimBLEDevice::setSecurityAuth(false, false, false);
   
   client = NimBLEDevice::createClient();
-  client->setConnectTimeout(10000);
+  client->setConnectTimeout(255); // Max value for uint8_t (seconds)
   
   // Try to connect by MAC address
   if (!client->connect(targetMac.c_str())) {

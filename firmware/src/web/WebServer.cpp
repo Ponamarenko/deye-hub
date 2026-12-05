@@ -237,7 +237,7 @@ if (status) {
 )HTML";
 
 WebServerManager::WebServerManager(ConfigManager& configManager) 
-  : config(configManager), server(80), dnsServer(53) {
+  : config(configManager), server(80), dnsServer() {
 }
 
 void WebServerManager::begin(bool provisioningMode) {
@@ -317,7 +317,7 @@ String WebServerManager::renderConfigPage() {
   html.replace("{{protocol_version}}", String(cfg.protocol_version));
   html.replace("{{inverter_ip}}", cfg.inverter_ip);
   html.replace("{{inverter_sn}}", String(cfg.inverter_sn));
-  html.replace("{{ble_mac}}", cfg.getBleMac());
+  html.replace("{{ble_mac}}", cfg.ble_mac);
   html.replace("{{ble_keep_connected}}", cfg.ble_keep_connected ? "checked" : "");
   html.replace("{{modbus_slave_id}}", String(cfg.modbus_slave_id));
   html.replace("{{rs485_baud}}", String(cfg.rs485_baud));

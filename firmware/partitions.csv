@@ -1,10 +1,10 @@
 # Deye Hub - Partition table for ESP32-S3 SuperMini (4MB Flash)
 # Supports OTA updates with two app partitions + LittleFS for config/offline buffer
-# Name,       Type, SubType, Offset,   Size,     Flags
-nvs,          data, nvs,     0x9000,   0x5000,   # 20KB NVS
-otadata,      data, ota,     0xE000,   0x2000,   # 8KB OTA data
-phy_init,     data, phy,     0x10000,  0x1000,   # 4KB PHY init
-factory,      app,  factory, 0x11000,  0x1000,   # 4KB factory (minimal)
-ota_0,        app,  ota_0,   0x12000,  0x1E0000, # 1.875MB OTA app 0
-ota_1,        app,  ota_1,   0x1F2000, 0x1E0000, # 1.875MB OTA app 1
-littlefs,     data, spiffs,  0x3D2000, 0x2E000,  # ~180KB LittleFS (config, offline buffer, certs)
+# Name,       Type, SubType, Offset,   Size
+nvs,          data, nvs,     0x9000,   0x5000
+otadata,      data, ota,     0xE000,   0x2000
+phy_init,     data, phy,     0x10000,  0x1000
+factory,      app,  factory, 0x20000,  0x10000
+ota_0,        app,  ota_0,   0x30000,  0x1E0000
+ota_1,        app,  ota_1,   0x210000, 0x1E0000
+littlefs,     data, spiffs,  0x3F0000, 0x10000

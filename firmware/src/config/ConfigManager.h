@@ -23,6 +23,8 @@ struct Config {
   uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
   uint16_t rs485_baud = 9600;            // RS-485 baud rate
   bool ble_keep_connected = false;       // true = persistent BLE connection
+  String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
+  String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
 
   // MQTT / Server
   String mqtt_server;                    // host or IP
@@ -69,6 +71,8 @@ public:
   uint8_t getModbusSlaveId() const { return config["modbus_slave_id"] | 1; }
   uint16_t getRs485Baud() const { return config["rs485_baud"] | 9600; }
   bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }
+  String getBleMac() const { return config["ble_mac"] | ""; }
+  String getBleName() const { return config["ble_name"] | "AP_"; }
 
   String getMqttServer() const { return config["mqtt_server"] | ""; }
   uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }

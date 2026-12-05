@@ -34,9 +34,6 @@ TaskHandle_t watchdogTaskHandle = nullptr;
 QueueHandle_t commandQueue = nullptr;
 QueueHandle_t mqttOutboxQueue = nullptr;
 
-// Watchdog
-const wdt_timeout_t wdtTimeout = WDT_TIMEOUT_8S;
-
 // Command structure for inter-task communication
 struct InverterCommand {
   enum Type { CMD_WRITE_REG, CMD_READ_SETTINGS, CMD_SET_WORK_MODE, CMD_SET_GRID_CHARGE,
@@ -47,6 +44,9 @@ struct InverterCommand {
   bool success;
   String error;
 };
+
+// Watchdog timeout in seconds
+const int WDT_TIMEOUT_SEC = 8;
 
 // Forward declarations
 void pollerTask(void* pvParameters);
@@ -61,7 +61,7 @@ void publishSettings();
 
 void setup() {
   // Disable brownout detector (can cause issues with WiFi+BLE coexistence)
-  WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
+  // WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // Not available in all SDK versions
   
   Serial.begin(115200);
   delay(1000);
@@ -112,7 +112,7 @@ void setup() {
   webServer.begin(provisioning);
   
   // Initialize Task Watchdog
-  esp_task_wdt_init(wdtTimeout, true);
+  esp_task_wdt_init(WDT_TIMEOUT_SEC, true);
   esp_task_wdt_add(NULL); // Add loop task
   
   // Create FreeRTOS tasks
@@ -185,7 +185,7 @@ void pollerTask(void* pvParameters) {
       if (transport.isConnected() && deyeProtocol) {
         StaticJsonDocument<2048> telemetry;
         if (deyeProtocol->readTelemetry(telemetry)) {
-          network.publishTelemetry(telemetry);
+          network.publishTelemetry(telemetry.as<JsonVariantConst>());
         } else {
           Serial.printf("Telemetry read failed: %s\n", deyeProtocol->getLastError());
         }
@@ -204,7 +204,7 @@ void pollerTask(void* pvParameters) {
       if (transport.isConnected() && deyeProtocol) {
         StaticJsonDocument<1024> settings;
         if (deyeProtocol->readSettings(settings)) {
-          network.publishSettings(settings);
+          network.publishSettings(settings.as<JsonVariantConst>());
         }
       }
       lastSettingsRead = now;
@@ -306,7 +306,7 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   }
   
   String command = doc["command"] | "";
-  JsonObject params = doc["params"] | JsonObject();
+  JsonObjectConst params = doc["params"] | JsonObjectConst();
   
   Serial.printf("MQTT Command: %s\n", command.c_str());
   

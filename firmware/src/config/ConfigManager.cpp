@@ -15,6 +15,8 @@ void ConfigManager::setDefaults() {
   config["modbus_slave_id"] = 1;
   config["rs485_baud"] = 9600;
   config["ble_keep_connected"] = false;
+  config["ble_mac"] = "";
+  config["ble_name"] = "AP_";
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
   config["mqtt_use_tls"] = false;
@@ -100,6 +102,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
   doc["ble_keep_connected"] = cfg.ble_keep_connected;
+  doc["ble_mac"] = cfg.ble_mac;
+  doc["ble_name"] = cfg.ble_name;
   doc["mqtt_server"] = cfg.mqtt_server;
   doc["mqtt_port"] = cfg.mqtt_port;
   doc["mqtt_use_tls"] = cfg.mqtt_use_tls;

@@ -103,7 +103,8 @@ uint32_t Rs485Transport::calculateInterCharTimeout(uint16_t byteCount) {
   // 1 char = 10 bits (start + 8 data + stop) at 9600 baud = ~1.04ms
   // 3.5 chars = ~3.6ms, but we use a minimum of 10ms for safety
   uint32_t charTime = (10000 / (baudRate / 1000)); // microseconds per char
-  return max((uint32_t)10, (3.5 * charTime * byteCount) / 1000 + 5); // ms
+  uint32_t calcTime = (35 * charTime * byteCount) / 10000 + 5; // ms (3.5 * charTime * byteCount / 1000)
+  return max((uint32_t)10, calcTime); // ms
 }
 
 bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters) {
