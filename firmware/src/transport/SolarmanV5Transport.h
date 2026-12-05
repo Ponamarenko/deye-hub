@@ -1,0 +1,45 @@
+#pragma once
+
+#include "IModbusTransport.h"
+#include <WiFi.h>
+
+class SolarmanV5Transport : public IModbusTransport {
+private:
+  WiFiClient tcpClient;
+  String inverterIP;
+  uint32_t inverterSN;
+  uint8_t slaveID;
+  bool connected = false;
+  uint32_t timeoutMs = 5000;
+  String lastError;
+  uint16_t sequenceNumber = 0;
+  
+  // Solarman V5 frame constants
+  static constexpr uint8_t FRAME_START = 0xA5;
+  static constexpr uint8_t FRAME_END = 0x15;
+  static constexpr uint16_t CTRL_CODE_REQUEST = 0x4510;
+  static constexpr uint16_t CTRL_CODE_RESPONSE = 0x1510;
+  
+  // Internal methods
+  bool sendFrame(const uint8_t* modbusFrame, size_t modbusLen, uint8_t* response, size_t& responseLen);
+  uint16_t calculateCRC16(const uint8_t* data, size_t len);
+  uint8_t calculateChecksum(const uint8_t* data, size_t len);
+  bool readResponse(uint8_t* buffer, size_t maxLen, size_t& actualLen);
+  
+public:
+  SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID = 1);
+  ~SolarmanV5Transport() override;
+  
+  bool connect() override;
+  void disconnect() override;
+  bool isConnected() const override { return connected; }
+  const char* getTransportName() const override { return "WiFi Solarman V5"; }
+  
+  bool readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters = 64) override;
+  bool writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) override;
+  
+  const char* getLastError() const override { return lastError.c_str(); }
+  
+  void setTimeout(uint32_t timeoutMs) override { this->timeoutMs = timeoutMs; }
+  uint32_t getTimeout() const override { return timeoutMs; }
+};

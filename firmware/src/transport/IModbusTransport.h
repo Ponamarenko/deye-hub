@@ -1,0 +1,30 @@
+#pragma once
+
+#include <Arduino.h>
+
+class IModbusTransport {
+public:
+  virtual ~IModbusTransport() = default;
+  
+  // Connection management
+  virtual bool connect() = 0;
+  virtual void disconnect() = 0;
+  virtual bool isConnected() const = 0;
+  virtual const char* getTransportName() const = 0;
+  
+  // Modbus operations
+  // Read Holding Registers (FC 0x03)
+  // Returns true on success, false on timeout/error
+  // maxRegisters: maximum registers to read in one request (16 for BLE, 64 for others)
+  virtual bool readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters = 16) = 0;
+  
+  // Write Multiple Registers (FC 0x10) - Deye only accepts FC 0x10 even for single register
+  virtual bool writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) = 0;
+  
+  // Get last error message
+  virtual const char* getLastError() const = 0;
+  
+  // Transport-specific settings
+  virtual void setTimeout(uint32_t timeoutMs) = 0;
+  virtual uint32_t getTimeout() const = 0;
+};

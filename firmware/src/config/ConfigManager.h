@@ -5,62 +5,82 @@
 #include <LittleFS.h>
 
 enum TransportMode {
-  TRANSPORT_BLE,
-  TRANSPORT_WIFI_SOLARMAN,
-  TRANSPORT_RS485
+  TRANSPORT_BLE = 0,
+  TRANSPORT_WIFI_SOLARMAN = 1,
+  TRANSPORT_RS485 = 2
+};
+
+struct Config {
+  // WiFi (ESP32 connects to this AP)
+  String wifi_ssid;
+  String wifi_password;
+
+  // Inverter transport
+  TransportMode transport_mode = TRANSPORT_BLE;
+  uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
+  String inverter_ip;                    // for Solarman V5
+  uint32_t inverter_sn = 0;              // Serial Number for Solarman V5 header
+  uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
+  uint16_t rs485_baud = 9600;            // RS-485 baud rate
+  bool ble_keep_connected = false;       // true = persistent BLE connection
+
+  // MQTT / Server
+  String mqtt_server;                    // host or IP
+  uint16_t mqtt_port = 8883;             // 8883 (TLS) or 1883 (plain)
+  bool mqtt_use_tls = true;              // verify server certificate
+  String mqtt_client_id;                 // unique device ID (device_id)
+  String mqtt_username;                  // username / client_id
+  String mqtt_password;                  // password or API key
+
+  // Polling
+  uint16_t poll_interval_sec = 30;       // 5..300
+
+  // Local web access (optional)
+  String web_username = "admin";
+  String web_password = "admin";
 };
 
 class ConfigManager {
 private:
-  StaticJsonDocument<512> config;
-  bool provisioningMode;
-  
+  StaticJsonDocument<1536> config;
+  bool provisioningMode = false;
+
+  void setDefaults();
+  bool validateConfig();
+
 public:
   ConfigManager();
-  
+
   bool load();
-  bool save();
+  bool save(const Config& cfg);
+  bool save(); // saves current internal config
   void startProvisioning();
-  
-  // Getters
+
+  Config get() const;
+  void set(const Config& cfg);
+
+  // Individual getters (for backward compatibility)
   String getWiFiSSID() const { return config["wifi_ssid"] | ""; }
   String getWiFiPassword() const { return config["wifi_password"] | ""; }
-  TransportMode getTransportMode() const { 
-    return TransportMode(config["transport_mode"] | TRANSPORT_BLE); 
-  }
-  String getBleMac() const { return config["ble_mac"] | ""; }
-  String getBleName() const { return config["ble_name"] | ""; }
-  bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }
-  String getSolarmanIp() const { return config["solarman_ip"] | ""; }
-  uint32_t getSolarmanSn() const { return config["solarman_sn"] | 0; }
+  TransportMode getTransportMode() const { return TransportMode(config["transport_mode"] | TRANSPORT_BLE); }
+  uint8_t getProtocolVersion() const { return config["protocol_version"] | 0; }
+  String getInverterIP() const { return config["inverter_ip"] | ""; }
+  uint32_t getInverterSN() const { return config["inverter_sn"] | 0; }
   uint8_t getModbusSlaveId() const { return config["modbus_slave_id"] | 1; }
   uint16_t getRs485Baud() const { return config["rs485_baud"] | 9600; }
-  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 30; }
-  
-  String getMqttServer() const { return config["mqtt_server"] | "mqtt.example.com"; }
+  bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }
+
+  String getMqttServer() const { return config["mqtt_server"] | ""; }
   uint16_t getMqttPort() const { return config["mqtt_port"] | 8883; }
+  bool getMqttUseTls() const { return config["mqtt_use_tls"] | true; }
+  String getMqttClientId() const { return config["mqtt_client_id"] | "deye-001"; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
-  String getDeviceId() const { return config["device_id"] | "deye-001"; }
-  
-  // Setters
-  void setWiFiSSID(const String& ssid) { config["wifi_ssid"] = ssid; }
-  void setWiFiPassword(const String& password) { config["wifi_password"] = password; }
-  void setTransportMode(TransportMode mode) { config["transport_mode"] = mode; }
-  void setBleMac(const String& mac) { config["ble_mac"] = mac; }
-  void setBleName(const String& name) { config["ble_name"] = name; }
-  void setBleKeepConnected(bool keep) { config["ble_keep_connected"] = keep; }
-  void setSolarmanIp(const String& ip) { config["solarman_ip"] = ip; }
-  void setSolarmanSn(uint32_t sn) { config["solarman_sn"] = sn; }
-  void setModbusSlaveId(uint8_t id) { config["modbus_slave_id"] = id; }
-  void setRs485Baud(uint16_t baud) { config["rs485_baud"] = baud; }
-  void setPollIntervalSec(uint16_t interval) { config["poll_interval_sec"] = interval; }
-  
-  void setMqttServer(const String& server) { config["mqtt_server"] = server; }
-  void setMqttPort(uint16_t port) { config["mqtt_port"] = port; }
-  void setMqttUsername(const String& username) { config["mqtt_username"] = username; }
-  void setMqttPassword(const String& password) { config["mqtt_password"] = password; }
-  void setDeviceId(const String& id) { config["device_id"] = id; }
-  
+
+  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 30; }
+
+  String getWebUsername() const { return config["web_username"] | "admin"; }
+  String getWebPassword() const { return config["web_password"] | "admin"; }
+
   bool isProvisioningMode() const { return provisioningMode; }
 };

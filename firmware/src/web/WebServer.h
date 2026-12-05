@@ -3,43 +3,42 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
-#include <LittleFS.h>
+#include <ESPmDNS.h>
 #include "../config/ConfigManager.h"
 
-class WebServer {
+class WebServerManager {
 private:
+  ConfigManager& config;
   WebServer server;
   DNSServer dnsServer;
-  ConfigManager& config;
   
-  CaptivePortal captivePortal;
+  bool captivePortalActive = false;
+  bool configMode = false;
+  String apSSID;
+  String apPassword = "deye1234";
   
-  // Веб-страницы
-  String getProvisioningPage();
-  String getStatusPage();
-  String getSettingsPage();
+  // HTML template stored in flash
+  static const char CONFIG_HTML[];
   
-  // Обработчики
+  // Handlers
   void handleRoot();
-  void handleProvisioning();
-  void handleSaveConfig();
-  void handleScanWiFi();
-  void handleStatus();
+  void handleConfig();
+  void handleSave();
+  void handleScan();
+  void handleReboot();
   void handleNotFound();
+  void handleStatus();
   
+  String renderConfigPage();
+  bool authenticate();
+
 public:
-  WebServer(ConfigManager& config);
-  void start(const ConfigManager& config);
+  WebServerManager(ConfigManager& configManager);
+  
+  void begin(bool provisioningMode = false);
   void loop();
   
-private:
-  struct CaptivePortal {
-    bool active;
-    String apSSID;
-    String apPassword;
-    
-    CaptivePortal() : active(false), apSSID(""), apPassword("") {}
-  };
-  
-  CaptivePortal captivePortal;
+  void stop();
+  bool isConfigMode() const { return configMode; }
+  void setConfigMode(bool mode) { configMode = mode; }
 };

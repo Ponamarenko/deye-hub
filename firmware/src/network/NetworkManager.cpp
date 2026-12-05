@@ -1,134 +1,418 @@
 #include "NetworkManager.h"
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <Update.h>
 
-NetworkManager::NetworkManager() 
-  : connected(false), lastReconnectAttempt(0) {
-  
-  // Настройка SSL для MQTT
-  wifiClient.setInsecure();
+NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
+  mqttClient.setCallback([this](char* topic, byte* payload, unsigned int length) {
+    handleMQTTMessage(topic, payload, length);
+  });
+  mqttClient.setBufferSize(1024);
 }
 
-bool NetworkManager::connect(const String& ssid, const String& password) {
-  this->ssid = ssid;
-  this->password = password;
+void NetworkManager::begin() {
+  Serial.println("Starting NetworkManager...");
   
-  Serial.println("Connecting to WiFi...");
-  WiFi.begin(ssid.c_str(), password.c_str());
-  
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
-    delay(500);
-    Serial.print(".");
-    attempts++;
+  // Initialize LittleFS for offline buffer
+  if (!LittleFS.exists("/offline")) {
+    File f = LittleFS.open("/offline", "w");
+    if (f) f.close();
   }
   
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("\nWiFi connected");
-    Serial.print("IP address: ");
-    Serial.println(WiFi.localIP());
-    
-    connected = true;
-    setupMQTTInternal();
-    return true;
-  } else {
-    Serial.println("\nFailed to connect to WiFi");
-    return false;
-  }
-}
-
-void NetworkManager::setupMQTTInternal() {
-  if (mqttServer.isEmpty()) return;
+  connectWiFi();
   
-  mqttClient.setServer(mqttServer.c_str(), mqttPort);
-  
-  if (!mqttUsername.isEmpty()) {
-    mqttClient.setCredentials(mqttUsername.c_str(), mqttPassword.c_str());
-  }
-  
-  Serial.println("MQTT client configured");
-}
-
-bool NetworkManager::reconnectMQTT() {
-  if (!isConnected()) return false;
-  
-  if (mqttClient.connect("deye-hub", "online", 1, true, "offline")) {
-    Serial.println("MQTT connected");
-    
-    // Подписка на топики управления
-    mqttClient.subscribe("deye/+/cmd");
-    mqttClient.subscribe("deye/+/config");
-    
-    // Публикация статуса
-    publishStatus();
-    
-    return true;
-  } else {
-    Serial.print("MQTT connection failed, rc=");
-    Serial.println(mqttClient.state());
-    return false;
+  if (wifiConnected) {
+    loadCACert();
+    connectMQTT();
   }
 }
 
 void NetworkManager::loop() {
-  if (!isConnected()) {
-    setupWiFi();
+  // WiFi reconnect
+  if (!wifiConnected) {
+    if (millis() - lastReconnectAttempt > 10000) {
+      lastReconnectAttempt = millis();
+      connectWiFi();
+    }
     return;
   }
   
-  // Обработка MQTT
-  if (!mqttClient.connected()) {
-    unsigned long now = millis();
-    if (now - lastReconnectAttempt > 5000) {
-      lastReconnectAttempt = now;
-      if (reconnectMQTT()) {
-        lastReconnectAttempt = 0;
-      }
+  // MQTT reconnect
+  if (!mqttConnected) {
+    if (millis() - lastMqttReconnectAttempt > 5000) {
+      lastMqttReconnectAttempt = millis();
+      connectMQTT();
     }
   } else {
     mqttClient.loop();
   }
   
-  // Проверка OTA
+  // Drain offline buffer when MQTT reconnects
+  if (mqttConnected && getOfflineRecordCount() > 0) {
+    drainOfflineBuffer();
+  }
+  
+  // Check OTA
   checkOTAUpdate();
 }
 
-void NetworkManager::disconnect() {
-  if (mqttClient.connected()) {
-    mqttClient.disconnect();
-  }
-  WiFi.disconnect();
-  connected = false;
-}
-
-void NetworkManager::setMQTTConfig(const String& server, uint16_t port, const String& username, const String& password) {
-  mqttServer = server;
-  mqttPort = port;
-  mqttUsername = username;
-  mqttPassword = password;
+void NetworkManager::connectWiFi() {
+  const Config& cfg = config.get();
   
-  if (isConnected()) {
-    setupMQTTInternal();
+  Serial.printf("Connecting to WiFi: %s\n", cfg.wifi_ssid.c_str());
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(cfg.wifi_ssid.c_str(), cfg.wifi_password.c_str());
+  
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+  }
+  Serial.println();
+  
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiConnected = true;
+    Serial.printf("WiFi connected. IP: %s, RSSI: %d dBm\n", 
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    
+    // Setup mDNS
+    if (MDNS.begin(cfg.mqtt_client_id.c_str())) {
+      MDNS.addService("http", "tcp", 80);
+      Serial.println("mDNS started");
+    }
+  } else {
+    wifiConnected = false;
+    Serial.println("WiFi connection failed");
   }
 }
 
-void NetworkManager::setMQTTCallback(MQTT_CALLBACK_SIGNATURE) {
-  mqttClient.setCallback(callback);
+void NetworkManager::loadCACert() {
+  if (!config.get().mqtt_use_tls) {
+    wifiClient.setInsecure();
+    Serial.println("TLS disabled, using insecure connection");
+    return;
+  }
+  
+  File caFile = LittleFS.open("/certs/ca.crt", "r");
+  if (!caFile) {
+    Serial.println("CA certificate not found at /certs/ca.crt, using insecure");
+    wifiClient.setInsecure();
+    return;
+  }
+  
+  String caCert = caFile.readString();
+  caFile.close();
+  
+  if (wifiClient.loadCACert(caCert.c_str())) {
+    Serial.println("CA certificate loaded successfully");
+  } else {
+    Serial.println("Failed to load CA certificate");
+    wifiClient.setInsecure();
+  }
+}
+
+void NetworkManager::connectMQTT() {
+  if (!wifiConnected) return;
+  
+  const Config& cfg = config.get();
+  
+  mqttClient.setServer(cfg.mqtt_server.c_str(), cfg.mqtt_port);
+  
+  // Last Will Testament
+  String lwtTopic = "deye/" + cfg.mqtt_client_id + "/status";
+  String lwtPayload = "{\"online\":false}";
+  
+  Serial.printf("Connecting to MQTT: %s:%d (client_id: %s)\n", 
+                cfg.mqtt_server.c_str(), cfg.mqtt_port, cfg.mqtt_client_id.c_str());
+  
+  bool connected = false;
+  if (cfg.mqtt_username.length() > 0) {
+    connected = mqttClient.connect(
+      cfg.mqtt_client_id.c_str(),
+      cfg.mqtt_username.c_str(),
+      cfg.mqtt_password.c_str(),
+      lwtTopic.c_str(), 1, true, lwtPayload.c_str()
+    );
+  } else {
+    connected = mqttClient.connect(
+      cfg.mqtt_client_id.c_str(),
+      lwtTopic.c_str(), 1, true, lwtPayload.c_str()
+    );
+  }
+  
+  if (connected) {
+    mqttConnected = true;
+    Serial.println("MQTT connected");
+    
+    // Subscribe to command topics
+    String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
+    String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
+    mqttClient.subscribe(cmdTopic.c_str(), 1);
+    mqttClient.subscribe(configTopic.c_str(), 1);
+    Serial.printf("Subscribed to: %s, %s\n", cmdTopic.c_str(), configTopic.c_str());
+    
+    // Publish online status
+    publishStatus("online");
+    
+    // Drain offline buffer
+    drainOfflineBuffer();
+  } else {
+    mqttConnected = false;
+    Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
+  }
+}
+
+void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int length) {
+  String topicStr = String(topic);
+  String payloadStr;
+  payloadStr.reserve(length);
+  for (unsigned int i = 0; i < length; i++) {
+    payloadStr += (char)payload[i];
+  }
+  
+  Serial.printf("MQTT message received: %s -> %s\n", topicStr.c_str(), payloadStr.c_str());
+  
+  StaticJsonDocument<512> doc;
+  DeserializationError error = deserializeJson(doc, payloadStr);
+  if (error) {
+    Serial.print("Failed to parse MQTT payload: ");
+    Serial.println(error.c_str());
+    return;
+  }
+  
+  const Config& cfg = config.get();
+  String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
+  String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
+  
+  if (topicStr == cmdTopic && commandCallback) {
+    commandCallback(payloadStr, doc);
+  } else if (topicStr == configTopic) {
+    // Handle remote config update
+    // Could trigger config reload
+  }
+}
+
+bool NetworkManager::publishTelemetry(const JsonDocument& telemetry) {
+  if (!mqttConnected) {
+    return writeOfflineRecord("telemetry", telemetry);
+  }
+  
+  const Config& cfg = config.get();
+  String topic = "deye/" + cfg.mqtt_client_id + "/telemetry";
+  
+  String payload;
+  serializeJson(telemetry, payload);
+  
+  bool result = mqttClient.publish(topic.c_str(), payload.c_str(), false);
+  if (!result) {
+    Serial.println("Failed to publish telemetry, buffering offline");
+    return writeOfflineRecord("telemetry", telemetry);
+  }
+  return true;
+}
+
+bool NetworkManager::publishSettings(const JsonDocument& settings) {
+  if (!mqttConnected) {
+    return writeOfflineRecord("settings", settings, true);
+  }
+  
+  const Config& cfg = config.get();
+  String topic = "deye/" + cfg.mqtt_client_id + "/settings";
+  
+  String payload;
+  serializeJson(settings, payload);
+  
+  bool result = mqttClient.publish(topic.c_str(), payload.c_str(), true);
+  if (!result) {
+    Serial.println("Failed to publish settings, buffering offline");
+    return writeOfflineRecord("settings", settings, true);
+  }
+  return true;
+}
+
+bool NetworkManager::publishStatus(const String& status, const JsonDocument& extra) {
+  if (!mqttConnected && status != "offline") {
+    // Don't buffer status messages except final offline
+    return false;
+  }
+  
+  const Config& cfg = config.get();
+  String topic = "deye/" + cfg.mqtt_client_id + "/status";
+  
+  StaticJsonDocument<512> doc;
+  doc["online"] = (status == "online");
+  doc["fw"] = "1.0.0";
+  doc["transport"] = cfg.transport_mode;
+  config["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["ip"] = WiFi.localIP().toString();
+  doc["rssi"] = WiFi.RSSI();
+  doc["heap"] = ESP.getFreeHeap();
+  doc["uptime"] = millis() / 1000;
+  
+  if (!extra.isNull()) {
+    for (JsonPair kv : extra) {
+      doc[kv.key()] = kv.value();
+    }
+  }
+  
+  String payload;
+  serializeJson(doc, payload);
+  
+  bool retain = (status == "online");
+  return mqttClient.publish(topic.c_str(), payload.c_str(), retain);
+}
+
+bool NetworkManager::writeOfflineRecord(const char* type, const JsonDocument& data, bool retain) {
+  if (getOfflineRecordCount() >= MAX_OFFLINE_RECORDS) {
+    // Remove oldest record (FIFO)
+    removeOfflineRecord(0);
+  }
+  
+  const Config& cfg = config.get();
+  String topic = "deye/" + cfg.mqtt_client_id + "/" + String(type);
+  
+  String payload;
+  serializeJson(data, payload);
+  
+  OfflineRecord record;
+  record.timestamp = time(nullptr);
+  strncpy(record.topic, topic.c_str(), sizeof(record.topic) - 1);
+  strncpy(record.payload, payload.c_str(), sizeof(record.payload) - 1);
+  record.retain = retain;
+  
+  File f = LittleFS.open("/offline", "a");
+  if (!f) {
+    Serial.println("Failed to open offline buffer for writing");
+    return false;
+  }
+  
+  f.write((uint8_t*)&record, sizeof(OfflineRecord));
+  f.close();
+  
+  Serial.printf("Buffered offline %s record (total: %d)\n", type, getOfflineRecordCount());
+  return true;
+}
+
+bool NetworkManager::readOfflineRecord(OfflineRecord& record, size_t index) {
+  File f = LittleFS.open("/offline", "r");
+  if (!f) return false;
+  
+  size_t count = getOfflineRecordCount();
+  if (index >= count) {
+    f.close();
+    return false;
+  }
+  
+  f.seek(index * sizeof(OfflineRecord));
+  size_t read = f.read((uint8_t*)&record, sizeof(OfflineRecord));
+  f.close();
+  
+  return read == sizeof(OfflineRecord);
+}
+
+void NetworkManager::removeOfflineRecord(size_t index) {
+  File f = LittleFS.open("/offline", "r");
+  if (!f) return;
+  
+  size_t count = getOfflineRecordCount();
+  if (index >= count) {
+    f.close();
+    return;
+  }
+  
+  // Create temp file without the record
+  File tmp = LittleFS.open("/offline.tmp", "w");
+  if (!tmp) {
+    f.close();
+    return;
+  }
+  
+  OfflineRecord record;
+  for (size_t i = 0; i < count; i++) {
+    f.read((uint8_t*)&record, sizeof(OfflineRecord));
+    if (i != index) {
+      tmp.write((uint8_t*)&record, sizeof(OfflineRecord));
+    }
+  }
+  
+  f.close();
+  tmp.close();
+  
+  LittleFS.remove("/offline");
+  LittleFS.rename("/offline.tmp", "/offline");
+}
+
+size_t NetworkManager::getOfflineRecordCount() {
+  File f = LittleFS.open("/offline", "r");
+  if (!f) return 0;
+  
+  size_t size = f.size();
+  f.close();
+  
+  return size / sizeof(OfflineRecord);
+}
+
+void NetworkManager::drainOfflineBuffer() {
+  size_t count = getOfflineRecordCount();
+  if (count == 0) return;
+  
+  Serial.printf("Draining offline buffer (%d records)\n", count);
+  
+  OfflineRecord record;
+  size_t sent = 0;
+  
+  for (size_t i = 0; i < count; i++) {
+    if (!readOfflineRecord(record, i)) continue;
+    
+    bool result = mqttClient.publish(record.topic, record.payload, record.retain);
+    if (result) {
+      sent++;
+      // Small delay to avoid flooding
+      delay(50);
+    } else {
+      Serial.println("Failed to send buffered record, stopping drain");
+      break;
+    }
+  }
+  
+  if (sent > 0) {
+    // Remove sent records by recreating file
+    File f = LittleFS.open("/offline", "r");
+    File tmp = LittleFS.open("/offline.tmp", "w");
+    
+    if (f && tmp) {
+      for (size_t i = sent; i < count; i++) {
+        f.read((uint8_t*)&record, sizeof(OfflineRecord));
+        tmp.write((uint8_t*)&record, sizeof(OfflineRecord));
+      }
+      f.close();
+      tmp.close();
+      LittleFS.remove("/offline");
+      LittleFS.rename("/offline.tmp", "/offline");
+    } else if (f) {
+      f.close();
+    } else if (tmp) {
+      tmp.close();
+    }
+    
+    Serial.printf("Drained %d records, %d remaining\n", sent, count - sent);
+  }
+}
+
+void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocument&)) {
+  commandCallback = callback;
+}
+
+void NetworkManager::onTelemetryRequest(void (*callback)(const JsonDocument&)) {
+  telemetryCallback = callback;
 }
 
 void NetworkManager::checkOTAUpdate() {
-  // TODO: Реализация OTA обновлений
+  // TODO: Implement OTA check
+  // 1. HTTP GET to server /api/v1/ota/check?device_id=xxx&current_version=1.0.0
+  // 2. If new version available, download .bin to flash
+  // 3. Verify signature, then apply
 }
 
-void NetworkManager::publishStatus() {
-  if (!mqttClient.connected()) return;
-  
-  StaticJsonDocument<200> status;
-  status["online"] = true;
-  status["fw"] = "0.1.0";
-  status["ip"] = WiFi.localIP().toString();
-  status["rssi"] = WiFi.RSSI();
-  
-  String payload;
-  serializeJson(status, payload);
-  mqttClient.publish("deye/device_id/status", payload.c_str(), true);
-}

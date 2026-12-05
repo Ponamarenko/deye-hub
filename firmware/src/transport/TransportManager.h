@@ -1,55 +1,44 @@
 #pragma once
 
-#include <Arduino.h>
-#include <WiFi.h>
-#include <NimBLEDevice.h>
-#include <HardwareSerial.h>
+#include "IModbusTransport.h"
+#include "BleWibleTransport.h"
+#include "SolarmanV5Transport.h"
+#include "Rs485Transport.h"
 #include "../config/ConfigManager.h"
-#include "../protocol/DeyeProtocol.h"
+#include <HardwareSerial.h>
 
 class TransportManager {
 private:
   ConfigManager& config;
-  TransportMode currentMode;
+  IModbusTransport* currentTransport = nullptr;
+  TransportMode currentMode = TRANSPORT_BLE;
   
-  // BLE
-  NimBLEClient* bleClient;
-  bool bleConnected;
+  // Transport instances (created on demand)
+  BleWibleTransport* bleTransport = nullptr;
+  SolarmanV5Transport* solarmanTransport = nullptr;
+  Rs485Transport* rs485Transport = nullptr;
   
-  // WiFi Solarman
-  WiFiClient solarmanClient;
-  bool solarmanConnected;
-  
-  // RS-485
+  // HardwareSerial for RS-485
   HardwareSerial rs485Serial;
-  bool rs485Connected;
   
-  // Протокол
-  DeyeProtocol protocol;
-  
-  // Таймеры
-  unsigned long lastPollTime;
-  unsigned long lastSettingsTime;
+  // Last error
+  String lastError;
   
 public:
-  TransportManager(ConfigManager& config);
+  TransportManager(ConfigManager& configManager);
   ~TransportManager();
   
-  void initialize(TransportMode mode, const String& bleMac, const String& solarmanIp, uint8_t modbusSlaveId);
-  void processMQTTCommands(PubSubClient& mqtt);
-  void pollInverter();
+  bool initialize();
+  void switchTransport(TransportMode mode);
   
-  bool isConnected() const;
+  IModbusTransport* getTransport() { return currentTransport; }
   TransportMode getCurrentMode() const { return currentMode; }
+  bool isConnected() const { return currentTransport && currentTransport->isConnected(); }
+  const char* getLastError() const { return lastError.c_str(); }
   
-private:
-  bool connectBLE(const String& mac);
-  bool connectSolarman(const String& ip);
-  bool connectRS485(uint8_t slaveId, uint16_t baud);
+  // Reconnect current transport
+  bool reconnect();
   
-  void disconnectBLE();
-  void disconnectSolarman();
-  void disconnectRS485();
-  
-  void handleMQTTCommand(const String& topic, const String& payload);
+  // Get transport name for status
+  const char* getTransportName() const;
 };

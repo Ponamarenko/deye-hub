@@ -2,44 +2,72 @@
 
 #include <WiFi.h>
 #include <PubSubClient.h>
-#include <esp_wifi.h>
-#include <esp_task_wdt.h>
+#include <WiFiClientSecure.h>
+#include <LittleFS.h>
+#include "../config/ConfigManager.h"
 
 class NetworkManager {
 private:
+  ConfigManager& config;
   WiFiClientSecure wifiClient;
   PubSubClient mqttClient;
-  String ssid;
-  String password;
-  String mqttServer;
-  uint16_t mqttPort;
-  String mqttUsername;
-  String mqttPassword;
-  bool connected;
-  unsigned long lastReconnectAttempt;
   
-  void setupWiFi();
-  void setupMQTTInternal();
-  bool reconnectMQTT();
+  // Connection state
+  bool wifiConnected = false;
+  bool mqttConnected = false;
+  unsigned long lastReconnectAttempt = 0;
+  unsigned long lastMqttReconnectAttempt = 0;
   
+  // Offline buffer
+  struct OfflineRecord {
+    uint32_t timestamp;
+    char topic[64];
+    char payload[512];
+    bool retain;
+  };
+  
+  static constexpr size_t MAX_OFFLINE_RECORDS = 240; // ~2 hours at 30s interval
+  static constexpr size_t MAX_OFFLINE_FILE_SIZE = MAX_OFFLINE_RECORDS * sizeof(OfflineRecord);
+  
+  // Callbacks
+  void (*telemetryCallback)(const JsonDocument&) = nullptr;
+  void (*commandCallback)(const String&, const JsonDocument&) = nullptr;
+  
+  // Internal methods
+  void connectWiFi();
+  void connectMQTT();
+  void loadCACert();
+  void handleMQTTMessage(char* topic, byte* payload, unsigned int length);
+  void drainOfflineBuffer();
+  bool writeOfflineRecord(const char* topic, const char* payload, bool retain);
+  bool readOfflineRecord(OfflineRecord& record, size_t index);
+  void removeOfflineRecord(size_t index);
+  size_t getOfflineRecordCount();
+
 public:
-  NetworkManager();
+  NetworkManager(ConfigManager& configManager);
   
-  bool connect(const String& ssid, const String& password);
+  void begin();
   void loop();
-  void disconnect();
   
-  bool isConnected() const { return connected && WiFi.isConnected(); }
-  bool isMQTTConnected() const { return mqttClient.connected(); }
+  bool isWiFiConnected() const { return wifiConnected; }
+  bool isMQTTConnected() const { return mqttConnected; }
+  bool isFullyConnected() const { return wifiConnected && mqttConnected; }
   
-  WiFiClientSecure& getWiFiClient() { return wifiClient; }
-  PubSubClient& getMqttClient() { return mqttClient; }
+  // Publishing
+  bool publishTelemetry(const JsonDocument& telemetry);
+  bool publishSettings(const JsonDocument& settings);
+  bool publishStatus(const String& status, const JsonDocument& extra = JsonDocument());
   
-  void setMQTTConfig(const String& server, uint16_t port, const String& username, const String& password);
-  
-  // MQTT callbacks
-  void setMQTTCallback(MQTT_CALLBACK_SIGNATURE);
+  // Command handling
+  void onCommand(void (*callback)(const String&, const JsonDocument&));
+  void onTelemetryRequest(void (*callback)(const JsonDocument&));
   
   // OTA
   void checkOTAUpdate();
+  
+  // Getters
+  String getLocalIP() const { return WiFi.localIP().toString(); }
+  int getRSSI() const { return WiFi.RSSI(); }
+  PubSubClient& getMqttClient() { return mqttClient; }
 };
