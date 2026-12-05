@@ -131,13 +131,13 @@
         <div class="row">
           <div>
             <label for="mqtt_port">Порт *</label>
-            <input type="number" id="mqtt_port" name="mqtt_port" required value="8883" min="1" max="65535">
+            <input type="number" id="mqtt_port" name="mqtt_port" required value="1883" min="1" max="65535">
           </div>
           <div>
             <label for="mqtt_use_tls">TLS/SSL</label>
             <select id="mqtt_use_tls" name="mqtt_use_tls">
-              <option value="1">Да (рекомендуется, порт 8883)</option>
-              <option value="0">Нет (порт 1883)</option>
+              <option value="0" selected>Нет (порт 1883) — для тестов без сертификата</option>
+              <option value="1">Да (порт 8883) — с сертификатом CA</option>
             </select>
           </div>
         </div>

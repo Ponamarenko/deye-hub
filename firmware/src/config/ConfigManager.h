@@ -71,8 +71,8 @@ public:
   bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }
 
   String getMqttServer() const { return config["mqtt_server"] | ""; }
-  uint16_t getMqttPort() const { return config["mqtt_port"] | 8883; }
-  bool getMqttUseTls() const { return config["mqtt_use_tls"] | true; }
+  uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }
+  bool getMqttUseTls() const { return config["mqtt_use_tls"] | false; }
   String getMqttClientId() const { return config["mqtt_client_id"] | "deye-001"; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }

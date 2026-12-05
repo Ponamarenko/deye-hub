@@ -16,8 +16,8 @@ void ConfigManager::setDefaults() {
   config["rs485_baud"] = 9600;
   config["ble_keep_connected"] = false;
   config["mqtt_server"] = "";
-  config["mqtt_port"] = 8883;
-  config["mqtt_use_tls"] = true;
+  config["mqtt_port"] = 1883;
+  config["mqtt_use_tls"] = false;
   config["mqtt_client_id"] = "deye-001";
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
