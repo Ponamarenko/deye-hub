@@ -1,7 +1,6 @@
 {
   "build": {
     "arduino": {
-      "memory_type": "qio_opi",
       "partitions": "partitions.csv"
     },
     "core": "esp32",
@@ -28,10 +27,10 @@
   "frameworks": [
     "arduino"
   ],
-  "name": "Espressif ESP32-S3 SuperMini (4MB Flash, No PSRAM)",
+  "name": "Espressif ESP32-S3 SuperMini (4MB Flash, with PSRAM)",
   "upload": {
     "flash_size": "4MB",
-    "maximum_ram_size": 327680,
+    "maximum_ram_size": 8388608,
     "maximum_size": 4194304,
     "minimum_records_size": 256,
     "protocol": "esptool",
