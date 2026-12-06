@@ -1,10 +1,11 @@
 {
   "build": {
     "arduino": {
+      "memory_type": "qio_qspi",
       "partitions": "partitions.csv"
     },
     "core": "esp32",
-    "extra_flags": "-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1",
+    "extra_flags": "-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1 -DBOARD_HAS_PSRAM",
     "f_cpu": "240000000L",
     "f_flash": "80000000L",
     "f_size": "4194304",
@@ -27,7 +28,7 @@
   "frameworks": [
     "arduino"
   ],
-  "name": "Espressif ESP32-S3 SuperMini (4MB Flash, with PSRAM)",
+  "name": "Espressif ESP32-S3 SuperMini (4MB Flash, 2MB PSRAM)",
   "upload": {
     "flash_size": "4MB",
     "maximum_ram_size": 8388608,
