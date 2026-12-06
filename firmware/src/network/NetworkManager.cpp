@@ -20,21 +20,51 @@ void NetworkManager::begin() {
     if (f) f.close();
   }
   
-  connectWiFi();
+  // WiFi is now managed by WebServer (AP_STA + STA connect).
+  // Just wait for WiFi to be connected, then start MQTT.
+  const Config& cfg = config.get();
+  if (cfg.wifi_ssid.isEmpty()) {
+    wifiConnected = false;
+    Serial.println("WiFi SSID not configured, MQTT will wait for WiFi setup");
+    return;
+  }
   
-  if (wifiConnected) {
+  // WiFi should already be connecting/connected via WebServer
+  if (WiFi.isConnected()) {
+    wifiConnected = true;
     loadCACert();
     connectMQTT();
+  } else {
+    wifiConnected = false;
+    Serial.println("Waiting for WiFi connection (managed by WebServer)...");
   }
 }
 
 void NetworkManager::loop() {
-  // WiFi reconnect
+  // Check WiFi status (managed by WebServer)
   if (!wifiConnected) {
-    if (millis() - lastReconnectAttempt > 10000) {
-      lastReconnectAttempt = millis();
-      connectWiFi();
+    if (WiFi.isConnected()) {
+      wifiConnected = true;
+      const Config& cfg = config.get();
+      loadCACert();
+      connectMQTT();
+      Serial.printf("WiFi ready, MQTT connecting to %s:%d\n", cfg.mqtt_server.c_str(), cfg.mqtt_port);
+    } else {
+      // Wait for WebServer to connect
+      if (millis() - lastReconnectAttempt > 10000) {
+        lastReconnectAttempt = millis();
+        Serial.println("Waiting for WiFi...");
+      }
     }
+    return;
+  }
+  
+  // WiFi lost?
+  if (!WiFi.isConnected()) {
+    wifiConnected = false;
+    mqttConnected = false;
+    mqttClient.disconnect();
+    Serial.println("WiFi disconnected, waiting for reconnect...");
     return;
   }
   

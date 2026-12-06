@@ -242,27 +242,38 @@ WebServerManager::WebServerManager(ConfigManager& configManager)
 
 void WebServerManager::begin(bool provisioningMode) {
   configMode = provisioningMode;
+  Config cfg = config.get();
+  bool wifiConfigured = !cfg.wifi_ssid.isEmpty();
   
-  if (provisioningMode) {
+  if (provisioningMode || wifiConfigured) {
     // Generate unique AP name
     uint32_t chipId = (uint32_t)(ESP.getEfuseMac() & 0xFFFFFF);
     apSSID = "DeyeHub-" + String(chipId, HEX);
     apSSID.toUpperCase();
     
+    // Always run AP_STA so user can reach 192.168.4.1 to see WiFi status / IP
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(apSSID.c_str(), apPassword.c_str());
     
-    // Start captive portal DNS
-    dnsServer.start(53, "*", WiFi.softAPIP());
-    
-    captivePortalActive = true;
-    Serial.printf("Captive Portal started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
-    Serial.printf("AP IP: %s\n", WiFi.softAPIP().toString().c_str());
-  } else {
-    // Keep current mode if STA already connected; otherwise ensure STA
-    if (WiFi.getMode() == WIFI_MODE_NULL) {
-      WiFi.mode(WIFI_STA);
+    if (provisioningMode) {
+      // Start captive portal DNS for first setup
+      dnsServer.start(53, "*", WiFi.softAPIP());
+      captivePortalActive = true;
+      Serial.printf("Captive Portal started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
+    } else {
+      captivePortalActive = false;
+      Serial.printf("Status AP started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
     }
+    Serial.printf("AP IP: %s\n", WiFi.softAPIP().toString().c_str());
+    
+    // If WiFi configured, also connect to it
+    if (wifiConfigured) {
+      WiFi.begin(cfg.wifi_ssid.c_str(), cfg.wifi_password.c_str());
+      Serial.printf("Connecting to WiFi: %s\n", cfg.wifi_ssid.c_str());
+    }
+  } else {
+    // No config at all - shouldn't happen as we'd be in provisioningMode
+    WiFi.mode(WIFI_STA);
   }
   
   // Routes
@@ -476,37 +487,13 @@ void WebServerManager::handleSave() {
   
   // Save
   if (config.save(newCfg)) {
-    // Wi-Fi-only setup flow: try connecting now and show resulting IP without reboot.
-    if (wifiOnly) {
-      WiFi.mode(WIFI_AP_STA);
-      WiFi.begin(newCfg.wifi_ssid.c_str(), newCfg.wifi_password.c_str());
-      unsigned long start = millis();
-      while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
-        delay(250);
-      }
-      bool connected = WiFi.status() == WL_CONNECTED;
-      String ip = connected ? WiFi.localIP().toString() : "";
-      String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-                    "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>";
-      if (connected) {
-        html += "<h2>Wi‑Fi подключен</h2>";
-        html += "<p>Сеть: <b>" + newCfg.wifi_ssid + "</b></p>";
-        html += "<p>IP адрес устройства: <b style='font-size:1.3em'>" + ip + "</b></p>";
-        html += "<p>1) Подключите компьютер/телефон к этой же Wi‑Fi сети.<br>2) Откройте <a href='http://" + ip + "/config'>http://" + ip + "/config</a> для настройки инвертора и MQTT.</p>";
-        html += "<p style='color:#666'>Точка доступа ESP32 будет выключена после перезагрузки. Нажмите кнопку ниже.</p>";
-        html += "<form method='POST' action='/finish'><button style='padding:12px 16px;font-size:16px'>Готово, перезагрузить</button></form>";
-      } else {
-        html += "<h2>Не удалось подключиться к Wi‑Fi</h2>";
-        html += "<p>Проверьте SSID/пароль и попробуйте ещё раз.</p>";
-        html += "<p><a href='/'>Вернуться к настройке Wi‑Fi</a></p>";
-      }
-      html += "</body></html>";
-      server.send(200, "text/html", html);
-      return;
-    }
-
-    server.send(200, "text/html", "<html><body style='font-family:sans-serif;padding:20px'><h3>Сохранено. Перезагрузка...</h3></body></html>");
-    delay(1000);
+    server.send(200, "text/html", "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                    "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
+                    "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
+                    "<p>Устройство перезагрузится, подключится к Wi‑Fi и поднимет точку доступа.</p>"
+                    "<p>Подключитесь к <code>DeyeHub-XXXXXX</code> (пароль admin123) и откройте <code>http://192.168.4.1</code> — там будет показан IP в вашей сети.</p>"
+                    "</body></html>");
+    delay(1500);
     ESP.restart();
   } else {
     server.send(400, "text/plain", "Ошибка сохранения конфига (проверьте SSID)");
