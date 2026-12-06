@@ -111,11 +111,15 @@ void setup() {
   Serial.println("Step 6: WebServer...");
   // Start web server / captive portal first so user can configure WiFi
   bool provisioning = config.isProvisioningMode() || cfg.wifi_ssid.isEmpty();
+  Serial.printf("setup: provisioning=%d wifi_ssid='%s' len=%d\n", provisioning ? 1 : 0, cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   webServer.begin(provisioning);
+  Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
 
   Serial.println("Step 7: Network...");
   // Initialize NetworkManager (may block briefly while trying STA)
+  Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.begin();
+  Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
   
   Serial.println("Step 8: Tasks...");
