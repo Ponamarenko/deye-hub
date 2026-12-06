@@ -60,25 +60,27 @@ void publishTelemetry();
 void publishSettings();
 
 void setup() {
-  // Disable brownout detector (can cause issues with WiFi+BLE coexistence)
-  // WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // Not available in all SDK versions
-  
   Serial.begin(115200);
-  delay(1000);
+  delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.0 ===");
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.5 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
   Serial.printf("Free heap: %d KB\n", ESP.getFreeHeap() / 1024);
+  Serial.println("Step 1: LittleFS...");
   
   // Initialize LittleFS
-  if (!LittleFS.begin(true)) {
-    Serial.println("ERROR: Failed to mount LittleFS");
-    while (1) delay(1000);
+  if (!LittleFS.begin(false)) {
+    Serial.println("LittleFS mount failed, trying format...");
+    if (!LittleFS.begin(true)) {
+      Serial.println("ERROR: LittleFS format failed");
+      while (1) delay(1000);
+    }
   }
   Serial.println("LittleFS mounted");
   
+  Serial.println("Step 2: Config load...");
   // Load configuration
   if (!config.load()) {
     Serial.println("No valid config found, starting provisioning mode...");
@@ -89,33 +91,34 @@ void setup() {
   Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
                 cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
   
+  Serial.println("Step 3: Transport init...");
   // Initialize transport
   if (!transport.initialize()) {
     Serial.printf("Transport init failed: %s\n", transport.getLastError());
-    // Don't halt - web server will allow reconfiguration
   } else {
     Serial.printf("Transport connected: %s\n", transport.getTransportName());
   }
   
+  Serial.println("Step 4: DeyeProtocol...");
   // Create DeyeProtocol with current transport
   deyeProtocol = new DeyeProtocol(transport.getTransport());
   
+  Serial.println("Step 5: Queues...");
   // Create command queue
   commandQueue = xQueueCreate(10, sizeof(InverterCommand*));
   
+  Serial.println("Step 6: Network...");
   // Initialize NetworkManager
   network.begin();
   network.onCommand(handleMQTTCommand);
   
+  Serial.println("Step 7: WebServer...");
   // Initialize WebServer
   bool provisioning = config.isProvisioningMode() || cfg.wifi_ssid.isEmpty();
   webServer.begin(provisioning);
   
-  // Initialize Task Watchdog
-  esp_task_wdt_init(WDT_TIMEOUT_SEC, true);
-  esp_task_wdt_add(NULL); // Add loop task
-  
-  // Create FreeRTOS tasks
+  Serial.println("Step 8: Tasks...");
+  // Create FreeRTOS tasks (WDT added later to avoid early panic)
   xTaskCreatePinnedToCore(
     pollerTask, "InverterPoller", 8192, NULL, 5, &pollerTaskHandle, 0
   );
@@ -132,7 +135,9 @@ void setup() {
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
   
-  // Add tasks to TWDT
+  // Initialize Task Watchdog AFTER tasks are created (no panic on first boot)
+  esp_task_wdt_init(WDT_TIMEOUT_SEC, false);
+  esp_task_wdt_add(NULL);
   if (pollerTaskHandle) esp_task_wdt_add(pollerTaskHandle);
   if (networkTaskHandle) esp_task_wdt_add(networkTaskHandle);
   if (webTaskHandle) esp_task_wdt_add(webTaskHandle);
