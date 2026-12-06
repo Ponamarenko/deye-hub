@@ -318,53 +318,55 @@ void WebServerManager::handleRoot() {
 }
 
 void WebServerManager::handleConfig() {
-  // /config shows full settings; require auth when device is already on LAN.
   if (!configMode && !captivePortalActive) {
     if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, config.get().web_username.c_str(), config.get().web_password.c_str());
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
       return;
     }
   }
-  // In provisioning mode, also show full config only after WiFi is connected.
   if ((configMode || captivePortalActive) && !WiFi.isConnected()) {
     server.sendHeader("Location", "/");
     server.send(302);
     return;
   }
-  // Render full config page by temporarily treating as non-captive for this response
-  bool wasCaptive = captivePortalActive;
-  bool wasConfig = configMode;
-  captivePortalActive = false;
-  configMode = false;
-  String html = renderConfigPage();
-  captivePortalActive = wasCaptive;
-  configMode = wasConfig;
-  // If no WiFi yet, renderConfigPage would have returned setup page; but we guarded above.
-  // Ensure full page is served:
-  if (html.indexOf("Deye Hub Wi-Fi Setup") >= 0) {
-    // fallback to full template
-    String full = CONFIG_HTML;
-    full.replace("{{wifi_ssid}}", config.getWiFiSSIDSafe());
-    full.replace("{{wifi_password}}", config.getWiFiPassword());
-    full.replace("{{transport_mode}}", String(config.getTransportMode()));
-    full.replace("{{protocol_version}}", String(config.getProtocolVersion()));
-    full.replace("{{inverter_ip}}", config.getInverterIP());
-    full.replace("{{inverter_sn}}", String(config.getInverterSN()));
-    full.replace("{{ble_mac}}", config.getBleMac());
-    full.replace("{{ble_keep_connected}}", config.getBleKeepConnected() ? "checked" : "");
-    full.replace("{{modbus_slave_id}}", String(config.getModbusSlaveId()));
-    full.replace("{{rs485_baud}}", String(config.getRs485Baud()));
-    full.replace("{{mqtt_server}}", config.getMqttServer());
-    full.replace("{{mqtt_port}}", String(config.getMqttPort()));
-    full.replace("{{mqtt_use_tls}}", config.getMqttUseTls() ? "1" : "0");
-    full.replace("{{mqtt_client_id}}", config.getMqttClientId());
-    full.replace("{{mqtt_username}}", config.getMqttUsername());
-    full.replace("{{mqtt_password}}", config.getMqttPassword());
-    full.replace("{{poll_interval_sec}}", String(config.getPollIntervalSec()));
-    full.replace("{{web_username}}", config.getWebUsername());
-    full.replace("{{web_password}}", config.getWebPassword());
-    html = full;
+
+  Config c = config.get();
+  StaticJsonDocument<1536> d;
+  d["wifi_ssid"] = c.wifi_ssid;
+  d["wifi_password"] = c.wifi_password;
+  d["transport_mode"] = (int)c.transport_mode;
+  d["protocol_version"] = c.protocol_version;
+  d["inverter_ip"] = c.inverter_ip;
+  d["inverter_sn"] = c.inverter_sn;
+  d["modbus_slave_id"] = c.modbus_slave_id;
+  d["rs485_baud"] = c.rs485_baud;
+  d["ble_mac"] = c.ble_mac;
+  d["ble_keep_connected"] = c.ble_keep_connected;
+  d["mqtt_server"] = c.mqtt_server;
+  d["mqtt_port"] = c.mqtt_port;
+  d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
+  d["mqtt_client_id"] = c.mqtt_client_id;
+  d["mqtt_username"] = c.mqtt_username;
+  d["mqtt_password"] = c.mqtt_password;
+  d["poll_interval_sec"] = c.poll_interval_sec;
+  d["web_username"] = c.web_username;
+  d["web_password"] = c.web_password;
+
+  if (d.overflowed()) {
+    server.send(500, "text/plain", "Config too large");
+    return;
   }
+
+  String json;
+  serializeJson(d, json);
+  json.replace("</", "<\\/");
+
+  String html = CONFIG_HTML;
+  String inj = "<script>const C=" + json +
+    ";for(const k in C){const e=document.getElementById(k)||document.getElementsByName(k)[0];"
+    "if(!e)continue;if(e.type==='checkbox')e.checked=!!C[k];else e.value=C[k];}"
+    "updateFields();</script></body>";
+  html.replace("</body>", inj);
   server.send(200, "text/html", html);
 }
 
@@ -444,7 +446,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.25</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.26</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -453,7 +455,7 @@ void WebServerManager::handleSave() {
   // During first-time provisioning (captive portal) do not require auth.
   if (!configMode && !captivePortalActive) {
     if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, config.get().web_username.c_str(), config.get().web_password.c_str());
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
       return;
     }
   }
@@ -511,7 +513,7 @@ void WebServerManager::handleScan() {
   // Allow scan without auth during provisioning
   if (!configMode && !captivePortalActive) {
     if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, config.get().web_username.c_str(), config.get().web_password.c_str());
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
       return;
     }
   }
@@ -530,7 +532,7 @@ void WebServerManager::handleScan() {
 
 void WebServerManager::handleReboot() {
   if (!authenticate()) {
-    server.requestAuthentication(BASIC_AUTH, config.get().web_username.c_str(), config.get().web_password.c_str());
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
     return;
   }
   
@@ -550,7 +552,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.25";
+  doc["fw_version"] = "1.0.26";
   
   String output;
   serializeJsonPretty(doc, output);
