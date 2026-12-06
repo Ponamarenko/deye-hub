@@ -54,7 +54,7 @@ bool ConfigManager::validateConfig() {
 bool ConfigManager::load() {
   File file = LittleFS.open("/config.json", "r");
   if (!file) {
-    Serial.println("No config file found, using defaults");
+    Serial.println("ConfigManager::load: No config file found, using defaults");
     setDefaults();
     return false;
   }
@@ -78,11 +78,27 @@ bool ConfigManager::load() {
     return false;
   }
 
-  // Ensure all fields exist (migration from older versions)
-  setDefaults(); // This will not overwrite existing keys due to | operator behavior
-  // Re-apply loaded values to ensure they're in the document
-  // Actually, deserializeJson already populated config, we just need to ensure defaults for missing keys
-  // The getters use | operator which provides defaults
+  // Ensure all fields exist (migration from older versions) - only set defaults for missing keys
+  if (config["wifi_ssid"].isNull()) config["wifi_ssid"] = "";
+  if (config["wifi_password"].isNull()) config["wifi_password"] = "";
+  if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_BLE;
+  if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
+  if (config["inverter_ip"].isNull()) config["inverter_ip"] = "";
+  if (config["inverter_sn"].isNull()) config["inverter_sn"] = 0;
+  if (config["modbus_slave_id"].isNull()) config["modbus_slave_id"] = 1;
+  if (config["rs485_baud"].isNull()) config["rs485_baud"] = 9600;
+  if (config["ble_keep_connected"].isNull()) config["ble_keep_connected"] = false;
+  if (config["ble_mac"].isNull()) config["ble_mac"] = "";
+  if (config["ble_name"].isNull()) config["ble_name"] = "AP_";
+  if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
+  if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
+  if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
+  if (config["mqtt_client_id"].isNull()) config["mqtt_client_id"] = "deye-001";
+  if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
+  if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
+  if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 30;
+  if (config["web_username"].isNull()) config["web_username"] = "admin";
+  if (config["web_password"].isNull()) config["web_password"] = "admin";
 
   Serial.println("Config loaded successfully");
   return true;
@@ -114,12 +130,13 @@ bool ConfigManager::save(const Config& cfg) {
   // Validate before saving
   config = doc; // temporarily assign for validation
   if (!validateConfig()) {
+    Serial.println("ConfigManager::save: validation failed");
     return false;
   }
 
   File file = LittleFS.open("/config.json", "w");
   if (!file) {
-    Serial.println("Failed to open config file for writing");
+    Serial.println("ConfigManager::save: Failed to open config file for writing");
     return false;
   }
 
@@ -129,7 +146,7 @@ bool ConfigManager::save(const Config& cfg) {
   // Update internal config
   config = doc;
 
-  Serial.println("Config saved successfully");
+  Serial.println("ConfigManager::save: Config saved successfully");
   return true;
 }
 

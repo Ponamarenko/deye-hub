@@ -459,6 +459,9 @@ void WebServerManager::handleSave() {
   Config newCfg = config.get();
   bool wifiOnly = server.hasArg("wifi_ssid") && !server.hasArg("mqtt_server");
 
+  Serial.printf("handleSave: wifiOnly=%d ssid='%s' pass_len=%d\n", wifiOnly, 
+                server.arg("wifi_ssid").c_str(), server.arg("wifi_password").length());
+
   // WiFi
   if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = server.arg("wifi_ssid");
   if (server.hasArg("wifi_password")) newCfg.wifi_password = server.arg("wifi_password");
@@ -487,6 +490,7 @@ void WebServerManager::handleSave() {
   
   // Save
   if (config.save(newCfg)) {
+    Serial.printf("Config saved, rebooting. New SSID: %s\n", newCfg.wifi_ssid.c_str());
     server.send(200, "text/html", "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
                     "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
@@ -496,6 +500,7 @@ void WebServerManager::handleSave() {
     delay(1500);
     ESP.restart();
   } else {
+    Serial.println("Config save failed!");
     server.send(400, "text/plain", "Ошибка сохранения конфига (проверьте SSID)");
   }
 }
