@@ -87,4 +87,9 @@ public:
   String getWebPassword() const { return config["web_password"] | "admin"; }
 
   bool isProvisioningMode() const { return provisioningMode; }
+  void setProvisioningMode(bool mode) { provisioningMode = mode; }
+
+  // Safe getters/setters that don't clear the internal JSON document
+  String getWiFiSSIDSafe() const;
+  void setWiFiSSID(const String& ssid);
 };

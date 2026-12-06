@@ -243,15 +243,10 @@ WebServerManager::WebServerManager(ConfigManager& configManager)
 void WebServerManager::begin(bool provisioningMode) {
   configMode = provisioningMode;
   // Use safe getter that doesn't clear the internal JSON document
-  String ssid = config.getWiFiSSIDSafe();
-  bool wifiConfigured = !ssid.isEmpty();
-  Config cfg = config.get();
+  // (calling config.get() can reset WiFi SSID - see issue #47)
+  bool wifiConfigured = !config.getWiFiSSIDSafe().isEmpty();
   
-  Serial.printf("WebServer.begin: SSID='%s' len=%d provisioningMode=%d wifiConfigured=%d\n", 
-                ssid.c_str(), ssid.length(), provisioningMode, wifiConfigured);
-  
-  // Also log after config.get()
-  Serial.printf("WebServer.after_config_get: SSID='%s' len=%d\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
+  Serial.printf("WebServer.begin: wifiConfigured=%d (SSID from safe getter)\n", wifiConfigured);
   
   if (provisioningMode || wifiConfigured) {
     // Generate unique AP name
@@ -276,8 +271,8 @@ void WebServerManager::begin(bool provisioningMode) {
     
     // If WiFi configured, also connect to it
     if (wifiConfigured) {
-      WiFi.begin(cfg.wifi_ssid.c_str(), cfg.wifi_password.c_str());
-      Serial.printf("Connecting to WiFi: %s\n", cfg.wifi_ssid.c_str());
+      WiFi.begin(config.getWiFiSSIDSafe().c_str(), config.getWiFiPassword().c_str());
+      Serial.printf("Connecting to WiFi: %s\n", config.getWiFiSSIDSafe().c_str());
     }
   } else {
     // No config at all - shouldn't happen as we'd be in provisioningMode
@@ -349,33 +344,32 @@ void WebServerManager::handleConfig() {
   if (html.indexOf("Deye Hub Wi-Fi Setup") >= 0) {
     // fallback to full template
     String full = CONFIG_HTML;
-    Config cfg = config.get();
-    full.replace("{{wifi_ssid}}", cfg.wifi_ssid);
-    full.replace("{{wifi_password}}", cfg.wifi_password);
-    full.replace("{{transport_mode}}", String(cfg.transport_mode));
-    full.replace("{{protocol_version}}", String(cfg.protocol_version));
-    full.replace("{{inverter_ip}}", cfg.inverter_ip);
-    full.replace("{{inverter_sn}}", String(cfg.inverter_sn));
-    full.replace("{{ble_mac}}", cfg.ble_mac);
-    full.replace("{{ble_keep_connected}}", cfg.ble_keep_connected ? "checked" : "");
-    full.replace("{{modbus_slave_id}}", String(cfg.modbus_slave_id));
-    full.replace("{{rs485_baud}}", String(cfg.rs485_baud));
-    full.replace("{{mqtt_server}}", cfg.mqtt_server);
-    full.replace("{{mqtt_port}}", String(cfg.mqtt_port));
-    full.replace("{{mqtt_use_tls}}", cfg.mqtt_use_tls ? "1" : "0");
-    full.replace("{{mqtt_client_id}}", cfg.mqtt_client_id);
-    full.replace("{{mqtt_username}}", cfg.mqtt_username);
-    full.replace("{{mqtt_password}}", cfg.mqtt_password);
-    full.replace("{{poll_interval_sec}}", String(cfg.poll_interval_sec));
-    full.replace("{{web_username}}", cfg.web_username);
-    full.replace("{{web_password}}", cfg.web_password);
+    full.replace("{{wifi_ssid}}", config.getWiFiSSIDSafe());
+    full.replace("{{wifi_password}}", config.getWiFiPassword());
+    full.replace("{{transport_mode}}", String(config.getTransportMode()));
+    full.replace("{{protocol_version}}", String(config.getProtocolVersion()));
+    full.replace("{{inverter_ip}}", config.getInverterIP());
+    full.replace("{{inverter_sn}}", String(config.getInverterSN()));
+    full.replace("{{ble_mac}}", config.getBleMac());
+    full.replace("{{ble_keep_connected}}", config.getBleKeepConnected() ? "checked" : "");
+    full.replace("{{modbus_slave_id}}", String(config.getModbusSlaveId()));
+    full.replace("{{rs485_baud}}", String(config.getRs485Baud()));
+    full.replace("{{mqtt_server}}", config.getMqttServer());
+    full.replace("{{mqtt_port}}", String(config.getMqttPort()));
+    full.replace("{{mqtt_use_tls}}", config.getMqttUseTls() ? "1" : "0");
+    full.replace("{{mqtt_client_id}}", config.getMqttClientId());
+    full.replace("{{mqtt_username}}", config.getMqttUsername());
+    full.replace("{{mqtt_password}}", config.getMqttPassword());
+    full.replace("{{poll_interval_sec}}", String(config.getPollIntervalSec()));
+    full.replace("{{web_username}}", config.getWebUsername());
+    full.replace("{{web_password}}", config.getWebPassword());
     html = full;
   }
   server.send(200, "text/html", html);
 }
 
 String WebServerManager::renderConfigPage() {
-  Config cfg = config.get();
+  /* cfg removed */
   bool connected = WiFi.isConnected();
   String ip = connected ? WiFi.localIP().toString() : "";
   String staSsid = connected ? WiFi.SSID() : "";
@@ -413,11 +407,11 @@ code{background:#f3f3f3;padding:2px 5px;border-radius:4px}
     html += R"HTML(<form method="POST" action="/save">
 <label>Wi‑Fi сеть (SSID)</label>
 <div class="row"><input id="ssid" name="wifi_ssid" required placeholder="Имя вашей сети" value=")HTML";
-    html += cfg.wifi_ssid;
+    html += config.getWiFiSSIDSafe();
     html += R"HTML("><button type="button" class="secondary" style="width:auto;margin-top:0" onclick="scan()">Найти</button></div>
 <label>Пароль Wi‑Fi</label>
 <input name="wifi_password" type="password" placeholder="Пароль Wi‑Fi" value=")HTML";
-    html += cfg.wifi_password;
+    html += config.getWiFiPassword();
     html += R"HTML(">
 <button type="submit">Сохранить и подключить</button>
 </form>
@@ -450,7 +444,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(cfg.mqtt_server.isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.0</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.0</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -547,13 +541,13 @@ void WebServerManager::handleReboot() {
 
 void WebServerManager::handleStatus() {
   StaticJsonDocument<512> doc;
-  Config cfg = config.get();
+  /* cfg removed */
   
-  doc["device_id"] = cfg.mqtt_client_id;
+  doc["device_id"] = config.getMqttClientId();
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
-  doc["transport"] = cfg.transport_mode;
+  doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   doc["fw_version"] = "1.0.0";

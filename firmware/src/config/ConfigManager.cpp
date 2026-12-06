@@ -53,38 +53,32 @@ bool ConfigManager::validateConfig() {
 
 bool ConfigManager::load() {
   Serial.println("ConfigManager::load: start");
-  bool exists = LittleFS.exists("/config.json");
-  Serial.printf("ConfigManager::load: LittleFS.exists(/config.json)=%d\n", exists ? 1 : 0);
   File file = LittleFS.open("/config.json", "r");
   if (!file) {
-    Serial.println("ConfigManager::load: No config file found, using defaults");
+    Serial.println("ConfigManager::load: no config file, using defaults");
     setDefaults();
     return false;
   }
 
   size_t size = file.size();
-  Serial.printf("ConfigManager::load: file size=%d\n", size);
+  Serial.printf("ConfigManager::load: file size=%d\n", (int)size);
   if (size == 0 || size > 4096) {
-    Serial.println("Config file size invalid");
+    Serial.println("ConfigManager::load: invalid file size");
     file.close();
-    return false;
-  }
-
-  std::unique_ptr<char[]> buf(new char[size]);
-  file.readBytes(buf.get(), size);
-  file.close();
-
-  Serial.printf("ConfigManager::load: raw content: %.*s\n", size, buf.get());
-
-  DeserializationError error = deserializeJson(config, buf.get());
-  if (error) {
-    Serial.print("Failed to parse config: ");
-    Serial.println(error.c_str());
     setDefaults();
     return false;
   }
 
-  // Ensure all fields exist (migration from older versions) - only set defaults for missing keys
+  DeserializationError error = deserializeJson(config, file);  // Stream: строки копируются в документ
+  file.close();
+
+  if (error || config.overflowed()) {
+    Serial.printf("ConfigManager::load: parse failed: %s, overflowed=%d\n", error.c_str(), config.overflowed() ? 1 : 0);
+    setDefaults();
+    return false;
+  }
+
+  // Миграция: добавить только недостающие ключи, существующие не трогать
   if (config["wifi_ssid"].isNull()) config["wifi_ssid"] = "";
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_BLE;
@@ -106,12 +100,19 @@ bool ConfigManager::load() {
   if (config["web_username"].isNull()) config["web_username"] = "admin";
   if (config["web_password"].isNull()) config["web_password"] = "admin";
 
-  Serial.printf("ConfigManager::load: loaded ssid='%s' pass_len=%d\n", 
-                config["wifi_ssid"] | "", 
-                String(config["wifi_password"] | "").length());
+  if (config.overflowed()) {
+    Serial.println("ConfigManager::load: overflow after migration");
+    setDefaults();
+    return false;
+  }
+
+  // Пароли в лог НЕ выводить
+  Serial.printf("ConfigManager::load: ok, ssid='%s' pass_len=%d mem=%d\n",
+                (const char*)(config["wifi_ssid"] | ""),
+                (int)String(config["wifi_password"] | "").length(),
+                (int)config.memoryUsage());
 
   provisioningMode = false;
-  Serial.println("Config loaded successfully");
   return true;
 }
 
