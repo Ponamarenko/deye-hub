@@ -60,12 +60,24 @@ void NetworkManager::loop() {
 void NetworkManager::connectWiFi() {
   const Config& cfg = config.get();
   
+  if (cfg.wifi_ssid.isEmpty()) {
+    wifiConnected = false;
+    Serial.println("WiFi SSID not configured, skipping STA connect");
+    return;
+  }
+
   Serial.printf("Connecting to WiFi: %s\n", cfg.wifi_ssid.c_str());
-  WiFi.mode(WIFI_STA);
+  // Preserve AP mode if captive portal is active
+  wifi_mode_t mode = WiFi.getMode();
+  if (mode == WIFI_AP || mode == WIFI_AP_STA) {
+    WiFi.mode(WIFI_AP_STA);
+  } else {
+    WiFi.mode(WIFI_STA);
+  }
   WiFi.begin(cfg.wifi_ssid.c_str(), cfg.wifi_password.c_str());
   
   int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
     delay(500);
     Serial.print(".");
     attempts++;

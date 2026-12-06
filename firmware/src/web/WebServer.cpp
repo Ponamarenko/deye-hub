@@ -245,7 +245,7 @@ void WebServerManager::begin(bool provisioningMode) {
   
   if (provisioningMode) {
     // Generate unique AP name
-    uint32_t chipId = ESP.getEfuseMac() & 0xFFFFFF;
+    uint32_t chipId = (uint32_t)(ESP.getEfuseMac() & 0xFFFFFF);
     apSSID = "DeyeHub-" + String(chipId, HEX);
     apSSID.toUpperCase();
     
@@ -259,8 +259,10 @@ void WebServerManager::begin(bool provisioningMode) {
     Serial.printf("Captive Portal started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
     Serial.printf("AP IP: %s\n", WiFi.softAPIP().toString().c_str());
   } else {
-    // Normal STA mode - server already started by NetworkManager
-    WiFi.mode(WIFI_STA);
+    // Keep current mode if STA already connected; otherwise ensure STA
+    if (WiFi.getMode() == WIFI_MODE_NULL) {
+      WiFi.mode(WIFI_STA);
+    }
   }
   
   // Routes

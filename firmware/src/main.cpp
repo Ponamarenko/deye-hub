@@ -107,15 +107,15 @@ void setup() {
   // Create command queue
   commandQueue = xQueueCreate(10, sizeof(InverterCommand*));
   
-  Serial.println("Step 6: Network...");
-  // Initialize NetworkManager
-  network.begin();
-  network.onCommand(handleMQTTCommand);
-  
-  Serial.println("Step 7: WebServer...");
-  // Initialize WebServer
+  Serial.println("Step 6: WebServer...");
+  // Start web server / captive portal first so user can configure WiFi
   bool provisioning = config.isProvisioningMode() || cfg.wifi_ssid.isEmpty();
   webServer.begin(provisioning);
+
+  Serial.println("Step 7: Network...");
+  // Initialize NetworkManager (may block briefly while trying STA)
+  network.begin();
+  network.onCommand(handleMQTTCommand);
   
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
@@ -252,6 +252,7 @@ void watchdogTask(void* pvParameters) {
   Serial.println("Watchdog task started on core " + String(xPortGetCoreID()));
   
   while (true) {
+    esp_task_wdt_reset();
     // Monitor task health
     UBaseType_t pollerStack = uxTaskGetStackHighWaterMark(pollerTaskHandle);
     UBaseType_t networkStack = uxTaskGetStackHighWaterMark(networkTaskHandle);
@@ -267,7 +268,11 @@ void watchdogTask(void* pvParameters) {
       Serial.printf("WARNING: Low heap: %d bytes\n", ESP.getFreeHeap());
     }
     
-    vTaskDelay(pdMS_TO_TICKS(30000)); // Check every 30 seconds
+    // Sleep in chunks so we can feed WDT
+    for (int i = 0; i < 30; i++) {
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      esp_task_wdt_reset();
+    }
   }
 }
 
