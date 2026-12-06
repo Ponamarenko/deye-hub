@@ -242,16 +242,16 @@ WebServerManager::WebServerManager(ConfigManager& configManager)
 
 void WebServerManager::begin(bool provisioningMode) {
   configMode = provisioningMode;
-  // Save SSID before config.get() in case it modifies internal state
-  String saved_ssid = config.get().wifi_ssid;
+  // Use safe getter that doesn't clear the internal JSON document
+  String ssid = config.getWiFiSSIDSafe();
+  bool wifiConfigured = !ssid.isEmpty();
   Config cfg = config.get();
-  bool wifiConfigured = !cfg.wifi_ssid.isEmpty();
   
-  Serial.printf("WebServer.begin: SSID before='%s' len=%d provisioningMode=%d wifiConfigured=%d\n", 
-                saved_ssid.c_str(), saved_ssid.length(), provisioningMode, wifiConfigured);
+  Serial.printf("WebServer.begin: SSID='%s' len=%d provisioningMode=%d wifiConfigured=%d\n", 
+                ssid.c_str(), ssid.length(), provisioningMode, wifiConfigured);
   
   // Also log after config.get()
-  Serial.printf("WebServer.after_config_get: SSID='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  Serial.printf("WebServer.after_config_get: SSID='%s' len=%d\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   
   if (provisioningMode || wifiConfigured) {
     // Generate unique AP name

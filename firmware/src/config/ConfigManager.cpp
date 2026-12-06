@@ -115,6 +115,16 @@ bool ConfigManager::load() {
   return true;
 }
 
+String ConfigManager::getWiFiSSIDSafe() const {
+  return config["wifi_ssid"] | "";
+}
+
+void ConfigManager::setWiFiSSID(const String& ssid) {
+  if (config["wifi_ssid"].isNull() || config["wifi_ssid"].as<String>().isEmpty()) {
+    config["wifi_ssid"] = ssid;
+  }
+}
+
 bool ConfigManager::save(const Config& cfg) {
   StaticJsonDocument<1536> doc;
   doc["wifi_ssid"] = cfg.wifi_ssid;
