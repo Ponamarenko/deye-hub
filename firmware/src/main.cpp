@@ -129,7 +129,7 @@ void setup() {
   );
   
   xTaskCreatePinnedToCore(
-    webTask, "WebServer", 4096, NULL, 4, &webTaskHandle, 1
+    webTask, "WebServer", 16384, NULL, 4, &webTaskHandle, 1
   );
   
   xTaskCreatePinnedToCore(
