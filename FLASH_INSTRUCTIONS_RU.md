@@ -6,8 +6,8 @@
 |------|-------------|--------|----------|
 | `bootloader.bin` | `0x00000` | ~15 KB | Загрузчик ESP32-S3 |
 | `partitions.bin` | `0x08000` | 3 KB | Таблица разделов (4MB flash, OTA + LittleFS) |
-| `firmware.bin` | `0x30000` | ~1.15 MB | Основное приложение (раздел ota_0) |
-| `spiffs.bin` | `0x3F0000` | ~65 KB | LittleFS: веб-конфиг, сертификаты, оффлайн-буфер |
+| `firmware.bin` | `0x20000` | ~1.15 MB | Основное приложение (factory) |
+| `spiffs.bin` | `0x3C0000` | ~65 KB | LittleFS: веб-конфиг, сертификаты, оффлайн-буфер |
 
 ---
 
@@ -26,8 +26,8 @@ esptool.py --chip esp32s3 --port /dev/ttyUSB0 --baud 921600 \
   write_flash \
   0x00000 bootloader.bin \
   0x08000 partitions.bin \
-  0x30000 firmware.bin \
-  0x3F0000 spiffs.bin
+  0x20000 firmware.bin \
+  0x3C0000 spiffs.bin
 ```
 
 **Параметры:**
