@@ -127,10 +127,18 @@ void ConfigManager::setWiFiSSID(const String& ssid) {
 }
 
 bool ConfigManager::save(const Config& cfg) {
+  if (cfg.wifi_ssid.isEmpty() ||
+      cfg.mqtt_port < 1 ||
+      cfg.mqtt_client_id.isEmpty() ||
+      cfg.poll_interval_sec < 5 || cfg.poll_interval_sec > 300) {
+    Serial.println("ConfigManager::save: validation failed");
+    return false;
+  }
+
   StaticJsonDocument<1536> doc;
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
-  doc["transport_mode"] = cfg.transport_mode;
+  doc["transport_mode"] = (int)cfg.transport_mode;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
   doc["inverter_sn"] = cfg.inverter_sn;
@@ -149,27 +157,32 @@ bool ConfigManager::save(const Config& cfg) {
   doc["web_username"] = cfg.web_username;
   doc["web_password"] = cfg.web_password;
 
-  // Validate before saving
-  config = doc; // temporarily assign for validation
-  if (!validateConfig()) {
-    Serial.println("ConfigManager::save: validation failed");
+  if (doc.overflowed()) {
+    Serial.println("ConfigManager::save: JSON doc overflow");
     return false;
   }
 
-  File file = LittleFS.open("/config.json", "w");
+  File file = LittleFS.open("/config.json.tmp", "w");
   if (!file) {
-    Serial.println("ConfigManager::save: Failed to open config file for writing");
+    Serial.println("ConfigManager::save: cannot open tmp file");
+    return false;
+  }
+  size_t written = serializeJson(doc, file);
+  file.close();
+  if (written == 0) {
+    LittleFS.remove("/config.json.tmp");
+    Serial.println("ConfigManager::save: write failed");
     return false;
   }
 
-  size_t written = serializeJson(doc, file);
-  file.flush();
-  file.close();
+  LittleFS.remove("/config.json");
+  if (!LittleFS.rename("/config.json.tmp", "/config.json")) {
+    Serial.println("ConfigManager::save: rename failed");
+    return false;
+  }
 
-  // Update internal config
-  config = doc;
-
-  Serial.printf("ConfigManager::save: Config saved successfully, wrote %d bytes, ssid='%s'\n", written, cfg.wifi_ssid.c_str());
+  config = doc;  // только после успешной записи
+  Serial.printf("ConfigManager::save: ok, %d bytes, ssid='%s'\n", (int)written, cfg.wifi_ssid.c_str());
   return true;
 }
 

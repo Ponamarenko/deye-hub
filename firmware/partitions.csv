@@ -1,4 +1,4 @@
-# Deye Hub - Partition table for ESP32-S3 SuperMini (4MB Flash, No PSRAM)
+# Deye Hub - Partition table for ESP32-S3 SuperMini (4MB Flash, 2MB PSRAM), OTA two slots + LittleFS
 # Name,   Type, SubType, Offset,   Size
 nvs,      data, nvs,     0x9000,   0x5000
 otadata,  data, ota,     0xE000,   0x2000

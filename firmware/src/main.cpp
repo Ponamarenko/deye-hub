@@ -63,11 +63,15 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.5 ===");
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.25 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
   Serial.printf("Free heap: %d KB\n", ESP.getFreeHeap() / 1024);
+  
+  const esp_partition_t* p = esp_ota_get_running_partition();
+  Serial.printf("Running partition: %s addr=0x%x size=0x%x\n", p->label, p->address, p->size);
+  
   Serial.println("Step 1: LittleFS...");
   
   // Initialize LittleFS
