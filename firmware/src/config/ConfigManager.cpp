@@ -52,6 +52,9 @@ bool ConfigManager::validateConfig() {
 }
 
 bool ConfigManager::load() {
+  Serial.println("ConfigManager::load: start");
+  bool exists = LittleFS.exists("/config.json");
+  Serial.printf("ConfigManager::load: LittleFS.exists(/config.json)=%d\n", exists ? 1 : 0);
   File file = LittleFS.open("/config.json", "r");
   if (!file) {
     Serial.println("ConfigManager::load: No config file found, using defaults");
@@ -60,6 +63,7 @@ bool ConfigManager::load() {
   }
 
   size_t size = file.size();
+  Serial.printf("ConfigManager::load: file size=%d\n", size);
   if (size == 0 || size > 4096) {
     Serial.println("Config file size invalid");
     file.close();
@@ -69,6 +73,8 @@ bool ConfigManager::load() {
   std::unique_ptr<char[]> buf(new char[size]);
   file.readBytes(buf.get(), size);
   file.close();
+
+  Serial.printf("ConfigManager::load: raw content: %.*s\n", size, buf.get());
 
   DeserializationError error = deserializeJson(config, buf.get());
   if (error) {
@@ -99,6 +105,10 @@ bool ConfigManager::load() {
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 30;
   if (config["web_username"].isNull()) config["web_username"] = "admin";
   if (config["web_password"].isNull()) config["web_password"] = "admin";
+
+  Serial.printf("ConfigManager::load: loaded ssid='%s' pass_len=%d\n", 
+                config["wifi_ssid"] | "", 
+                String(config["wifi_password"] | "").length());
 
   provisioningMode = false;
   Serial.println("Config loaded successfully");
@@ -141,13 +151,14 @@ bool ConfigManager::save(const Config& cfg) {
     return false;
   }
 
-  serializeJson(doc, file);
+  size_t written = serializeJson(doc, file);
+  file.flush();
   file.close();
 
   // Update internal config
   config = doc;
 
-  Serial.println("ConfigManager::save: Config saved successfully");
+  Serial.printf("ConfigManager::save: Config saved successfully, wrote %d bytes, ssid='%s'\n", written, cfg.wifi_ssid.c_str());
   return true;
 }
 
