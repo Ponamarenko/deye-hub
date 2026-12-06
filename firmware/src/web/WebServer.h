@@ -15,7 +15,7 @@ private:
   bool captivePortalActive = false;
   bool configMode = false;
   String apSSID;
-  String apPassword = "deye1234";
+  String apPassword = "admin123";
   
   // HTML template stored in flash
   static const char CONFIG_HTML[];

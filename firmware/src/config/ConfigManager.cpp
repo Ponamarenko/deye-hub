@@ -29,15 +29,12 @@ void ConfigManager::setDefaults() {
 }
 
 bool ConfigManager::validateConfig() {
+  // Minimal validation: allow WiFi-only setup. Other fields can be configured later.
   if (config["wifi_ssid"].isNull() || config["wifi_ssid"].as<String>().isEmpty()) {
     Serial.println("Config validation failed: wifi_ssid is empty");
     return false;
   }
-  if (config["mqtt_server"].isNull() || config["mqtt_server"].as<String>().isEmpty()) {
-    Serial.println("Config validation failed: mqtt_server is empty");
-    return false;
-  }
-  uint16_t port = config["mqtt_port"] | 8883;
+  uint16_t port = config["mqtt_port"] | 1883;
   if (port < 1 || port > 65535) {
     Serial.println("Config validation failed: invalid mqtt_port");
     return false;
@@ -152,9 +149,11 @@ Config ConfigManager::get() const {
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;
   cfg.ble_keep_connected = config["ble_keep_connected"] | false;
+  cfg.ble_mac = config["ble_mac"] | "";
+  cfg.ble_name = config["ble_name"] | "AP_";
   cfg.mqtt_server = config["mqtt_server"] | "";
-  cfg.mqtt_port = config["mqtt_port"] | 8883;
-  cfg.mqtt_use_tls = config["mqtt_use_tls"] | true;
+  cfg.mqtt_port = config["mqtt_port"] | 1883;
+  cfg.mqtt_use_tls = config["mqtt_use_tls"] | false;
   cfg.mqtt_client_id = config["mqtt_client_id"] | "deye-001";
   cfg.mqtt_username = config["mqtt_username"] | "";
   cfg.mqtt_password = config["mqtt_password"] | "";
