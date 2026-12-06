@@ -100,6 +100,7 @@ bool ConfigManager::load() {
   if (config["web_username"].isNull()) config["web_username"] = "admin";
   if (config["web_password"].isNull()) config["web_password"] = "admin";
 
+  provisioningMode = false;
   Serial.println("Config loaded successfully");
   return true;
 }

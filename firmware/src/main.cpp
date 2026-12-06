@@ -90,6 +90,7 @@ void setup() {
   const Config& cfg = config.get();
   Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
                 cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
+  Serial.printf("WiFi SSID configured: '%s' (len=%d)\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   
   Serial.println("Step 3: Transport init...");
   // Initialize transport
