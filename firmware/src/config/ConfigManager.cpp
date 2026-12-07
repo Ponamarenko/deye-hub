@@ -84,12 +84,20 @@ bool ConfigManager::load() {
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
-  // --- ИСПРАВЛЕНИЕ: явная проверка inverter_sn ---
+  // --- ИСПРАВЛЕНИЕ: миграция inverter_sn в строку ---
   if (config["inverter_sn"].isNull()) {
-    Serial.println("ConfigManager::load: inverter_sn is null, setting to 0");
-    config["inverter_sn"] = 0;
-    // SN явно равен 0 — логируем предупреждение, но оставляем как есть
-    Serial.println("ConfigManager::load: inverter_sn is 0 — сохраняем как есть, но при следующем сохранении убедитесь, что введено корректное значение");
+    Serial.println("ConfigManager::load: inverter_sn is null, setting to \"\"");
+    config["inverter_sn"] = "";
+  } else if (config["inverter_sn"].is<uint32_t>()) {
+    // Старый формат: число — конвертируем в строку
+    uint32_t sn_val = config["inverter_sn"].as<uint32_t>();
+    Serial.printf("ConfigManager::load: migrating inverter_sn from number %u to string\n", sn_val);
+    config["inverter_sn"] = String(sn_val);
+  } else if (config["inverter_sn"].is<int>()) {
+    // Старый формат: signed int — конвертируем в строку
+    int sn_val = config["inverter_sn"].as<int>();
+    Serial.printf("ConfigManager::load: migrating inverter_sn from signed int %d to string\n", sn_val);
+    config["inverter_sn"] = String((uint32_t)sn_val);
   }
   // --- Конец исправления ---
   if (config["modbus_slave_id"].isNull()) config["modbus_slave_id"] = 1;
@@ -149,9 +157,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["transport_mode"] = (int)cfg.transport_mode;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
-  // --- ИСПРАВЛЕНИЕ: гарантированно zapisyваем inverter_sn ---
-  // Явно приводим к uint32_t, чтобы гарантированно сохранить число
-  doc["inverter_sn"] = (uint32_t)cfg.inverter_sn;
+  // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
+  doc["inverter_sn"] = String(cfg.inverter_sn);
   // --- Конец исправления ---
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
@@ -211,11 +218,21 @@ Config ConfigManager::get() const {
   cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
-  // --- ИСПРАВЛЕНИЕ: явное чтение inverter_sn ---
-  // Просто читаем значение, если тип не подходит — оставляем 0
-  cfg.inverter_sn = config["inverter_sn"] | 0;
-  // Если SN равно 0 в режиме Solarman — это может быть проблемой,
-  // но мы сохраняем текущее значение из конфига
+  // --- ИСПРАВЛЕНИЕ: читаем inverter_sn как строку и парсим через strtoul ---
+  String sn_str = config["inverter_sn"] | "";
+  if (sn_str.length() > 0) {
+    char* end = nullptr;
+    unsigned long sn_val = strtoul(sn_str.c_str(), &end, 10);
+    if (end == sn_str.c_str() || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
+      Serial.printf("ConfigManager::get: invalid sn '%s', setting to 0\n", sn_str.c_str());
+      cfg.inverter_sn = 0;
+    } else {
+      cfg.inverter_sn = (uint32_t)sn_val;
+      Serial.printf("ConfigManager::get: loaded sn=%u\n", cfg.inverter_sn);
+    }
+  } else {
+    cfg.inverter_sn = 0;
+  }
   // --- Конец исправления ---
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;

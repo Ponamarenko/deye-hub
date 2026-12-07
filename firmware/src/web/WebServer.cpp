@@ -444,7 +444,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.32</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.33</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -586,7 +586,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.32";
+  doc["fw_version"] = "1.0.33";
   
   String output;
   serializeJsonPretty(doc, output);
