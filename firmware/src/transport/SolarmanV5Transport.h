@@ -13,6 +13,7 @@ private:
   uint32_t timeoutMs = 5000;
   String lastError;
   uint16_t sequenceNumber = 0;
+  bool readOnly = true;
   
   // Solarman V5 frame constants
   static constexpr uint8_t FRAME_START = 0xA5;
@@ -21,10 +22,10 @@ private:
   static constexpr uint16_t CTRL_CODE_RESPONSE = 0x1510;
   
   // Internal methods
-  bool sendFrame(const uint8_t* modbusFrame, size_t modbusLen, uint8_t* response, size_t& responseLen);
+  bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen);
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
   uint8_t calculateChecksum(const uint8_t* data, size_t len);
-  bool readResponse(uint8_t* buffer, size_t maxLen, size_t& actualLen);
+  bool readResponse(uint8_t seqLow, uint8_t* out, size_t maxLen, size_t& outLen);
   
 public:
   SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID = 1);
@@ -42,4 +43,6 @@ public:
   
   void setTimeout(uint32_t timeoutMs) override { this->timeoutMs = timeoutMs; }
   uint32_t getTimeout() const override { return timeoutMs; }
+  void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
+  bool getReadOnly() const override { return readOnly; }
 };

@@ -1,4 +1,5 @@
 #include "SolarmanV5Transport.h"
+#include <esp_task_wdt.h>
 
 SolarmanV5Transport::SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID)
   : inverterIP(ip), inverterSN(sn), slaveID(slaveID) {
@@ -9,6 +10,20 @@ SolarmanV5Transport::~SolarmanV5Transport() {
 }
 
 bool SolarmanV5Transport::connect() {
+  // Safety check: if inverterIP or inverterSN not configured, don't open socket
+  if (inverterIP.isEmpty() || inverterSN == 0) {
+    lastError = "IP/SN not configured";
+    // Log once per minute to avoid flood
+    static unsigned long lastLog = 0;
+    if (millis() - lastLog >= 60000) {
+      lastLog = millis();
+      Serial.println("Solarman: connect skipped - inverterIP or SN not configured");
+      Serial.printf("  inverterIP='%s', inverterSN=%u\n", inverterIP.c_str(), inverterSN);
+    }
+    connected = false;
+    return false;
+  }
+  
   if (connected && tcpClient.connected()) {
     return true;
   }
@@ -19,10 +34,12 @@ bool SolarmanV5Transport::connect() {
   if (!tcpClient.connect(inverterIP.c_str(), 8899)) {
     lastError = "TCP connection failed";
     Serial.println("Solarman: " + lastError);
+    connected = false;
     return false;
   }
   
-  tcpClient.setTimeout(timeoutMs);
+  // WiFiClient::setTimeout takes seconds, not milliseconds
+  tcpClient.setTimeout(timeoutMs / 1000);
   connected = true;
   Serial.println("Solarman: Connected");
   return true;
@@ -36,60 +53,49 @@ void SolarmanV5Transport::disconnect() {
   connected = false;
 }
 
-bool SolarmanV5Transport::sendFrame(const uint8_t* modbusFrame, size_t modbusLen, uint8_t* response, size_t& responseLen) {
-  if (!connected || !tcpClient.connected()) {
-    lastError = "Not connected";
-    return false;
+bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen) {
+  if (!connected || !tcpClient.connected()) { 
+    lastError = "Not connected"; 
+    connected = false; 
+    return false; 
   }
-  
-  // Build Solarman V5 frame
-  // Structure: [START][LEN_L][LEN_H][CTRL_L][CTRL_H][SEQ_L][SEQ_H][SN_0..3][FRAME_TYPE][DATA...][CHECKSUM][END]
-  size_t frameLen = 10 + modbusLen + 2; // header + modbus + checksum + end
+  if (mbLen > 200) { 
+    lastError = "Modbus frame too long"; 
+    return false; 
+  }
+
+  // Flush any stale data
+  while (tcpClient.available()) tcpClient.read();
+
   uint8_t frame[256];
-  
-  frame[0] = FRAME_START;
-  
-  // Length (little endian) - length of data after length bytes
-  uint16_t dataLen = modbusLen + 8; // ctrl + seq + sn + modbus
-  frame[1] = dataLen & 0xFF;
-  frame[2] = (dataLen >> 8) & 0xFF;
-  
-  // Control code (request)
-  frame[3] = CTRL_CODE_REQUEST & 0xFF;
-  frame[4] = (CTRL_CODE_REQUEST >> 8) & 0xFF;
-  
-  // Sequence number
-  frame[5] = sequenceNumber & 0xFF;
-  frame[6] = (sequenceNumber >> 8) & 0xFF;
-  sequenceNumber++;
-  
-  // Serial Number (little endian)
-  frame[7] = inverterSN & 0xFF;
-  frame[8] = (inverterSN >> 8) & 0xFF;
-  frame[9] = (inverterSN >> 16) & 0xFF;
-  frame[10] = (inverterSN >> 24) & 0xFF;
-  
-  // Frame type / Sensor type / Timeout (simplified)
-  frame[11] = 0x02; // Frame type: Modbus transparent
-  
-  // Modbus RTU frame
-  memcpy(&frame[12], modbusFrame, modbusLen);
-  
-  // Calculate checksum (sum of all bytes from index 1 to end-2)
-  uint8_t checksum = calculateChecksum(&frame[1], 11 + modbusLen);
-  frame[12 + modbusLen] = checksum;
-  
-  // End byte
-  frame[13 + modbusLen] = FRAME_END;
-  
-  size_t totalLen = 14 + modbusLen;
-  
-  // Send frame
-  tcpClient.write(frame, totalLen);
+  const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
+  const uint16_t seq = sequenceNumber++;
+  size_t i = 0;
+  frame[i++] = FRAME_START;
+  frame[i++] = payloadLen & 0xFF;
+  frame[i++] = payloadLen >> 8;
+  frame[i++] = CTRL_CODE_REQUEST & 0xFF;            // 0x10
+  frame[i++] = CTRL_CODE_REQUEST >> 8;              // 0x45
+  frame[i++] = seq & 0xFF;
+  frame[i++] = seq >> 8;
+  frame[i++] = inverterSN & 0xFF;
+  frame[i++] = (inverterSN >> 8) & 0xFF;
+  frame[i++] = (inverterSN >> 16) & 0xFF;
+  frame[i++] = (inverterSN >> 24) & 0xFF;
+  frame[i++] = 0x02;                                // frame type
+  frame[i++] = 0x00; frame[i++] = 0x00;             // sensor type
+  for (int k = 0; k < 12; k++) frame[i++] = 0x00;   // delivery/poweron/offset time
+  memcpy(&frame[i], mb, mbLen); i += mbLen;
+  frame[i] = calculateChecksum(&frame[1], i - 1); i++;
+  frame[i++] = FRAME_END;
+
+  if (tcpClient.write(frame, i) != i) { 
+    lastError = "TCP write failed"; 
+    connected = false; 
+    return false; 
+  }
   tcpClient.flush();
-  
-  // Read response
-  return readResponse(response, 256, responseLen);
+  return readResponse(seq & 0xFF, response, 256, responseLen);
 }
 
 uint16_t SolarmanV5Transport::calculateCRC16(const uint8_t* data, size_t len) {
@@ -115,67 +121,81 @@ uint8_t SolarmanV5Transport::calculateChecksum(const uint8_t* data, size_t len) 
   return sum;
 }
 
-bool SolarmanV5Transport::readResponse(uint8_t* buffer, size_t maxLen, size_t& actualLen) {
-  uint32_t start = millis();
-  size_t idx = 0;
-  
-  while (millis() - start < timeoutMs) {
-    if (tcpClient.available()) {
-      int b = tcpClient.read();
-      if (b < 0) continue;
-      
-      if (idx == 0 && b != FRAME_START) {
-        continue; // Wait for start byte
-      }
-      
-      if (idx < maxLen) {
-        buffer[idx++] = (uint8_t)b;
-      }
-      
-      // Check if we have complete frame
-      if (idx >= 14) { // Minimum frame size
-        // Check end byte
-        if (buffer[idx - 1] == FRAME_END) {
-          actualLen = idx;
-          
-          // Verify checksum
-          uint8_t calcChecksum = calculateChecksum(&buffer[1], idx - 3);
-          if (calcChecksum != buffer[idx - 2]) {
-            lastError = "Checksum mismatch";
-            return false;
-          }
-          
-          // Verify start byte
-          if (buffer[0] != FRAME_START) {
-            lastError = "Invalid start byte";
-            return false;
-          }
-          
-          // Extract Modbus response from frame
-          // Response starts at index 12 (after header)
-          size_t modbusLen = idx - 14; // total - header(13) - end(1)
-          if (modbusLen > 0 && modbusLen < maxLen) {
-            memmove(buffer, &buffer[12], modbusLen);
-            actualLen = modbusLen;
-          } else {
-            actualLen = 0;
-          }
-          
-          return true;
-        }
-      }
-      
-      if (idx >= maxLen - 1) {
-        lastError = "Response buffer overflow";
-        return false;
+bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxLen, size_t& outLen) {
+  const uint32_t start = millis();
+  auto readN = [&](uint8_t* dst, size_t n) -> bool {
+    size_t got = 0;
+    while (got < n) {
+      if (millis() - start >= timeoutMs) return false;
+      int a = tcpClient.available();
+      if (a > 0) {
+        int r = tcpClient.read(dst + got, min((size_t)a, n - got));
+        if (r > 0) got += r;
+      } else {
+        if (!tcpClient.connected()) return false;
+        esp_task_wdt_reset();
+        vTaskDelay(1);
       }
     }
-    
-    delay(1);
+    return true;
+  };
+
+  uint8_t buf[300];
+  while (true) {
+    uint8_t b;
+    do { 
+      if (!readN(&b, 1)) { 
+        lastError = "Response timeout"; 
+        return false; 
+      } 
+    } while (b != FRAME_START);
+
+    uint8_t h[10];                                   // len(2) ctrl(2) seq(2) sn(4)
+    if (!readN(h, 10)) { 
+      lastError = "Response timeout"; 
+      return false; 
+    }
+    uint16_t plen = h[0] | (h[1] << 8);
+    uint16_t ctrl = h[2] | (h[3] << 8);
+    if (plen < 14 || plen + 2 > sizeof(buf)) continue;       // garbage, seek next start
+    if (!readN(buf, plen + 2)) { 
+      lastError = "Response timeout"; 
+      return false; 
+    }
+
+    uint8_t sum = 0;
+    for (int k = 0; k < 10; k++) sum += h[k];
+    for (uint16_t k = 0; k < plen; k++) sum += buf[k];
+    if (sum != buf[plen] || buf[plen + 1] != FRAME_END) { 
+      lastError = "Bad checksum/end"; 
+      continue; 
+    }
+
+    if (ctrl != CTRL_CODE_RESPONSE) continue;        // heartbeat and other frames
+    if (h[4] != seqLow) continue;                    // stale/foreign response
+
+    uint32_t sn = h[6] | (h[7] << 8) | (h[8] << 16) | ((uint32_t)h[9] << 24);
+    if (sn != inverterSN) { 
+      lastError = "Serial mismatch"; 
+      return false; 
+    }
+
+    size_t mbLen = plen - 14;                        // payload: type(1)+status(1)+3 time(12)
+    if (mbLen < 5 || mbLen > maxLen) { 
+      lastError = "Bad modbus length"; 
+      return false; 
+    }
+    uint16_t crc = calculateCRC16(&buf[14], mbLen - 2);
+    uint16_t rx  = buf[14 + mbLen - 2] | (buf[14 + mbLen - 1] << 8);
+    if (crc != rx) { 
+      lastError = "Modbus CRC error"; 
+      return false; 
+    }
+
+    memcpy(out, &buf[14], mbLen);
+    outLen = mbLen;
+    return true;
   }
-  
-  lastError = "Response timeout";
-  return false;
 }
 
 bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters) {
@@ -242,6 +262,12 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
 }
 
 bool SolarmanV5Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
+  if (readOnly) {
+    lastError = "WRITE BLOCKED (read_only)";
+    Serial.println("SolarmanV5Transport: WRITE BLOCKED (read_only)");
+    return false;
+  }
+  
   if (!connect()) return false;
   
   if (count > 16) {

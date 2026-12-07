@@ -8,7 +8,7 @@ void ConfigManager::setDefaults() {
   config.clear();
   config["wifi_ssid"] = "";
   config["wifi_password"] = "";
-  config["transport_mode"] = TRANSPORT_BLE;
+  config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   config["protocol_version"] = 0;
   config["inverter_ip"] = "";
   config["inverter_sn"] = 0;
@@ -17,6 +17,7 @@ void ConfigManager::setDefaults() {
   config["ble_keep_connected"] = false;
   config["ble_mac"] = "";
   config["ble_name"] = "AP_";
+  config["read_only"] = true;
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
   config["mqtt_use_tls"] = false;
@@ -81,7 +82,7 @@ bool ConfigManager::load() {
   // Миграция: добавить только недостающие ключи, существующие не трогать
   if (config["wifi_ssid"].isNull()) config["wifi_ssid"] = "";
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
-  if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_BLE;
+  if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
   if (config["inverter_ip"].isNull()) config["inverter_ip"] = "";
   if (config["inverter_sn"].isNull()) config["inverter_sn"] = 0;
@@ -90,6 +91,7 @@ bool ConfigManager::load() {
   if (config["ble_keep_connected"].isNull()) config["ble_keep_connected"] = false;
   if (config["ble_mac"].isNull()) config["ble_mac"] = "";
   if (config["ble_name"].isNull()) config["ble_name"] = "AP_";
+  if (config["read_only"].isNull()) config["read_only"] = true;
   if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
   if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
   if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
@@ -147,6 +149,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["ble_keep_connected"] = cfg.ble_keep_connected;
   doc["ble_mac"] = cfg.ble_mac;
   doc["ble_name"] = cfg.ble_name;
+  doc["read_only"] = cfg.read_only;
   doc["mqtt_server"] = cfg.mqtt_server;
   doc["mqtt_port"] = cfg.mqtt_port;
   doc["mqtt_use_tls"] = cfg.mqtt_use_tls;
@@ -161,6 +164,7 @@ bool ConfigManager::save(const Config& cfg) {
     Serial.println("ConfigManager::save: JSON doc overflow");
     return false;
   }
+  Serial.printf("ConfigManager::save: memoryUsage=%d\n", (int)doc.memoryUsage());
 
   File file = LittleFS.open("/config.json.tmp", "w");
   if (!file) {
@@ -195,7 +199,7 @@ Config ConfigManager::get() const {
   Config cfg;
   cfg.wifi_ssid = config["wifi_ssid"] | "";
   cfg.wifi_password = config["wifi_password"] | "";
-  cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_BLE);
+  cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
   cfg.inverter_sn = config["inverter_sn"] | 0;
@@ -204,6 +208,7 @@ Config ConfigManager::get() const {
   cfg.ble_keep_connected = config["ble_keep_connected"] | false;
   cfg.ble_mac = config["ble_mac"] | "";
   cfg.ble_name = config["ble_name"] | "AP_";
+  cfg.read_only = config["read_only"] | true;
   cfg.mqtt_server = config["mqtt_server"] | "";
   cfg.mqtt_port = config["mqtt_port"] | 1883;
   cfg.mqtt_use_tls = config["mqtt_use_tls"] | false;

@@ -250,6 +250,12 @@ bool BleWibleTransport::readHoldingRegisters(uint16_t startAddr, uint16_t count,
 }
 
 bool BleWibleTransport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
+  if (readOnly) {
+    lastError = "WRITE BLOCKED (read_only)";
+    Serial.println("BleWibleTransport: WRITE BLOCKED (read_only)");
+    return false;
+  }
+  
   if (!connected) {
     lastError = "Not connected";
     return false;

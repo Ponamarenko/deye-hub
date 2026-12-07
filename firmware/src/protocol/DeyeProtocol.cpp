@@ -28,6 +28,11 @@ bool DeyeProtocol::readI16(uint16_t addr, int16_t& out) {
 }
 
 bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
+  if (transport->getReadOnly()) {
+    lastError = "WRITE BLOCKED (read_only)";
+    Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
+    return false;
+  }
   return transport->writeMultipleRegisters(addr, &value, 1);
 }
 

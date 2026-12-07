@@ -14,6 +14,7 @@ private:
   String targetMac;
   String targetName;
   bool keepConnected = false;
+  bool readOnly = true;
   
   // BLE UUIDs
   static constexpr const char* SERVICE_UUID_1 = "00000922-0000-1000-8000-00805f9b34fb";
@@ -54,6 +55,8 @@ public:
   
   void setTimeout(uint32_t timeoutMs) override { this->timeoutMs = timeoutMs; }
   uint32_t getTimeout() const override { return timeoutMs; }
+  void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
+  bool getReadOnly() const override { return readOnly; }
   
   void setKeepConnected(bool keep) { keepConnected = keep; }
 };

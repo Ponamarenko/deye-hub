@@ -12,6 +12,7 @@ private:
   uint32_t baudRate = 9600;
   String lastError;
   bool connected = false;
+  bool readOnly = true;
   
   // Internal methods
   void setDE(bool enable);
@@ -35,6 +36,8 @@ public:
   
   void setTimeout(uint32_t timeoutMs) override { this->timeoutMs = timeoutMs; }
   uint32_t getTimeout() const override { return timeoutMs; }
+  void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
+  bool getReadOnly() const override { return readOnly; }
   
   void setBaudRate(uint32_t baud) { baudRate = baud; }
   void setSlaveID(uint8_t id) { slaveID = id; }

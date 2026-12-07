@@ -74,14 +74,6 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <option value="2">RS-485 (Modbus RTU) — проводное подключение</option>
           </select>
         </div>
-        
-        <div>
-          <label for="protocol_version">Версия протокола инвертора</label>
-          <select id="protocol_version" name="protocol_version">
-            <option value="0">Старая (Solarman V5 / Modbus)</option>
-            <option value="1">Новая (WiBLE BLE)</option>
-          </select>
-        </div>
 
         <div id="solarman_fields" class="hidden">
           <div>
@@ -122,14 +114,19 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             </div>
           </div>
         </div>
+
+        <div class="checkbox">
+          <input type="checkbox" id="read_only" name="read_only" value="1" checked>
+          <label for="read_only">Только чтение (запись в инвертор запрещена)</label>
+        </div>
       </fieldset>
 
       <!-- MQTT/Server Section -->
       <fieldset class="section">
         <legend>MQTT Сервер (куда слать данные)</legend>
         <div>
-          <label for="mqtt_server">Адрес сервера *</label>
-          <input type="text" id="mqtt_server" name="mqtt_server" required placeholder="mqtt.example.com">
+          <label for="mqtt_server">Адрес сервера</label>
+          <input type="text" id="mqtt_server" name="mqtt_server" placeholder="mqtt.example.com">
         </div>
         <div class="row">
           <div>
@@ -145,9 +142,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
         </div>
         <div>
-          <label for="mqtt_client_id">Device ID / Client ID *</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" required placeholder="deye-001">
-          <div class="help">Уникальный идентификатор этого устройства</div>
+          <label for="mqtt_client_id">Device ID / Client ID</label>
+          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-001">
+          <div class="help">Уникальный идентификатор этого устройства (по умолчанию: deye-001)</div>
         </div>
         <div>
           <label for="mqtt_username">Username</label>
@@ -342,6 +339,7 @@ void WebServerManager::handleConfig() {
   d["rs485_baud"] = c.rs485_baud;
   d["ble_mac"] = c.ble_mac;
   d["ble_keep_connected"] = c.ble_keep_connected;
+  d["read_only"] = c.read_only;
   d["mqtt_server"] = c.mqtt_server;
   d["mqtt_port"] = c.mqtt_port;
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
@@ -446,7 +444,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.26</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.27</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -490,6 +488,7 @@ void WebServerManager::handleSave() {
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
+    newCfg.read_only = server.hasArg("read_only");
   }
   
   // Save
@@ -552,7 +551,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.26";
+  doc["fw_version"] = "1.0.27";
   
   String output;
   serializeJsonPretty(doc, output);

@@ -17,8 +17,10 @@ private:
   // Connection state
   bool wifiConnected = false;
   bool mqttConnected = false;
+  bool mqttEnabled = false;  // true if mqtt_server is configured
   unsigned long lastReconnectAttempt = 0;
   unsigned long lastMqttReconnectAttempt = 0;
+  unsigned long lastMqttDisabledLog = 0;
   
   // Offline buffer
   struct OfflineRecord {

@@ -48,7 +48,9 @@ void NetworkManager::loop() {
       const Config& cfg = config.get();
       loadCACert();
       connectMQTT();
-      Serial.printf("WiFi ready, MQTT connecting to %s:%d\n", cfg.mqtt_server.c_str(), cfg.mqtt_port);
+      if (mqttEnabled) {
+        Serial.printf("WiFi ready, MQTT connecting to %s:%d\n", cfg.mqtt_server.c_str(), cfg.mqtt_port);
+      }
     } else {
       // Wait for WebServer to connect
       if (millis() - lastReconnectAttempt > 10000) {
@@ -68,19 +70,27 @@ void NetworkManager::loop() {
     return;
   }
   
-  // MQTT reconnect
-  if (!mqttConnected) {
-    if (millis() - lastMqttReconnectAttempt > 5000) {
-      lastMqttReconnectAttempt = millis();
-      connectMQTT();
+  // MQTT reconnect (only if enabled)
+  if (mqttEnabled) {
+    if (!mqttConnected) {
+      if (millis() - lastMqttReconnectAttempt > 5000) {
+        lastMqttReconnectAttempt = millis();
+        connectMQTT();
+      }
+    } else {
+      mqttClient.loop();
+    }
+    
+    // Drain offline buffer when MQTT reconnects
+    if (mqttConnected && getOfflineRecordCount() > 0) {
+      drainOfflineBuffer();
     }
   } else {
-    mqttClient.loop();
-  }
-  
-  // Drain offline buffer when MQTT reconnects
-  if (mqttConnected && getOfflineRecordCount() > 0) {
-    drainOfflineBuffer();
+    // MQTT disabled - log once per minute
+    if (millis() - lastMqttDisabledLog >= 60000) {
+      lastMqttDisabledLog = millis();
+      Serial.println("MQTT disabled (no server configured)");
+    }
   }
   
   // Check OTA
@@ -160,6 +170,20 @@ void NetworkManager::connectMQTT() {
   
   const Config& cfg = config.get();
   
+  // Check if MQTT is enabled (server configured)
+  if (cfg.mqtt_server.isEmpty()) {
+    if (!mqttEnabled) {
+      mqttEnabled = false;
+      // Log once per minute
+      if (millis() - lastMqttDisabledLog >= 60000) {
+        lastMqttDisabledLog = millis();
+        Serial.println("MQTT disabled (no server configured)");
+      }
+    }
+    return;
+  }
+  
+  mqttEnabled = true;
   mqttClient.setServer(cfg.mqtt_server.c_str(), cfg.mqtt_port);
   
   // Last Will Testament
@@ -237,8 +261,8 @@ void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int 
 }
 
 bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
-  if (!mqttConnected) {
-    return writeOfflineRecord("telemetry", telemetry, false);
+  if (!mqttEnabled || !mqttConnected) {
+    return false; // Don't buffer if MQTT disabled
   }
   
   const Config& cfg = config.get();
@@ -256,8 +280,8 @@ bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
 }
 
 bool NetworkManager::publishSettings(JsonVariantConst settings) {
-  if (!mqttConnected) {
-    return writeOfflineRecord("settings", settings, true);
+  if (!mqttEnabled || !mqttConnected) {
+    return false; // Don't buffer if MQTT disabled
   }
   
   const Config& cfg = config.get();
@@ -285,7 +309,7 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   
   StaticJsonDocument<512> doc;
   doc["online"] = (status == "online");
-  doc["fw"] = "1.0.0";
+  doc["fw"] = "1.0.27";
   doc["transport"] = cfg.transport_mode;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["ip"] = WiFi.localIP().toString();
@@ -312,6 +336,9 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
 }
 
 bool NetworkManager::writeOfflineRecord(const char* type, JsonVariantConst data, bool retain) {
+  if (!mqttEnabled) {
+    return false; // Don't buffer if MQTT disabled
+  }
   if (getOfflineRecordCount() >= MAX_OFFLINE_RECORDS) {
     // Remove oldest record (FIFO)
     removeOfflineRecord(0);
@@ -458,7 +485,7 @@ void NetworkManager::onTelemetryRequest(void (*callback)(const JsonDocument&)) {
 
 void NetworkManager::checkOTAUpdate() {
   // TODO: Implement OTA check
-  // 1. HTTP GET to server /api/v1/ota/check?device_id=xxx&current_version=1.0.0
+  // 1. HTTP GET to server /api/v1/ota/check?device_id=xxx&current_version=1.0.27
   // 2. If new version available, download .bin to flash
   // 3. Verify signature, then apply
 }

@@ -36,7 +36,7 @@ QueueHandle_t mqttOutboxQueue = nullptr;
 
 // Command structure for inter-task communication
 struct InverterCommand {
-  enum Type { CMD_WRITE_REG, CMD_READ_SETTINGS, CMD_SET_WORK_MODE, CMD_SET_GRID_CHARGE,
+  enum Type { CMD_READ_SETTINGS, CMD_SET_WORK_MODE, CMD_SET_GRID_CHARGE,
               CMD_SET_MAX_CHARGE, CMD_SET_MAX_DISCHARGE, CMD_SET_GRID_CHARGE_A } type;
   uint16_t addr;
   uint16_t value;
@@ -63,7 +63,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.26 ===");
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.27 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
@@ -102,17 +102,17 @@ void setup() {
 
 
 
-  Serial.println("Step 3: Transport init...");
-  // Initialize transport
-  if (!transport.initialize()) {
-    Serial.printf("Transport init failed: %s\n", transport.getLastError());
-  } else {
-    Serial.printf("Transport connected: %s\n", transport.getTransportName());
+  Serial.println("Step 3: Transport stored for later init (after WiFi)");
+  // Store transport config - DO NOT initialize/connect here.
+  // Transport will be initialized in pollerTask after WiFi is connected.
+  // Just verify config is valid:
+  if (cfg.inverter_sn == 0) {
+    Serial.println("WARNING: Inverter SN is 0, Solarman V5 may not work without SN");
   }
   
   Serial.println("Step 4: DeyeProtocol...");
-  // Create DeyeProtocol with current transport
-  deyeProtocol = new DeyeProtocol(transport.getTransport());
+  // Create DeyeProtocol with nullptr transport - will be set after WiFi connect
+  deyeProtocol = new DeyeProtocol(nullptr);
   
   Serial.println("Step 5: Queues...");
   // Create command queue
@@ -176,6 +176,9 @@ void pollerTask(void* pvParameters) {
   TickType_t lastPoll = 0;
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
+  bool identified = false;
+  uint32_t pollIntervalMs = config.getPollIntervalSec() * 1000;
+  uint8_t reconnectAttempt = 0;
   
   while (true) {
     esp_task_wdt_reset();
@@ -196,32 +199,85 @@ void pollerTask(void* pvParameters) {
       continue; // Check queue again immediately
     }
     
-    const Config& cfg = config.get();
     TickType_t now = xTaskGetTickCount();
-    TickType_t pollInterval = cfg.poll_interval_sec * 1000 / portTICK_PERIOD_MS;
+    
+    // Update poll interval if changed (read once per cycle, not every 100ms)
+    uint32_t currentPollInterval = config.getPollIntervalSec() * 1000;
+    if (currentPollInterval != pollIntervalMs) {
+      pollIntervalMs = currentPollInterval;
+      Serial.printf("Poller: poll interval updated to %u sec\n", pollIntervalMs / 1000);
+    }
+    
+    // Wait for WiFi before attempting transport connection
+    if (WiFi.status() != WL_CONNECTED) {
+      if (transport.isConnected()) {
+        transport.getTransport()->disconnect();
+        Serial.println("Poller: WiFi lost, disconnecting transport");
+      }
+      lastPoll = now;
+      lastReconnectCheck = now;
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
     
     // Periodic telemetry polling
-    if (now - lastPoll >= pollInterval) {
+    if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol) {
         StaticJsonDocument<2048> telemetry;
         if (deyeProtocol->readTelemetry(telemetry)) {
+          // Print compact JSON to Serial
+          String telemetryStr;
+          serializeJson(telemetry, telemetryStr);
+          Serial.println(telemetryStr);
+          
+          // Also publish to MQTT if enabled
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
+          
+          // Identify inverter on first successful read
+          if (!identified) {
+            if (deyeProtocol->identifyPublic()) {
+              identified = true;
+              Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n", 
+                            deyeProtocol->getInverterSN(), 
+                            0, // device type not stored, but we could add it
+                            1  // coarseScale default 1
+                            );
+              // TODO: Print raw register block for verification
+              uint16_t regs[16];
+              if (deyeProtocol->getTransport()->readHoldingRegisters(0x0000, 16, regs, 16)) {
+                String rawStr = "Raw regs 0x0000-0x000F: ";
+                for (int i = 0; i < 16; i++) {
+                  rawStr += "0x" + String(regs[i], HEX) + " ";
+                }
+                Serial.println(rawStr);
+              }
+            }
+          }
         } else {
-          Serial.printf("Telemetry read failed: %s\n", deyeProtocol->getLastError());
+          Serial.printf("Poller: Telemetry read failed: %s\n", deyeProtocol->getLastError());
         }
       } else if (!transport.isConnected()) {
-        // Try to reconnect transport
-        if (now - lastReconnectCheck >= 30000 / portTICK_PERIOD_MS) {
+        // Exponential backoff reconnect: 5s, 10s, 20s, 40s, 60s max
+        uint32_t backoffMs = 5000 * (1 << min(reconnectAttempt, (uint8_t)3));
+        backoffMs = min(backoffMs, (uint32_t)60000);
+        
+        if (now - lastReconnectCheck >= backoffMs / portTICK_PERIOD_MS) {
           lastReconnectCheck = now;
+          reconnectAttempt++;
+          Serial.printf("Poller: Reconnect attempt %u (backoff %ums)\n", reconnectAttempt, backoffMs);
           transport.reconnect();
+          if (transport.isConnected()) {
+            reconnectAttempt = 0;
+            identified = false; // Re-identify on new connection
+          }
         }
       }
       lastPoll = now;
     }
     
-    // Periodic settings read (every 60 seconds)
+    // Periodic settings read (every 60 seconds) - only if MQTT enabled
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
-      if (transport.isConnected() && deyeProtocol) {
+      if (transport.isConnected() && deyeProtocol && network.isMQTTConnected()) {
         StaticJsonDocument<1024> settings;
         if (deyeProtocol->readSettings(settings)) {
           network.publishSettings(settings.as<JsonVariantConst>());
@@ -296,9 +352,6 @@ void watchdogTask(void* pvParameters) {
 // ============================================================================
 bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const InverterCommand& cmd) {
   switch (cmd.type) {
-    case InverterCommand::CMD_WRITE_REG:
-      return protocol->writeRegisterWithVerify(cmd.addr, cmd.value);
-      
     case InverterCommand::CMD_READ_SETTINGS: {
       StaticJsonDocument<1024> settings;
       return protocol->readSettings(settings);
@@ -330,6 +383,29 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     return;
   }
   
+  // Check read_only mode from config
+  if (config.get().read_only) {
+    String command = doc["command"] | "";
+    if (command != "ping") {
+      Serial.printf("MQTT Command '%s' rejected: read_only mode enabled\n", command.c_str());
+      
+      // Send error response
+      StaticJsonDocument<256> resp;
+      resp["cmd_id"] = doc["cmd_id"] | "";
+      resp["command"] = command;
+      resp["status"] = "error";
+      resp["error"] = "read_only mode enabled - writes blocked";
+      resp["timestamp"] = time(nullptr);
+      
+      String respStr;
+      serializeJson(resp, respStr);
+      const Config& cfg = config.get();
+      String topic = "deye/" + cfg.mqtt_client_id + "/cmd/response";
+      network.getMqttClient().publish(topic.c_str(), respStr.c_str());
+      return;
+    }
+  }
+  
   String command = doc["command"] | "";
   JsonObjectConst params = doc["params"] | JsonObjectConst();
   
@@ -353,10 +429,6 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   } else if (command == "set_grid_charge_current") {
     cmd->type = InverterCommand::CMD_SET_GRID_CHARGE_A;
     cmd->value = params["amps"] | 0;
-  } else if (command == "write_register") {
-    cmd->type = InverterCommand::CMD_WRITE_REG;
-    cmd->addr = params["addr"] | 0;
-    cmd->value = params["value"] | 0;
   } else if (command == "read_settings") {
     cmd->type = InverterCommand::CMD_READ_SETTINGS;
   } else if (command == "ping") {

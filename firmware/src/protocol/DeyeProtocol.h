@@ -85,6 +85,12 @@ private:
   bool identifyInverter();
   
 public:
+  // Public access to identifyInverter
+  bool identify() { return identifyInverter(); }
+  
+  // Public wrapper for private identifyInverter
+  bool identifyPublic() { return identifyInverter(); }
+  
   DeyeProtocol(IModbusTransport* transport);
   ~DeyeProtocol();
   
@@ -105,4 +111,5 @@ public:
   uint32_t getInverterSN() const { return inverterSN; }
   const char* getLastError() const { return lastError.c_str(); }
   bool isIdentified() const { return inverterSN != 0; }
+  IModbusTransport* getTransport() const { return transport; }
 };

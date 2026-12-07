@@ -16,7 +16,7 @@ struct Config {
   String wifi_password;
 
   // Inverter transport
-  TransportMode transport_mode = TRANSPORT_BLE;
+  TransportMode transport_mode = TRANSPORT_WIFI_SOLARMAN;
   uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
   String inverter_ip;                    // for Solarman V5
   uint32_t inverter_sn = 0;              // Serial Number for Solarman V5 header
@@ -25,6 +25,9 @@ struct Config {
   bool ble_keep_connected = false;       // true = persistent BLE connection
   String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
   String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
+
+  // Read-only mode: block all writes to inverter
+  bool read_only = true;
 
   // MQTT / Server
   String mqtt_server;                    // host or IP
@@ -85,6 +88,8 @@ public:
 
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }
+
+  bool getReadOnly() const { return config["read_only"] | true; }
 
   bool isProvisioningMode() const { return provisioningMode; }
   void setProvisioningMode(bool mode) { provisioningMode = mode; }

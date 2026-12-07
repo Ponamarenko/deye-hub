@@ -27,4 +27,6 @@ public:
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;
   virtual uint32_t getTimeout() const = 0;
+  virtual void setReadOnly(bool readOnly) = 0;
+  virtual bool getReadOnly() const = 0;
 };
