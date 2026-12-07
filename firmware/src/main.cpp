@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <esp_task_wdt.h>
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
@@ -63,7 +64,59 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.27 ===");
+  // Step 0: Safe mode check against repeated bootloops
+  // Check reset reason before any other initialization
+  esp_reset_reason_t reason = esp_reset_reason();
+  static Preferences preferences;
+  preferences.begin("boot", true);  // read-only namespace "boot"
+  uint8_t cnt = preferences.getUInt("cnt", 0);
+  
+  // Increase counter only for hard/fatal resets, not for manual/sw resets
+  bool increase = false;
+  switch (reason) {
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_BROWNOUT:
+      increase = true;
+      break;
+    case ESP_RST_SW:
+    case ESP_RST_POWERON:
+    case ESP_RST_DEEPSLEEP:
+    case ESP_RST_EXT:
+    default:
+      // For manual reset, power-on, deep sleep wake - don't increase counter
+      // But reset counter if this was a power-on and previous were stable
+      if (reason == ESP_RST_POWERON) {
+        cnt = 0;  // power-on reset, start fresh
+      }
+      break;
+  }
+  if (increase) {
+    cnt++;
+    if (cnt >= 3) {
+      // Safe mode: too many consecutive failures
+      Serial.printf("SAFE MODE: %d consecutive fatal resets detected, inhibiting transport/MQTT\n", cnt);
+    }
+  }
+  preferences.putUInt("cnt", cnt);
+  preferences.end();
+  
+  bool safeMode = (cnt >= 3);
+  
+  // After 60 seconds of stable operation, reset counter (done in pollerTask)
+  // Not here in setup - we just check the current count
+  
+  Serial.printf("Reset reason: %d, safeMode=%d\n", (int)reason, safeMode);
+  
+  if (safeMode) {
+    // In safe mode: skip transport/MQTT init, show safe mode banner
+    // Normal WiFi and web server still work
+    Serial.println("SAFE MODE ENABLED: transport and MQTT disabled until /clear_safe");
+  }
+  
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.28 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);

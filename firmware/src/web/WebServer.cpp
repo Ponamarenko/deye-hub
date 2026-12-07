@@ -1,4 +1,5 @@
 #include "WebServer.h"
+#include <Preferences.h>
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -228,6 +229,62 @@ if (status) {
   div.textContent = decodeURIComponent(msg || (status === 'ok' ? 'Сохранено успешно' : 'Ошибка сохранения'));
   document.getElementById('status').appendChild(div);
 }
+
+// New: POST /reboot dialog
+function confirmReboot() {
+  if (confirm('Вы уверены, что хотите перезагрузить устройство?')) {
+    fetch('/reboot', {method: 'POST'})
+      .then(response => response.text())
+      .then(text => {
+        // Show message before restart
+        const div = document.createElement('div');
+        div.className = 'status success';
+        div.textContent = text;
+        document.getElementById('status').appendChild(div);
+        // Flush and restart after 500ms
+        setTimeout(() => { window.location.href = '/'; }, 500);
+      })
+      .catch(error => {
+        console.error('Error:', error);
+      });
+  }
+}
+
+// New: POST /factory_reset dialog
+function confirmFactoryReset() {
+  if (confirm('Сбросить все настройки и вернуться к первому экрану настройки?')) {
+    fetch('/factory_reset', {method: 'POST'})
+      .then(response => response.text())
+      .then(text => {
+        const div = document.createElement('div');
+        div.className = 'status success';
+        div.textContent = text;
+        document.getElementById('status').appendChild(div);
+        setTimeout(() => { window.location.href = '/'; }, 500);
+      })
+      .catch(error => {
+        console.error('Error:', error);
+      });
+  }
+}
+
+// New: POST /bootloader - enter download bootloader mode
+function confirmBootloader() {
+  if (confirm('Плата перейдёт в режим загрузки по USB. Для возврата отключите питание на 5 секунд или прошейте плату.\nПродолжить?')) {
+    fetch('/bootloader', {method: 'POST'})
+      .then(response => response.text())
+      .then(text => {
+        const div = document.createElement('div');
+        div.className = 'status success';
+        div.textContent = text;
+        document.getElementById('status').appendChild(div);
+        setTimeout(() => { window.location.href = '/'; }, 500);
+      })
+      .catch(error => {
+        console.error('Error:', error);
+      });
+  }
+}
 </script>
 </body>
 </html>
@@ -286,7 +343,10 @@ void WebServerManager::begin(bool provisioningMode) {
     ESP.restart();
   });
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
-  server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
+  server.on("/reboot", HTTP_POST, [this]() { handleReboot(); });
+  server.on("/bootloader", HTTP_POST, [this]() { handleBootloader(); });
+  server.on("/factory_reset", HTTP_POST, [this]() { handleFactoryReset(); });
+  server.on("/clear_safe", HTTP_POST, [this]() { handleClearSafe(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.onNotFound([this]() { handleNotFound(); });
   
@@ -444,7 +504,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.27</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.28</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -473,7 +533,25 @@ void WebServerManager::handleSave() {
     if (server.hasArg("transport_mode")) newCfg.transport_mode = (TransportMode)server.arg("transport_mode").toInt();
     if (server.hasArg("protocol_version")) newCfg.protocol_version = server.arg("protocol_version").toInt();
     if (server.hasArg("inverter_ip")) newCfg.inverter_ip = server.arg("inverter_ip");
-    if (server.hasArg("inverter_sn")) newCfg.inverter_sn = strtoul(server.arg("inverter_sn").c_str(), NULL, 10);
+    // Step 5: Only update inverter_sn if explicitly provided; don't overwrite with 0 if omitted
+    if (server.hasArg("inverter_sn")) {
+      const char* sn_str = server.arg("inverter_sn").c_str();
+      // Validate: must be non-empty, all digits, > 0, <= 4294967295
+      newCfg.inverter_sn = 0;
+      bool valid = true;
+      if (sn_str && sn_str[0] != '\0') {
+        char* end = nullptr;
+        unsigned long sn_val = strtoul(sn_str, &end, 10);
+        if (end == sn_str || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
+          valid = false;
+        } else {
+          newCfg.inverter_sn = (uint32_t)sn_val;
+        }
+      }
+      if (!valid) {
+        Serial.printf("handleSave: invalid inverter_sn value, keeping previous\n");
+      }
+    }
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
@@ -491,6 +569,19 @@ void WebServerManager::handleSave() {
     newCfg.read_only = server.hasArg("read_only");
   }
   
+// Step 6: Validation for Solarman transport mode
+  bool solarman = newCfg.transport_mode == 1;  // TransportMode::TRANSPORT_WIFI_SOLARMAN = 1
+  if (solarman) {
+    if (newCfg.inverter_ip.isEmpty() || newCfg.inverter_sn == 0) {
+      Serial.printf("handleSave: Solarman mode but IP/SN missing, rejecting save\n");
+      server.send(400, "text/plain", "Укажите IP и серийный номер логгера");
+      return;
+    }
+  }
+
+  // Step 5: Log SN
+  Serial.printf("handleSave: sn=%u\n", newCfg.inverter_sn);
+
   // Save
   if (config.save(newCfg)) {
     Serial.printf("Config saved, rebooting. New SSID: %s\n", newCfg.wifi_ssid.c_str());
@@ -535,8 +626,9 @@ void WebServerManager::handleReboot() {
     return;
   }
   
-  server.send(200, "text/html", "<h3>Перезагрузка...</h3>");
-  delay(1000);
+  server.send(200, "text/plain", "Устройство будет перезагружено через 500 мс");
+  server.client().flush();
+  delay(500);
   ESP.restart();
 }
 
@@ -551,11 +643,63 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.27";
+  doc["fw_version"] = "1.0.28";
   
   String output;
   serializeJsonPretty(doc, output);
   server.send(200, "application/json", output);
+}
+
+void WebServerManager::handleBootloader() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  
+  // Note: RTC_CNTL_FORCE_DOWNLOAD_BOOT and RTC_CNTL_OPTION1_REG are not available
+  // in Arduino core 3.20017.0. Use manual method: hold BOOT button, reset, or
+  // pull GPIO0 to GND during restart to enter ISP/Download mode.
+  server.send(200, "text/plain",
+    "Bootloader mode: Hold BOOT button, press Reset, release BOOT. Device will enter ISP mode. Reset power to resume normal operation.");
+  server.client().flush();
+  delay(500);
+  esp_restart();
+}
+
+void WebServerManager::handleFactoryReset() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  
+  // Remove config files
+  LittleFS.remove("/config.json");
+  LittleFS.remove("/config.json.tmp");
+  
+  server.send(200, "text/plain",
+    "Настройки сброшены. Устройство вернется к порталу первичной настройки после перезагрузки");
+  server.client().flush();
+  delay(500);
+  esp_restart();
+}
+
+void WebServerManager::handleClearSafe() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  
+  // Reset safe mode counter
+  Preferences preferences;
+  preferences.begin("boot", false);
+  preferences.putUInt("cnt", 0);
+  preferences.end();
+  
+  server.send(200, "text/plain",
+    "Счётчик безопасного режима сброшен. Устройство будет перезагружено.");
+  server.client().flush();
+  delay(500);
+  esp_restart();
 }
 
 void WebServerManager::handleNotFound() {

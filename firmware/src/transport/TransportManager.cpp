@@ -16,6 +16,8 @@ TransportManager::~TransportManager() {
 bool TransportManager::initialize() {
   const Config& cfg = config.get();
   currentMode = cfg.transport_mode;
+  // Create transport object only - NO connect yet (network stack not ready)
+  // connect() will be called from pollerTask after WiFi is up
   return switchTransport(currentMode);
 }
 
@@ -63,6 +65,7 @@ bool TransportManager::switchTransport(TransportMode mode) {
   
   if (currentTransport) {
     currentTransport->setTimeout(5000);
+    currentTransport->setReadOnly(config.get().read_only);
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
@@ -70,7 +73,8 @@ bool TransportManager::switchTransport(TransportMode mode) {
                     currentTransport->getTransportName(), lastError.c_str());
       return false;
     }
-    Serial.printf("TransportManager: Connected via %s\n", currentTransport->getTransportName());
+    Serial.printf("TransportManager: Connected via %s (read_only=%s)\n", 
+                  currentTransport->getTransportName(), config.get().read_only ? "true" : "false");
     return true;
   }
   

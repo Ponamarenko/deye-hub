@@ -86,6 +86,7 @@ bool ConfigManager::load() {
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
   if (config["inverter_ip"].isNull()) config["inverter_ip"] = "";
   if (config["inverter_sn"].isNull()) config["inverter_sn"] = 0;
+  Serial.printf("ConfigManager::load: sn=%u\n", config["inverter_sn"].as<uint32_t>());
   if (config["modbus_slave_id"].isNull()) config["modbus_slave_id"] = 1;
   if (config["rs485_baud"].isNull()) config["rs485_baud"] = 9600;
   if (config["ble_keep_connected"].isNull()) config["ble_keep_connected"] = false;
@@ -186,7 +187,7 @@ bool ConfigManager::save(const Config& cfg) {
   }
 
   config = doc;  // только после успешной записи
-  Serial.printf("ConfigManager::save: ok, %d bytes, ssid='%s'\n", (int)written, cfg.wifi_ssid.c_str());
+  Serial.printf("ConfigManager::save: ok, %d bytes, ssid='%s', sn=%u\n", (int)written, cfg.wifi_ssid.c_str(), cfg.inverter_sn);
   return true;
 }
 
@@ -202,7 +203,7 @@ Config ConfigManager::get() const {
   cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
-  cfg.inverter_sn = config["inverter_sn"] | 0;
+  cfg.inverter_sn = config["inverter_sn"].as<uint32_t>();
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;
   cfg.ble_keep_connected = config["ble_keep_connected"] | false;

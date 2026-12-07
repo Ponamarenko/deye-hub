@@ -26,6 +26,9 @@ private:
   void handleSave();
   void handleScan();
   void handleReboot();
+  void handleBootloader();
+  void handleFactoryReset();
+  void handleClearSafe();
   void handleNotFound();
   void handleStatus();
   
