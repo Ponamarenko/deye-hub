@@ -449,57 +449,63 @@ async function scan(){
   return html;
 }
 
+static bool parseU32(const String& s, uint32_t& out) {
+  if (s.length() == 0 || s.length() > 10) return false;
+  for (unsigned i = 0; i < s.length(); i++) {
+    if (s[i] < '0' || s[i] > '9') return false;
+  }
+  uint64_t v = strtoull(s.c_str(), nullptr, 10);
+  if (v == 0 || v > 4294967295ULL) return false;
+  out = (uint32_t)v;
+  return true;
+}
+
 void WebServerManager::handleSave() {
-  // During first-time provisioning (captive portal) do not require auth.
   if (!configMode && !captivePortalActive) {
     if (!authenticate()) {
       server.requestAuthentication(BASIC_AUTH, "Deye Hub");
       return;
     }
   }
-  
+
   Config newCfg = config.get();
-  bool wifiOnly = server.hasArg("wifi_ssid") && !server.hasArg("mqtt_server");
+  const bool wifiOnly = server.hasArg("wifi_ssid") && !server.hasArg("mqtt_server");
 
-  Serial.printf("handleSave: wifiOnly=%d ssid='%s' pass_len=%d\n", wifiOnly, 
-                server.arg("wifi_ssid").c_str(), server.arg("wifi_password").length());
+  // arg() возвращает String по значению: копируем в переменную, c_str() временного объекта не берём
+  String snArg = server.arg("inverter_sn");
+  snArg.trim();
+  const bool snSent = snArg.length() > 0;
+  const String ssidArg = server.arg("wifi_ssid");
+  const int passLen = server.arg("wifi_password").length();
+  Serial.printf("handleSave: wifiOnly=%d ssid='%s' pass_len=%d\n", wifiOnly ? 1 : 0, ssidArg.c_str(), passLen);
 
-  // WiFi
-  if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = server.arg("wifi_ssid");
+  if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = ssidArg;
   if (server.hasArg("wifi_password")) newCfg.wifi_password = server.arg("wifi_password");
 
-  // Step 1: Parse inverter_sn with proper uint32_t handling (outside wifiOnly scope)
-  uint32_t new_sn = 0;
-  bool sn_valid = false;
-  if (server.hasArg("inverter_sn")) {
-    const char* sn_str = server.arg("inverter_sn").c_str();
-    // Check: non-empty, all digits, > 0, <= 4294967295
-    if (sn_str && sn_str[0] != '\0') {
-      char* end = nullptr;
-      unsigned long sn_val = strtoul(sn_str, &end, 10);
-      if (end == sn_str || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
-        // Invalid SN value, keep previous
-        sn_valid = false;
-      } else {
-        new_sn = (uint32_t)sn_val;
-        sn_valid = true;
-      }
-    }
-  }
-
-  // Full config only when full form is submitted
   if (!wifiOnly) {
-    if (server.hasArg("transport_mode")) newCfg.transport_mode = (TransportMode)server.arg("transport_mode").toInt();
+    if (server.hasArg("transport_mode")) {
+      int tm = server.arg("transport_mode").toInt();
+      if (tm >= 0 && tm <= 2) newCfg.transport_mode = (TransportMode)tm;
+    }
     if (server.hasArg("protocol_version")) newCfg.protocol_version = server.arg("protocol_version").toInt();
-    if (server.hasArg("inverter_ip")) newCfg.inverter_ip = server.arg("inverter_ip");
-    // Assign SN: new value if valid, otherwise keep previous from config
-    if (sn_valid) {
-      newCfg.inverter_sn = new_sn;
+    if (server.hasArg("inverter_ip")) {
+      newCfg.inverter_ip = server.arg("inverter_ip");
+      newCfg.inverter_ip.trim();
+    }
+    if (snSent) {
+      uint32_t v = 0;
+      if (!parseU32(snArg, v)) {
+        Serial.printf("handleSave: bad sn '%s'\n", snArg.c_str());
+        server.send(400, "text/plain; charset=utf-8", "Серийный номер: только цифры, от 1 до 4294967295");
+        return;
+      }
+      newCfg.inverter_sn = v;
     }
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
+    newCfg.read_only = server.hasArg("read_only");
 
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
@@ -510,44 +516,26 @@ void WebServerManager::handleSave() {
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
-    newCfg.read_only = server.hasArg("read_only");
-  }
-  
-  // Solarman mode validation - ONLY after all values assigned
-  bool solarman = newCfg.transport_mode == 1;  // TransportMode::TRANSPORT_WIFI_SOLARMAN = 1
-  if (solarman) {
-    // Check: IP must be non-empty and SN must be > 0
-    bool ip_configured = !newCfg.inverter_ip.isEmpty();
-    bool sn_configured = newCfg.inverter_sn > 0;
-    // Only reject if SN was NOT provided in form and is missing now
-    bool sn_was_provided = sn_valid;
-    if (!ip_configured || !sn_configured) {
-      // Only reject if SN was not provided in form
-      if (!sn_was_provided) {
-        server.send(400, "text/plain; charset=utf-8", "Укажите IP и серийный номер логгера");
-        Serial.printf("handleSave: solarman_mode sn_not_provided\n");
-        return;
-      }
+
+    // Проверка по ИТОГОВЫМ значениям
+    if (newCfg.transport_mode == TRANSPORT_WIFI_SOLARMAN &&
+        (newCfg.inverter_ip.isEmpty() || newCfg.inverter_sn == 0)) {
+      Serial.printf("handleSave: reject, solarman ip='%s' sn=%u\n", newCfg.inverter_ip.c_str(), newCfg.inverter_sn);
+      server.send(400, "text/plain; charset=utf-8", "Укажите IP и серийный номер логгера");
+      return;
     }
   }
-  
-  // Step 6: Log diagnostic line
-  Serial.printf("handleSave: transport_mode=%d hasArg_ip=%d hasArg_sn=%d ip='%s' sn=%u result=ok\n",
-    newCfg.transport_mode,
-    server.hasArg("inverter_ip"),
-    sn_valid ? 1 : 0,
-    newCfg.inverter_ip.c_str(),
-    newCfg.inverter_sn);
-  
-  // Save
+
+  Serial.printf("handleSave: transport_mode=%d ip='%s' sn=%u read_only=%d result=ok\n",
+                (int)newCfg.transport_mode, newCfg.inverter_ip.c_str(), newCfg.inverter_sn, newCfg.read_only ? 1 : 0);
+
   if (config.save(newCfg)) {
-    Serial.printf("Config saved, rebooting. New SSID: %s\n", newCfg.wifi_ssid.c_str());
-    server.send(200, "text/html; charset=utf-8", "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-                    "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
-                    "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
-                    "<p>Устройство перезагрузится, подключится к Wi‑Fi и поднимет точку доступа.</p>"
-                    "<p>Подключитесь к <code>DeyeHub-XXXXXX</code> (пароль admin123) и откройте <code>http://192.168.4.1</code> — там будет показан IP в вашей сети.</p>"
-                    "</body></html>");
+    server.send(200, "text/html; charset=utf-8",
+      "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+      "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
+      "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
+      "<p>Через минуту откройте страницу устройства снова.</p></body></html>");
+    server.client().flush();
     delay(1500);
     ESP.restart();
   } else {
@@ -555,7 +543,6 @@ void WebServerManager::handleSave() {
     server.send(400, "text/plain; charset=utf-8", "Ошибка сохранения конфига (проверьте SSID)");
   }
 }
-
 void WebServerManager::handleScan() {
   // Allow scan without auth during provisioning
   if (!configMode && !captivePortalActive) {
