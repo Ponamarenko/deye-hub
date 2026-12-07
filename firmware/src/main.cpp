@@ -64,7 +64,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.29 ===");
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.30 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);

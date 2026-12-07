@@ -281,7 +281,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
   server.on("/finish", HTTP_POST, [this]() {
-    server.send(200, "text/html", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
+    server.send(200, "text/html; charset=utf-8", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
     delay(800);
     ESP.restart();
   });
@@ -444,7 +444,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.29</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.30</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -468,12 +468,34 @@ void WebServerManager::handleSave() {
   if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = server.arg("wifi_ssid");
   if (server.hasArg("wifi_password")) newCfg.wifi_password = server.arg("wifi_password");
 
+  // Step 1: Parse inverter_sn with proper uint32_t handling (outside wifiOnly scope)
+  uint32_t new_sn = 0;
+  bool sn_valid = false;
+  if (server.hasArg("inverter_sn")) {
+    const char* sn_str = server.arg("inverter_sn").c_str();
+    // Check: non-empty, all digits, > 0, <= 4294967295
+    if (sn_str && sn_str[0] != '\0') {
+      char* end = nullptr;
+      unsigned long sn_val = strtoul(sn_str, &end, 10);
+      if (end == sn_str || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
+        // Invalid SN value, keep previous
+        sn_valid = false;
+      } else {
+        new_sn = (uint32_t)sn_val;
+        sn_valid = true;
+      }
+    }
+  }
+
   // Full config only when full form is submitted
   if (!wifiOnly) {
     if (server.hasArg("transport_mode")) newCfg.transport_mode = (TransportMode)server.arg("transport_mode").toInt();
     if (server.hasArg("protocol_version")) newCfg.protocol_version = server.arg("protocol_version").toInt();
     if (server.hasArg("inverter_ip")) newCfg.inverter_ip = server.arg("inverter_ip");
-    if (server.hasArg("inverter_sn")) newCfg.inverter_sn = strtoul(server.arg("inverter_sn").c_str(), NULL, 10);
+    // Assign SN: new value if valid, otherwise keep previous from config
+    if (sn_valid) {
+      newCfg.inverter_sn = new_sn;
+    }
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
@@ -491,10 +513,36 @@ void WebServerManager::handleSave() {
     newCfg.read_only = server.hasArg("read_only");
   }
   
+  // Solarman mode validation - ONLY after all values assigned
+  bool solarman = newCfg.transport_mode == 1;  // TransportMode::TRANSPORT_WIFI_SOLARMAN = 1
+  if (solarman) {
+    // Check: IP must be non-empty and SN must be > 0
+    bool ip_configured = !newCfg.inverter_ip.isEmpty();
+    bool sn_configured = newCfg.inverter_sn > 0;
+    // Only reject if SN was NOT provided in form and is missing now
+    bool sn_was_provided = sn_valid;
+    if (!ip_configured || !sn_configured) {
+      // Only reject if SN was not provided in form
+      if (!sn_was_provided) {
+        server.send(400, "text/plain; charset=utf-8", "Укажите IP и серийный номер логгера");
+        Serial.printf("handleSave: solarman_mode sn_not_provided\n");
+        return;
+      }
+    }
+  }
+  
+  // Step 6: Log diagnostic line
+  Serial.printf("handleSave: transport_mode=%d hasArg_ip=%d hasArg_sn=%d ip='%s' sn=%u result=ok\n",
+    newCfg.transport_mode,
+    server.hasArg("inverter_ip"),
+    sn_valid ? 1 : 0,
+    newCfg.inverter_ip.c_str(),
+    newCfg.inverter_sn);
+  
   // Save
   if (config.save(newCfg)) {
     Serial.printf("Config saved, rebooting. New SSID: %s\n", newCfg.wifi_ssid.c_str());
-    server.send(200, "text/html", "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+    server.send(200, "text/html; charset=utf-8", "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
                     "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
                     "<p>Устройство перезагрузится, подключится к Wi‑Fi и поднимет точку доступа.</p>"
@@ -504,7 +552,7 @@ void WebServerManager::handleSave() {
     ESP.restart();
   } else {
     Serial.println("Config save failed!");
-    server.send(400, "text/plain", "Ошибка сохранения конфига (проверьте SSID)");
+    server.send(400, "text/plain; charset=utf-8", "Ошибка сохранения конфига (проверьте SSID)");
   }
 }
 
@@ -535,7 +583,7 @@ void WebServerManager::handleReboot() {
     return;
   }
   
-  server.send(200, "text/html", "<h3>Перезагрузка...</h3>");
+  server.send(200, "text/html; charset=utf-8", "<h3>Перезагрузка...</h3>");
   delay(1000);
   ESP.restart();
 }
@@ -551,7 +599,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.29";
+  doc["fw_version"] = "1.0.30";
   
   String output;
   serializeJsonPretty(doc, output);
