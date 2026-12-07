@@ -52,6 +52,7 @@ private:
 
   void setDefaults();
   bool validateConfig();
+  String generateDeviceId();
 
 public:
   ConfigManager();

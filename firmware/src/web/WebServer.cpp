@@ -143,8 +143,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
         <div>
           <label for="mqtt_client_id">Device ID / Client ID</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-001">
-          <div class="help">Уникальный идентификатор этого устройства (по умолчанию: deye-001)</div>
+          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-xxxx (авто из MAC)">
+          <div class="help">Уникальный идентификатор. Генерируется автоматически из MAC-адреса WiFi (deye-xxxx). Можно переопределить вручную.</div>
         </div>
         <div>
           <label for="mqtt_username">Username</label>
@@ -444,7 +444,7 @@ async function scan(){
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.33</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.34</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -586,7 +586,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.33";
+  doc["fw_version"] = "1.0.34";
   
   String output;
   serializeJsonPretty(doc, output);

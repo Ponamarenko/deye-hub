@@ -1,7 +1,17 @@
 #include "ConfigManager.h"
+#include <WiFi.h>
 
 ConfigManager::ConfigManager() {
   setDefaults();
+}
+
+String ConfigManager::generateDeviceId() {
+  // Generate device ID from WiFi MAC address: "deye-xxxx" where xxxx = last 4 hex chars of MAC
+  String mac = WiFi.macAddress();  // Format: "84:CC:A8:12:34:56"
+  mac.replace(":", "");             // Remove colons: "84CCA8123456"
+  mac.toUpperCase();                // Uppercase
+  String last4 = mac.substring(mac.length() - 4);  // Last 4 chars: "3456"
+  return "deye-" + last4;           // "deye-3456"
 }
 
 void ConfigManager::setDefaults() {
@@ -21,7 +31,7 @@ void ConfigManager::setDefaults() {
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
   config["mqtt_use_tls"] = false;
-  config["mqtt_client_id"] = "deye-001";
+  config["mqtt_client_id"] = generateDeviceId();
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
   config["poll_interval_sec"] = 30;
@@ -109,7 +119,10 @@ bool ConfigManager::load() {
   if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
   if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
   if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
-  if (config["mqtt_client_id"].isNull()) config["mqtt_client_id"] = "deye-001";
+  if (config["mqtt_client_id"].isNull() || config["mqtt_client_id"].as<String>().isEmpty()) {
+    config["mqtt_client_id"] = generateDeviceId();
+    Serial.printf("ConfigManager::load: generated device_id from MAC: %s\n", config["mqtt_client_id"].as<String>().c_str());
+  }
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 30;
