@@ -586,7 +586,7 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.30";
+  doc["fw_version"] = "1.0.31";
   
   String output;
   serializeJsonPretty(doc, output);
