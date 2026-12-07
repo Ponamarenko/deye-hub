@@ -30,3 +30,18 @@
 - partitions.bin
 - firmware.bin (1,048,560 байт)
 - SHA256SUMS.txt
+
+## v1.0.31-firmware
+- Bugfix handleSave: inverter_sn теперь парсится через функцию parseU32 вместо разрушения указателя на временный String (was: const char* sn_str = server.arg("inverter_sn").c_str();).
+  Серийный номер валидируется: только цифры, длина 1-10, значение > 0 и <= 4294967295.
+  Ошибка: "Серийный номер: только цифры, от 1 до 4294967295".
+  Проверка IP и SN выполняется по итоговым значениям после присваивания всем полям.
+  WiFiClient::setTimeout принимает секунды (подтверждено из кода ядра Arduino esp32 3.20017.0, строка 325). Используется 5000ms (5s) для TCP connect и чтения ответа.
+  /status endpoint дополнен информацией: режим транспорта, IP и SN инвертора (из конфига), read_only, heap, uptime.
+  Web: добавлены проверки форматов файлов при загрузке прошивки (только .bin, размер < 0x1D0000, магический байт 0xE9, chip_id ESP32-S3).
+
+Файлы релиза v1.0.31-firmware:
+- firmware.bin
+- SHA256SUMS.txt
+
+Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
