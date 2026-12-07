@@ -48,3 +48,14 @@
 ## v1.0.31-recovery
 - Набор для полной восстановительной прошивки. НЕ проверено на плате.
   Команда (в папке с файлами): python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+## v1.0.32-firmware
+- Исправлен баг ConfigManager: инверторный серийный номер (inverter_sn) теперь корректно сохраняется и читается после перезагрузки
+- Исправлен баг handleSave: ustrftime dangling pointer устранен через функцию parseU32
+- Валидация SN: только цифры, длина 1-10, значение > 0 и <= 4294967295
+- Версия прошивки обновлена до 1.0.32. Banner и fw_version обновлены во всех местах.
+- Статус: НЕ проверено на плате и логгере этим релизом.
+
+Файлы релиза v1.0.32-firmware:
+- firmware.bin (1,049,264 байт)
+
+Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
