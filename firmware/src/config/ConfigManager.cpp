@@ -5,15 +5,63 @@ ConfigManager::ConfigManager() {
   setDefaults();
 }
 
+// WiFi MAC of the radio, efuse MAC as a fallback: the efuse one is readable
+// before the radio is initialized, the WiFi one is what users expect.
+static String readHardwareMac() {
+  String mac = WiFi.macAddress();   // "84:CC:A8:12:34:56"
+  mac.replace(":", "");
+  mac.toUpperCase();
+
+  bool valid = mac.length() == 12;
+  for (size_t i = 0; valid && i < mac.length(); i++) {
+    char c = mac[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))) valid = false;
+  }
+  if (valid && mac == "000000000000") valid = false;  // radio not initialized yet
+
+  if (!valid) {
+    uint64_t efuse = ESP.getEfuseMac();                // 48-bit factory MAC
+    char buf[13];
+    snprintf(buf, sizeof(buf), "%04X%08X",
+             (unsigned)(uint16_t)(efuse >> 32), (unsigned)(uint32_t)efuse);
+    mac = buf;
+  }
+  return mac;
+}
+
 String ConfigManager::generateDeviceId() {
-  // Generate device ID from ESP32 efuse MAC address: "deye-xxxx" where xxxx = last 4 hex chars
-  // ESP.getEfuseMac() available immediately without WiFi initialization
-  uint64_t mac = ESP.getEfuseMac();
-  // Last 2 bytes of MAC address
-  uint16_t last2 = (uint16_t)(mac & 0xFFFF);
-  char buf[5];
-  snprintf(buf, sizeof(buf), "%04X", last2);
-  return "deye-" + String(buf);  // "deye-3456"
+  // "deye-" + last 6 hex digits of the MAC: stable per board, ~16.7M variants
+  String mac = readHardwareMac();
+  if (mac.length() < 6) return "";
+  return "deye-" + mac.substring(mac.length() - 6);   // "deye-123456"
+}
+
+bool ConfigManager::isPlaceholderDeviceId(const String& id) {
+  if (id.isEmpty()) return true;
+  if (!id.startsWith("deye-")) return false;          // user-defined name - keep it
+  String suffix = id.substring(5);
+  if (suffix.isEmpty()) return true;
+  if (suffix == "001") return true;                   // old hard-coded default
+  for (size_t i = 0; i < suffix.length(); i++) {
+    if (suffix[i] != '0') return false;                // real hex suffix
+  }
+  return true;                                        // "deye-0000" from an uninitialized MAC
+}
+
+String ConfigManager::ensureDeviceId() {
+  String current = config["mqtt_client_id"] | "";
+  if (!isPlaceholderDeviceId(current)) return current;
+
+  String generated = generateDeviceId();
+  if (generated.isEmpty()) {
+    Serial.println("ConfigManager::ensureDeviceId: MAC unavailable, keeping old id");
+    return current;
+  }
+
+  config["mqtt_client_id"] = generated;
+  Serial.printf("ConfigManager::ensureDeviceId: '%s' -> '%s'\n", current.c_str(), generated.c_str());
+  save();  // may fail while SSID is empty; the value is saved with the next config save
+  return generated;
 }
 
 void ConfigManager::setDefaults() {
@@ -33,7 +81,7 @@ void ConfigManager::setDefaults() {
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
   config["mqtt_use_tls"] = false;
-  config["mqtt_client_id"] = generateDeviceId();
+  config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
   config["poll_interval_sec"] = 30;
@@ -121,9 +169,12 @@ bool ConfigManager::load() {
   if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
   if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
   if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
-  if (config["mqtt_client_id"].isNull() || config["mqtt_client_id"].as<String>().isEmpty()) {
-    config["mqtt_client_id"] = generateDeviceId();
-    Serial.printf("ConfigManager::load: generated device_id from MAC: %s\n", config["mqtt_client_id"].as<String>().c_str());
+  if (isPlaceholderDeviceId(config["mqtt_client_id"] | "")) {
+    String generated = generateDeviceId();
+    if (!generated.isEmpty()) {
+      config["mqtt_client_id"] = generated;
+      Serial.printf("ConfigManager::load: device_id generated from MAC: %s\n", generated.c_str());
+    }
   }
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
@@ -258,7 +309,7 @@ Config ConfigManager::get() const {
   cfg.mqtt_server = config["mqtt_server"] | "";
   cfg.mqtt_port = config["mqtt_port"] | 1883;
   cfg.mqtt_use_tls = config["mqtt_use_tls"] | false;
-  cfg.mqtt_client_id = config["mqtt_client_id"] | "deye-001";
+  cfg.mqtt_client_id = config["mqtt_client_id"] | "";
   cfg.mqtt_username = config["mqtt_username"] | "";
   cfg.mqtt_password = config["mqtt_password"] | "";
   cfg.poll_interval_sec = config["poll_interval_sec"] | 30;

@@ -52,10 +52,17 @@ private:
 
   void setDefaults();
   bool validateConfig();
-  String generateDeviceId();
 
 public:
   ConfigManager();
+
+  // Device ID: "deye-XXXXXX" from the last 6 hex digits of the WiFi MAC.
+  // Generated after the radio is initialized (see ensureDeviceId).
+  String generateDeviceId();
+  // Replaces an empty or broken auto-generated ID ("deye-001", "deye-0000")
+  // with a real MAC-derived one and persists it.
+  String ensureDeviceId();
+  static bool isPlaceholderDeviceId(const String& id);
 
   bool load();
   bool save(const Config& cfg);
@@ -81,7 +88,7 @@ public:
   String getMqttServer() const { return config["mqtt_server"] | ""; }
   uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }
   bool getMqttUseTls() const { return config["mqtt_use_tls"] | false; }
-  String getMqttClientId() const { return config["mqtt_client_id"] | "deye-001"; }
+  String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
 

@@ -1,4 +1,7 @@
 #include "WebServer.h"
+#include <Update.h>
+#include <esp_ota_ops.h>
+#include "version.h"
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -143,8 +146,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
         <div>
           <label for="mqtt_client_id">Device ID / Client ID</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-xxxx (авто из MAC)">
-          <div class="help">Уникальный идентификатор. Генерируется автоматически из MAC-адреса WiFi (deye-xxxx). Можно переопределить вручную.</div>
+          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX (авто из MAC)">
+          <div class="help">Уникальный идентификатор: deye-XXXXXX — последние 6 hex-цифр MAC-адреса Wi-Fi. Оставьте пустым для автоопределения, можно переопределить вручную.</div>
         </div>
         <div>
           <label for="mqtt_username">Username</label>
@@ -187,6 +190,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 
     <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
     <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
+    <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
   </div>
 </div>
 
@@ -288,6 +292,8 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
+  server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
+  server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -441,10 +447,11 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
+    html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW 1.0.35</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW " DEYE_HUB_VERSION "</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -510,7 +517,12 @@ void WebServerManager::handleSave() {
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
     if (server.hasArg("mqtt_use_tls")) newCfg.mqtt_use_tls = server.arg("mqtt_use_tls").toInt();
-    if (server.hasArg("mqtt_client_id")) newCfg.mqtt_client_id = server.arg("mqtt_client_id");
+    if (server.hasArg("mqtt_client_id")) {
+      String idArg = server.arg("mqtt_client_id");
+      idArg.trim();
+      // Пустое поле = сгенерировать заново из MAC-адреса
+      newCfg.mqtt_client_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
+    }
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
     if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
@@ -586,11 +598,172 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.35";
+  doc["fw_version"] = DEYE_HUB_VERSION;
   
   String output;
   serializeJsonPretty(doc, output);
   server.send(200, "application/json", output);
+}
+
+void WebServerManager::handleOTA() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+
+  String html;
+  html.reserve(4600);
+  html += F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Deye Hub OTA</title><style>"
+            "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}"
+            ".card{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
+            "h1{margin:0 0 8px;font-size:1.4rem;color:#007cba}"
+            "code{background:#f3f3f3;padding:2px 5px;border-radius:4px}"
+            ".muted{color:#666;font-size:.9rem;line-height:1.5}"
+            "input[type=file]{width:100%;padding:10px;border:1px dashed #007cba;border-radius:8px;background:#fafcff;box-sizing:border-box;margin-top:14px}"
+            "button{width:100%;padding:12px;border:0;border-radius:8px;background:#007cba;color:#fff;font-size:1rem;font-weight:600;margin-top:14px;cursor:pointer}"
+            "button:disabled{background:#ccc;cursor:not-allowed}"
+            "progress{width:100%;height:22px;margin-top:14px;display:none}"
+            ".note{background:#fff6e5;color:#8a5a00;padding:10px;border-radius:8px;font-size:.88rem;margin-top:14px}"
+            ".err{color:#b00020;font-weight:600;margin-top:12px}"
+            "a{color:#007cba}</style></head><body><div class='card'>"
+            "<h1>Обновление прошивки</h1><p class='muted'>");
+  html += "Текущая версия: <b>" DEYE_HUB_VERSION "</b><br>";
+  html += "Активный раздел: <code>";
+  html += running ? running->label : "?";
+  html += "</code> &rarr; запись в <code>";
+  html += next ? next->label : "нет свободного слота";
+  html += "</code><br>Свободно во флеше: ";
+  html += String(ESP.getFreeSketchSpace() / 1024);
+  html += " KB<br><a href='/config'>&larr; Настройки</a></p>";
+  html += F("<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>"
+            "<progress id='p' value='0' max='100'></progress>"
+            "<button type='submit' id='btn'>Загрузить и прошить</button></form>"
+            "<div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>"
+            "<div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>"
+            "</div><script>"
+            "var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');"
+            "f.addEventListener('submit',function(e){e.preventDefault();"
+            "if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}"
+            "var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);"
+            "var xhr=new XMLHttpRequest();xhr.open('POST','/ota');"
+            "btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';"
+            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};"
+            "xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}"
+            "else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};"
+            "xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};"
+            "xhr.send(fd);});"
+            "</script></body></html>");
+  server.send(200, "text/html; charset=utf-8", html);
+}
+
+void WebServerManager::handleOTAUpload() {
+  HTTPUpload& upload = server.upload();
+
+  if (upload.status == UPLOAD_FILE_START) {
+    otaSuccess = false;
+    otaFailed = false;
+    otaError = "";
+    otaWritten = 0;
+
+    // Auth is checked here too: the upload callback runs before handleOTAResult().
+    if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+      otaFailed = true;
+      otaError = "Требуется авторизация";
+      Serial.println("OTA: rejected, no auth");
+      return;
+    }
+
+    Serial.printf("OTA: start '%s', %u bytes\n", upload.filename.c_str(), (unsigned)upload.totalSize);
+    if (!upload.filename.endsWith(".bin")) {
+      otaFailed = true;
+      otaError = "Нужен файл прошивки .bin";
+      return;
+    }
+    if (!esp_ota_get_next_update_partition(nullptr)) {
+      otaFailed = true;
+      otaError = "В таблице разделов нет свободного OTA-слота";
+      return;
+    }
+
+    uint32_t slotSize = ESP.getFreeSketchSpace();
+    if (upload.totalSize > 0 && upload.totalSize > slotSize) {
+      otaFailed = true;
+      otaError = "Файл больше слота OTA (" + String(slotSize / 1024) + " KB)";
+      Serial.printf("OTA: too big: %u > %u\n", (unsigned)upload.totalSize, (unsigned)slotSize);
+      return;
+    }
+    if (!Update.begin(slotSize, U_FLASH)) {
+      otaFailed = true;
+      otaError = String("Не удалось начать обновление: ") + Update.errorString();
+      Serial.printf("OTA: Update.begin failed: %s\n", Update.errorString());
+      return;
+    }
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_WRITE) {
+    if (otaFailed) return;
+    size_t written = Update.write(upload.buf, upload.currentSize);
+    if (written != upload.currentSize) {
+      otaFailed = true;
+      otaError = String("Ошибка записи во флеш: ") + Update.errorString();
+      Update.abort();
+      Serial.printf("OTA: write failed at %u: %s\n", (unsigned)otaWritten, Update.errorString());
+      return;
+    }
+    otaWritten += written;
+    if (otaWritten % (64 * 1024) < upload.currentSize) {
+      Serial.printf("OTA: %u KB\n", (unsigned)(otaWritten / 1024));
+    }
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_END) {
+    if (otaFailed) return;
+    if (!Update.end(true)) {
+      otaFailed = true;
+      otaError = String("Не удалось завершить обновление: ") + Update.errorString();
+      Serial.printf("OTA: Update.end failed: %s\n", Update.errorString());
+      return;
+    }
+    otaSuccess = true;
+    Serial.printf("OTA: finished, %u bytes written\n", (unsigned)otaWritten);
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaFailed = true;
+    otaError = "Загрузка прервана";
+    Serial.println("OTA: upload aborted");
+  }
+}
+
+void WebServerManager::handleOTAResult() {
+  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  if (otaSuccess && !otaFailed) {
+    server.send(200, "text/html; charset=utf-8",
+      "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+      "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
+      "<h3>Прошивка применена</h3><p>Устройство перезагружается и загрузится с нового слота. "
+      "Через 20-30 секунд откройте страницу снова.</p></body></html>");
+    server.client().flush();
+    delay(1200);
+    ESP.restart();
+    return;
+  }
+
+  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
+  server.send(400, "text/plain; charset=utf-8", msg);
 }
 
 void WebServerManager::handleNotFound() {

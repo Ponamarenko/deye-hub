@@ -17,6 +17,7 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "web/WebServer.h"
+#include "version.h"
 
 // Global instances
 ConfigManager config;
@@ -64,7 +65,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.35 ===");
+  Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
@@ -85,6 +86,11 @@ void setup() {
   }
   Serial.println("LittleFS mounted");
   
+  // The radio must be initialized before WiFi.macAddress() returns the real MAC,
+  // otherwise the auto device ID is built from 00:00:00:00:00:00.
+  WiFi.mode(WIFI_STA);
+  delay(50);
+
   Serial.println("Step 2: Config load...");
   // Load configuration
   if (!config.load()) {
@@ -92,6 +98,9 @@ void setup() {
     config.startProvisioning();
   }
   
+  // Repair an empty/legacy device ID ("deye-001", "deye-0000") now that the MAC is readable
+  config.ensureDeviceId();
+
   const Config& cfg = config.get();
   Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
                 cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
@@ -127,8 +136,9 @@ void setup() {
   Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
 
   // ArduinoOTA setup for OTA updates
-  ArduinoOTA.setHostname("deyehub");
-  ArduinoOTA.setPassword("admin123");
+  String otaHostname = config.getMqttClientId().isEmpty() ? String("deyehub") : config.getMqttClientId();
+  ArduinoOTA.setHostname(otaHostname.c_str());
+  ArduinoOTA.setPassword(config.getWebPassword().c_str());
   ArduinoOTA.onStart([]() {
     Serial.println("OTA Start");
   });
@@ -181,6 +191,8 @@ void setup() {
 }
 
 void loop() {
+  // ArduinoOTA (espota) needs handle() from a loop; web OTA lives in WebServer
+  ArduinoOTA.handle();
   // Main loop just feeds watchdog
   esp_task_wdt_reset();
   vTaskDelay(pdMS_TO_TICKS(100));
