@@ -45,3 +45,6 @@
 - SHA256SUMS.txt
 
 Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+## v1.0.31-recovery
+- Набор для полной восстановительной прошивки. НЕ проверено на плате.
+  Команда (в папке с файлами): python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin

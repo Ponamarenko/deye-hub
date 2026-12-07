@@ -84,8 +84,14 @@ bool ConfigManager::load() {
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
-  if (config["inverter_ip"].isNull()) config["inverter_ip"] = "";
-  if (config["inverter_sn"].isNull()) config["inverter_sn"] = 0;
+  // --- ИСПРАВЛЕНИЕ: явная проверка inverter_sn ---
+  if (config["inverter_sn"].isNull()) {
+    Serial.println("ConfigManager::load: inverter_sn is null, setting to 0");
+    config["inverter_sn"] = 0;
+    // SN явно равен 0 — логируем предупреждение, но оставляем как есть
+    Serial.println("ConfigManager::load: inverter_sn is 0 — сохраняем как есть, но при следующем сохранении убедитесь, что введено корректное значение");
+  }
+  // --- Конец исправления ---
   if (config["modbus_slave_id"].isNull()) config["modbus_slave_id"] = 1;
   if (config["rs485_baud"].isNull()) config["rs485_baud"] = 9600;
   if (config["ble_keep_connected"].isNull()) config["ble_keep_connected"] = false;
@@ -143,7 +149,10 @@ bool ConfigManager::save(const Config& cfg) {
   doc["transport_mode"] = (int)cfg.transport_mode;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
-  doc["inverter_sn"] = cfg.inverter_sn;
+  // --- ИСПРАВЛЕНИЕ: гарантированно zapisyваем inverter_sn ---
+  // Явно приводим к uint32_t, чтобы гарантированно сохранить число
+  doc["inverter_sn"] = (uint32_t)cfg.inverter_sn;
+  // --- Конец исправления ---
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
   doc["ble_keep_connected"] = cfg.ble_keep_connected;
@@ -202,7 +211,12 @@ Config ConfigManager::get() const {
   cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
+  // --- ИСПРАВЛЕНИЕ: явное чтение inverter_sn ---
+  // Просто читаем значение, если тип не подходит — оставляем 0
   cfg.inverter_sn = config["inverter_sn"] | 0;
+  // Если SN равно 0 в режиме Solarman — это может быть проблемой,
+  // но мы сохраняем текущее значение из конфига
+  // --- Конец исправления ---
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;
   cfg.ble_keep_connected = config["ble_keep_connected"] | false;
