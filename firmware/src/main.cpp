@@ -9,6 +9,7 @@
 #include <esp_task_wdt.h>
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
+#include <ArduinoOTA.h>
 
 #include "config/ConfigManager.h"
 #include "network/NetworkManager.h"
@@ -63,7 +64,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.27 ===");
+  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.29 ===");
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
@@ -124,6 +125,24 @@ void setup() {
   Serial.printf("setup: provisioning=%d wifi_ssid='%s' len=%d\n", provisioning ? 1 : 0, cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   webServer.begin(provisioning);
   Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+
+  // ArduinoOTA setup for OTA updates
+  ArduinoOTA.setHostname("deyehub");
+  ArduinoOTA.setPassword("admin123");
+  ArduinoOTA.onStart([]() {
+    Serial.println("OTA Start");
+  });
+  ArduinoOTA.onEnd([]() {
+    Serial.println("\nOTA End");
+  });
+  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+    Serial.printf("OTA Progress: %u%%\n", (progress / (total / 100)));
+  });
+  ArduinoOTA.onError([](unsigned int error) {
+    Serial.printf("OTA Error: %u\n", error);
+  });
+  ArduinoOTA.begin();
+  Serial.println("ArduinoOTA ready");
 
   Serial.println("Step 7: Network...");
   // Initialize NetworkManager (may block briefly while trying STA)
