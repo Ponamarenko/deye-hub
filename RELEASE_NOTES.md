@@ -59,3 +59,15 @@
 - firmware.bin (1,049,264 байт)
 
 Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+## v1.0.33-firmware
+- Исправлен баг SN после перезагрузки: inverter_sn теперь хранится как строка в JSON, парсится через strtoul
+- handleSave: функция parseU32 для валидации SN (только цифры, длина 1-10, 1 <= SN <= 4294967295)
+- ConfigManager::load(): миграция inverter_sn из старого числового формата в строку
+- ConfigManager::get(): чтение SN как строки, парсинг через strtoul с валидацией
+- Версия прошивки 1.0.33 во всех 3 местах
+- Статус: НЕ проверено на плате и логгере этим релизом.
+
+Файлы релиза v1.0.33-firmware:
+- firmware.bin (1,048,832 байт)
+
+Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
