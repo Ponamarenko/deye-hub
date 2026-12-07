@@ -96,3 +96,21 @@
 - firmware.bin (1,048,640 байт)
 
 Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+
+## v1.0.36-firmware
+- Device ID / Client ID: "deye-XXXXXX" — последние 6 hex-символов MAC (было 4; 65 536 вариантов → ~16,7 млн)
+- MAC читается после WiFi.mode(WIFI_STA); если радио ещё не поднято — фолбэк на ESP.getEfuseMac()
+- Битые Device ID (пустой, "deye-001", "deye-0000") исправляются автоматически при загрузке и сохраняются;
+  ID, не начинающиеся с "deye-", считаются заданными вручную и не изменяются
+- OTA-обновление из веб-интерфейса: страница /ota, загрузка .bin с индикатором прогресса,
+  Basic Auth на загрузку, проверка OTA-раздела и размера файла
+- Версия вынесена в firmware/include/version.h (DEYE_HUB_VERSION): баннер, /status и страницы берут её оттуда
+- Удалён firmware/include/arduino.h: на Windows он перехватывал <Arduino.h> и ломал сборку
+- Статус: НЕ проверено на плате и логгере этим релизом.
+
+Файлы релиза v1.0.36-firmware:
+- firmware.bin (1,063,312 байт)
+- SHA256SUMS.txt
+
+Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+OTA из веб-интерфейса: http://<ip>/ota
