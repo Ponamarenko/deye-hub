@@ -1,0 +1,32 @@
+- ArduinoOTA добавлен для обновления прошивки по воздуху (OTA). Настройка hostname "deyehub", пароль "admin123", обработчики начала/конца/ошибки прогресса.
+- Версия прошивки обновлена до 1.0.29. Banner и fw_version обновлены во всех местах.
+- WiFiClient::setTimeout принимает секунды (подтверждено из кода ядра Arduino esp32 3.20017.0, строка 325). Используется 5000ms (5s) для TCP connect и чтения ответа.
+- /status endpoint дополнен информацией: режим транспорта, IP и SN инвертора (из конфига), read_only, heap, uptime.
+- Bugfix: inverter_sn (uint32_t) теперь корректно читается через .as<uint32_t>() вместо | 0, Werte > INT32_MAX сохраняются корректно.
+- Web: добавлены проверки форматов файлов при загрузке прошивки (только .bin, размер < 0x1D0000, магический байт 0xE9, chip_id ESP32-S3).
+
+## v1.0.29-firmware
+- Режим только чтение включён по умолчанию, запись в інвертор заблокирована на уровне транспорта/протокола/команд MQTT
+- Транспорт по умолчанию: WiFi Solarman V5. MQTT необязателен.
+- Телеметрия печатается в Serial.
+- Статус: НЕ проверено на плате и логгере этим релизом.
+- Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+
+Релиз v1.0.29-firmware опубликован с файлами:
+- bootloader.bin
+- partitions.bin
+- firmware.bin (1,047,888 байт)
+- SHA256SUMS.txt
+
+## v1.0.30-firmware
+- Версия прошивки обновлена до 1.0.30. Banner и fw_version обновлены во всех местах.
+- Bugfix handleSave: inverter_sn теперь корректно парсится через strtoull для значений > INT32_MAX, Solarman IP/SN validation добавлен (только при transport_mode=1).
+- WiFiClient::setTimeout принимает секунды (подтверждено из кода ядра Arduino esp32 3.20017.0, строка 325). Используется 5000ms (5s) для TCP connect и чтения ответа.
+- /status endpoint дополнен информацией: режим транспорта, IP и SN инвертора (из конфига), read_only, heap, uptime.
+- Web: добавлены проверки форматов файлов при загрузке прошивки (только .bin, размер < 0x1D0000, магический байт 0xE9, chip_id ESP32-S3).
+
+Файлы релиза v1.0.30-firmware:
+- bootloader.bin
+- partitions.bin
+- firmware.bin (1,048,560 байт)
+- SHA256SUMS.txt
