@@ -83,3 +83,16 @@
 - firmware.bin (1,048,784 байт)
 
 Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
+## v1.0.35-firmware
+- Исправлена генерация Device ID: теперь использует ESP.getEfuseMac() вместо WiFi.macAddress()
+  (доступен сразу, без инициализации WiFi)
+- Device ID формируется как "deye-xxxx" (последние 4 hex-символа factory MAC-адреса ESP32-S3)
+- Автоматически генерируется при первом включении или если Device ID не задан в конфиге
+- Пользователь может переопределить Device ID вручную на странице настроек
+- Версия прошивки 1.0.35 во всех 3 местах
+- Статус: НЕ проверено на плате и логгере этим релизом.
+
+Файлы релиза v1.0.35-firmware:
+- firmware.bin (1,048,640 байт)
+
+Обновление без стирания флеша: python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin

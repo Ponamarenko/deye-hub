@@ -6,12 +6,14 @@ ConfigManager::ConfigManager() {
 }
 
 String ConfigManager::generateDeviceId() {
-  // Generate device ID from WiFi MAC address: "deye-xxxx" where xxxx = last 4 hex chars of MAC
-  String mac = WiFi.macAddress();  // Format: "84:CC:A8:12:34:56"
-  mac.replace(":", "");             // Remove colons: "84CCA8123456"
-  mac.toUpperCase();                // Uppercase
-  String last4 = mac.substring(mac.length() - 4);  // Last 4 chars: "3456"
-  return "deye-" + last4;           // "deye-3456"
+  // Generate device ID from ESP32 efuse MAC address: "deye-xxxx" where xxxx = last 4 hex chars
+  // ESP.getEfuseMac() available immediately without WiFi initialization
+  uint64_t mac = ESP.getEfuseMac();
+  // Last 2 bytes of MAC address
+  uint16_t last2 = (uint16_t)(mac & 0xFFFF);
+  char buf[5];
+  snprintf(buf, sizeof(buf), "%04X", last2);
+  return "deye-" + String(buf);  // "deye-3456"
 }
 
 void ConfigManager::setDefaults() {
