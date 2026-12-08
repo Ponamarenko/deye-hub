@@ -9,6 +9,7 @@ portMUX_TYPE statsMux = portMUX_INITIALIZER_UNLOCKED;
 bool transportConnected = false;
 char transportName[32] = "";
 char transportError[64] = "";
+uint32_t transportSn = 0;
 uint32_t cycleMs = 0;
 uint32_t cycleCount = 0;
 uint32_t failCount = 0;
@@ -60,6 +61,12 @@ void noteCycle(uint32_t elapsedMs, bool ok, uint8_t okBlocks, uint8_t totalBlock
   portEXIT_CRITICAL(&statsMux);
 }
 
+void noteTransportSerial(uint32_t sn) {
+  portENTER_CRITICAL(&statsMux);
+  transportSn = sn;
+  portEXIT_CRITICAL(&statsMux);
+}
+
 void noteDiscovery(bool found, const String& ip, uint32_t sn, const String& error) {
   portENTER_CRITICAL(&statsMux);
   discoveryFound = found;
@@ -102,6 +109,7 @@ Snapshot get() {
   s.transportConnected = transportConnected;
   copyStr(s.transportName, sizeof(s.transportName), transportName);
   copyStr(s.transportError, sizeof(s.transportError), transportError);
+  s.transportSn = transportSn;
   s.cycleMs = cycleMs;
   s.cycleCount = cycleCount;
   s.failCount = failCount;

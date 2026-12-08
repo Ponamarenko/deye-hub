@@ -353,6 +353,8 @@ void pollerTask(void* pvParameters) {
                                 deyeProtocol->getLastError());
         RuntimeStats::setTransport(true, transport.getTransportName(),
                                    transport.getTransport() ? transport.getTransport()->getLastError() : "");
+        RuntimeStats::noteTransportSerial(
+            transport.getTransport() ? transport.getTransport()->getSerial() : 0);
 
         if (ok) {
           // Print compact JSON to Serial

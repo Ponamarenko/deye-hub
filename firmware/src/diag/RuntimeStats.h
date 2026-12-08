@@ -14,6 +14,9 @@ void noteCycle(uint32_t cycleMs, bool ok, uint8_t blocksOk, uint8_t blocksTotal,
 
 void noteDiscovery(bool found, const String& ip, uint32_t sn, const String& error);
 
+// Serial the Solarman transport actually puts in the V5 header (0 = none yet).
+void noteTransportSerial(uint32_t sn);
+
 void noteIngest(uint32_t sent, uint32_t failed, uint16_t spool, const char* lastError);
 
 void noteWake(bool fromDeepSleep);
@@ -24,6 +27,7 @@ struct Snapshot {
   bool transportConnected;
   char transportName[32];
   char transportError[64];
+  uint32_t transportSn;
   uint32_t cycleMs;
   uint32_t cycleCount;
   uint32_t failCount;

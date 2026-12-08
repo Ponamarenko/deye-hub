@@ -93,7 +93,20 @@ public:
   TransportMode getTransportMode() const { return TransportMode(config["transport_mode"] | TRANSPORT_BLE); }
   uint8_t getProtocolVersion() const { return config["protocol_version"] | 0; }
   String getInverterIP() const { return config["inverter_ip"] | ""; }
-  uint32_t getInverterSN() const { return config["inverter_sn"] | 0; }
+  // inverter_sn is stored as a string (see save()), so `| 0` always yielded 0:
+  // every V5 frame went out with SN = 0 and the LSW5 answered with garbage.
+  uint32_t getInverterSN() const {
+    JsonVariantConst v = config["inverter_sn"];
+    if (v.is<const char*>()) {
+      const char* s = v.as<const char*>();
+      if (!s || !*s) return 0;
+      char* end = nullptr;
+      unsigned long val = strtoul(s, &end, 10);
+      if (end == s || *end != '\0' || val == 0 || val > 4294967295UL) return 0;
+      return (uint32_t)val;
+    }
+    return v.as<uint32_t>();
+  }
   uint8_t getModbusSlaveId() const { return config["modbus_slave_id"] | 1; }
   uint16_t getRs485Baud() const { return config["rs485_baud"] | 9600; }
   bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }

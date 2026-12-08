@@ -49,6 +49,6 @@ public:
 
   // The logger serial is only needed inside the V5 header. With SN = 0 the
   // frame carries zeros and the serial is adopted from the first reply.
-  uint32_t getSerial() const { return inverterSN; }
+  uint32_t getSerial() const override { return inverterSN; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
 };

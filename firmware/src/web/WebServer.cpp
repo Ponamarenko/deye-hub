@@ -776,6 +776,7 @@ void WebServerManager::handleStatus() {
   doc["transport_error"] = st.transportError;
   doc["inverter_ip"] = config.getInverterIP();
   doc["inverter_sn"] = config.getInverterSN();
+  doc["logger_sn"] = st.transportSn;   // serial really used in the V5 header
   doc["poll_interval_sec"] = config.getPollIntervalSec();
   doc["transport_timeout_ms"] = config.getTransportTimeoutMs();
   doc["read_only"] = config.getReadOnly();

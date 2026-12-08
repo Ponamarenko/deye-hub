@@ -239,46 +239,65 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   uint8_t response[256];
   size_t responseLen = 0;
   
-  if (!sendFrame(request, 8, response, responseLen)) {
-    return false;
+  // The LSW5 (fw 5406) answers the first request of a fresh TCP connection,
+  // and any request it still has a cached block for, with a stale or
+  // truncated frame. With SN = 0 every reply is junk. Retrying on the same
+  // socket is cheap and self-healing: the first reply teaches us the logger
+  // serial (see readResponse), the next one carries the real block.
+  const uint16_t wanted = count * 2;
+  for (uint8_t attempt = 0; attempt < 3; attempt++) {
+    responseLen = 0;
+    if (!sendFrame(request, 8, response, responseLen)) {
+      if (!connected) return false;              // socket died: poller reconnects
+      if (lastError == "Response timeout") return false;  // bus is silent, don't wait 3x
+      continue;                                  // truncated/corrupt frame
+    }
+
+    if (responseLen < 5) {
+      lastError = "Response too short";
+      continue;
+    }
+
+    if (response[0] != slaveID) {
+      lastError = "Wrong slave ID";
+      continue;
+    }
+
+    if (response[1] & 0x80) {
+      lastError = "Modbus exception: " + String(response[2]);
+      return false;                              // the inverter rejected the read
+    }
+
+    if (response[1] != 0x03) {
+      lastError = "Wrong function code";
+      continue;
+    }
+
+    const uint8_t byteCount = response[2];
+    if (byteCount < wanted) {
+      lastError = "Unexpected byte count: " + String(byteCount);
+      continue;                                  // short/odd block: ask again
+    }
+    if (byteCount != wanted && attempt < 2) {
+      // Wider cached block (e.g. 16 registers for a 1-register read): try once
+      // more for an exact answer. The block still starts at the requested
+      // address, so the last attempt takes its first `count` values.
+      lastError = "Unexpected byte count: " + String(byteCount);
+      continue;
+    }
+    if (responseLen < (size_t)(3 + byteCount + 2)) {
+      lastError = "Response too short";
+      continue;
+    }
+
+    // Extract register values (big-endian in Modbus)
+    for (uint16_t i = 0; i < count; i++) {
+      outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
+    }
+    return true;
   }
-  
-  // Parse Modbus response
-  if (responseLen < 5) {
-    lastError = "Response too short";
-    return false;
-  }
-  
-  if (response[0] != slaveID) {
-    lastError = "Wrong slave ID";
-    return false;
-  }
-  
-  if (response[1] & 0x80) {
-    lastError = "Modbus exception: " + String(response[2]);
-    return false;
-  }
-  
-  if (response[1] != 0x03) {
-    lastError = "Wrong function code";
-    return false;
-  }
-  
-  uint8_t byteCount = response[2];
-  // Some loggers answer with a cached block that is wider than the request
-  // (for example 16 registers for a 1-register read). The beginning of the
-  // block is still the requested address, so take the first `count` values.
-  if (byteCount < count * 2) {
-    lastError = "Unexpected byte count: " + String(byteCount);
-    return false;
-  }
-  
-  // Extract register values (big-endian in Modbus)
-  for (uint16_t i = 0; i < count; i++) {
-    outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
-  }
-  
-  return true;
+
+  return false;
 }
 
 bool SolarmanV5Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
