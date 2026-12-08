@@ -163,3 +163,5 @@ docs/api/
 
 # Docker
 docker-compose.override.yml
+# Reverse-engineering dumps (vendor binaries, not for publishing)
+reverse/
