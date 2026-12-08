@@ -92,12 +92,12 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="text" id="inverter_ip" name="inverter_ip" placeholder="192.168.1.100">
           </div>
           <div>
-            <label for="inverter_sn">Серийный номер (SN)</label>
-            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="12345678" min="0">
-            <div class="help">С наклейки логгера. Пусто — прошивка возьмёт SN из ответа логгера.</div>
+            <label for="inverter_sn">SN логгера (не инвертора)</label>
+            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
+            <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
           <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети (UDP 48899)</button>
-          <div class="help" id="discoverMsg">Ищет логгеры по широковещательному запросу UDP 48899 и подставляет IP и SN.</div>
+          <div class="help" id="discoverMsg">Ищет логгеры по UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт — автопоиск ничего не найдёт, впишите IP вручную.</div>
         </div>
 
         <div id="ble_fields" class="hidden">

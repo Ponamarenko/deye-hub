@@ -65,15 +65,21 @@ bool DeyeProtocol::identifyInverter() {
     return false;
   }
 
-  uint16_t type = 0;
-  if (!readBlock(REG_DEVICE_TYPE, 1, &type)) {
-    lastError = "Failed to read device type";
-    return false;
-  }
-
+  // Identity by serial first: it is the one block every tested logger answers
+  // reliably, while 0x0000 may come back as a wider cached block or as junk
+  // while the logger SN is still unknown.
   String serial;
   uint16_t snRegs[5];
-  if (readBlock(REG_SERIAL, 5, snRegs)) {
+  if (!readBlock(REG_SERIAL, 5, snRegs)) {
+    lastError = "Failed to read serial: " + lastError;
+    return false;
+  }
+  {
+    // Device type is informational; a failure here must not abort the cycle.
+    uint16_t type = 0;
+    if (readBlock(REG_DEVICE_TYPE, 1, &type)) {
+      deviceType = type;
+    }
     for (int i = 0; i < 5; i++) {
       char hi = (char)(snRegs[i] >> 8);
       char lo = (char)(snRegs[i] & 0xFF);
@@ -84,7 +90,6 @@ bool DeyeProtocol::identifyInverter() {
   }
 
   serialNumber = serial;
-  deviceType = type;
 
   bool numeric = serial.length() > 0;
   for (size_t i = 0; i < serial.length(); i++) {

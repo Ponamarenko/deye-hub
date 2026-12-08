@@ -174,7 +174,18 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
 
     if (ctrl != CTRL_CODE_RESPONSE) continue;        // heartbeat and other frames
-    if (h[4] != seqLow) continue;                    // stale/foreign response
+    // LSW5 (firmware 5406+) echoes only the first seq byte, and ignores it
+    // completely while the logger SN is still unknown. TCP ordering plus the
+    // checksum and Modbus CRC are enough to trust the frame, so a mismatch is
+    // only logged: dropping it here made every read time out.
+    if (h[4] != seqLow) {
+      static uint8_t seqWarned = 0;
+      if (seqWarned < 3) {
+        seqWarned++;
+        Serial.printf("Solarman: seq %u/%u (frame kept)\n", (unsigned)h[4],
+                      (unsigned)seqLow);
+      }
+    }
 
     uint32_t sn = h[6] | (h[7] << 8) | (h[8] << 16) | ((uint32_t)h[9] << 24);
     if (inverterSN == 0 && sn != 0) {
@@ -254,7 +265,10 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   }
   
   uint8_t byteCount = response[2];
-  if (byteCount != count * 2) {
+  // Some loggers answer with a cached block that is wider than the request
+  // (for example 16 registers for a 1-register read). The beginning of the
+  // block is still the requested address, so take the first `count` values.
+  if (byteCount < count * 2) {
     lastError = "Unexpected byte count: " + String(byteCount);
     return false;
   }
