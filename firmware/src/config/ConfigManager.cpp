@@ -16,6 +16,32 @@ String ConfigManager::generateDeviceId() {
   return "deye-" + String(buf);  // "deye-3456"
 }
 
+void ConfigManager::ensureDeviceId() {
+  String current = config["mqtt_client_id"] | "";
+  if (current.isEmpty() || current == "deye-001" || current == "deye-0000" || 
+      (current.startsWith("deye-") && current.length() <= 9)) {
+    // Generate new ID from WiFi MAC (6 hex chars)
+    String mac = WiFi.macAddress();  // Format: "84:CC:A8:12:34:56"
+    mac.replace(":", "");
+    mac.toUpperCase();
+    if (mac.length() >= 6 && mac != "000000000000") {
+      String last6 = mac.substring(mac.length() - 6);
+      String newId = "deye-" + last6;
+      config["mqtt_client_id"] = newId;
+      Serial.printf("ConfigManager::ensureDeviceId: repaired '%s' -> '%s'\n", current.c_str(), newId.c_str());
+    } else {
+      // Fallback to efuse MAC
+      uint64_t efuse = ESP.getEfuseMac();
+      uint16_t last2 = (uint16_t)(efuse & 0xFFFF);
+      char buf[5];
+      snprintf(buf, sizeof(buf), "%04X", last2);
+      String newId = "deye-" + String(buf);
+      config["mqtt_client_id"] = newId;
+      Serial.printf("ConfigManager::ensureDeviceId: repaired '%s' -> '%s' (efuse fallback)\n", current.c_str(), newId.c_str());
+    }
+  }
+}
+
 void ConfigManager::setDefaults() {
   config.clear();
   config["wifi_ssid"] = "";
@@ -130,6 +156,7 @@ bool ConfigManager::load() {
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 30;
   if (config["web_username"].isNull()) config["web_username"] = "admin";
   if (config["web_password"].isNull()) config["web_password"] = "admin";
+  if (config["power_scale"].isNull()) config["power_scale"] = 0;
 
   if (config.overflowed()) {
     Serial.println("ConfigManager::load: overflow after migration");
@@ -188,6 +215,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_username"] = cfg.mqtt_username;
   doc["mqtt_password"] = cfg.mqtt_password;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["power_scale"] = cfg.power_scale;
   doc["web_username"] = cfg.web_username;
   doc["web_password"] = cfg.web_password;
 
@@ -262,6 +290,7 @@ Config ConfigManager::get() const {
   cfg.mqtt_username = config["mqtt_username"] | "";
   cfg.mqtt_password = config["mqtt_password"] | "";
   cfg.poll_interval_sec = config["poll_interval_sec"] | 30;
+  cfg.power_scale = config["power_scale"] | 0;
   cfg.web_username = config["web_username"] | "admin";
   cfg.web_password = config["web_password"] | "admin";
   return cfg;

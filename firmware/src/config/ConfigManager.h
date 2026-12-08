@@ -40,6 +40,9 @@ struct Config {
   // Polling
   uint16_t poll_interval_sec = 30;       // 5..300
 
+  // Power scale: 0=auto, 1=1x, 10=10x (for LSW5 coarse scale)
+  int power_scale = 0;
+
   // Local web access (optional)
   String web_username = "admin";
   String web_password = "admin";
@@ -55,6 +58,7 @@ private:
   String generateDeviceId();
 
 public:
+  void ensureDeviceId();
   ConfigManager();
 
   bool load();
@@ -86,6 +90,7 @@ public:
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 30; }
+  int getPowerScale() const { return config["power_scale"] | 0; }
 
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }

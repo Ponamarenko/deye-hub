@@ -17,6 +17,7 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "web/WebServer.h"
+#include "version.h"
 
 // Global instances
 ConfigManager config;
@@ -64,7 +65,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   
-  Serial.println("\n=== Deye Hub ESP32-S3 Firmware v1.0.35 ===");
+  Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
   Serial.printf("Flash: %d MB, PSRAM: %d KB\n", 
                 ESP.getFlashChipSize() / (1024*1024), ESP.getPsramSize() / 1024);
@@ -85,6 +86,10 @@ void setup() {
   }
   Serial.println("LittleFS mounted");
   
+  // Initialize WiFi radio so MAC is available for device ID
+  WiFi.mode(WIFI_STA);
+  delay(50);
+
   Serial.println("Step 2: Config load...");
   // Load configuration
   if (!config.load()) {
@@ -92,17 +97,21 @@ void setup() {
     config.startProvisioning();
   }
   
+  // Repair legacy/placeholder device ID now that MAC is readable
+  config.ensureDeviceId();
+  
   const Config& cfg = config.get();
   Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
                 cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
-  Serial.printf("WiFi SSID configured: '%s' (len=%d)\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());  // DEBUG: Log config state immediately after load
+  Serial.printf("WiFi SSID configured: '%s' (len=%d)\n", cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   Serial.printf("DEBUG: After config.load(), wifi_ssid='%s' len=%d\n", 
                 config.getWiFiSSIDSafe().c_str(), 
                 config.getWiFiSSIDSafe().length());
   Serial.printf("DEBUG: After config.load(), provisioningMode=%d\n", config.isProvisioningMode());
 
-
-
+  // Apply power scale config to protocol (will be created later)
+  // Note: power_scale will be passed when DeyeProtocol is created
+  
   Serial.println("Step 3: Transport stored for later init (after WiFi)");
   // Store transport config - DO NOT initialize/connect here.
   // Transport will be initialized in pollerTask after WiFi is connected.
@@ -114,6 +123,8 @@ void setup() {
   Serial.println("Step 4: DeyeProtocol...");
   // Create DeyeProtocol with nullptr transport - will be set after WiFi connect
   deyeProtocol = new DeyeProtocol(nullptr);
+  // Apply power scale from config
+  deyeProtocol->setPowerScale(cfg.power_scale);
   
   Serial.println("Step 5: Queues...");
   // Create command queue
@@ -127,8 +138,9 @@ void setup() {
   Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
 
   // ArduinoOTA setup for OTA updates
-  ArduinoOTA.setHostname("deyehub");
-  ArduinoOTA.setPassword("admin123");
+  String otaHostname = config.getMqttClientId().isEmpty() ? String("deyehub") : config.getMqttClientId();
+  ArduinoOTA.setHostname(otaHostname.c_str());
+  ArduinoOTA.setPassword(config.getWebPassword().c_str());
   ArduinoOTA.onStart([]() {
     Serial.println("OTA Start");
   });
@@ -220,7 +232,7 @@ void pollerTask(void* pvParameters) {
     
     TickType_t now = xTaskGetTickCount();
     
-    // Update poll interval if changed (read once per cycle, not every 100ms)
+    // Update poll interval if changed
     uint32_t currentPollInterval = config.getPollIntervalSec() * 1000;
     if (currentPollInterval != pollIntervalMs) {
       pollIntervalMs = currentPollInterval;
@@ -242,12 +254,12 @@ void pollerTask(void* pvParameters) {
     // Periodic telemetry polling
     if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol) {
-        StaticJsonDocument<2048> telemetry;
+        // Use larger buffer for telemetry with blocks status
+        StaticJsonDocument<8192> telemetry;
         if (deyeProtocol->readTelemetry(telemetry)) {
-          // Print compact JSON to Serial
-          String telemetryStr;
-          serializeJson(telemetry, telemetryStr);
-          Serial.println(telemetryStr);
+          // Print compact JSON directly to Serial (no intermediate String buffer)
+          serializeJson(telemetry, Serial);
+          Serial.println();
           
           // Also publish to MQTT if enabled
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
@@ -256,20 +268,9 @@ void pollerTask(void* pvParameters) {
           if (!identified) {
             if (deyeProtocol->identifyPublic()) {
               identified = true;
-              Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n", 
+              Serial.printf("Poller: Identified inverter SN=%u, powerScale=%d\n", 
                             deyeProtocol->getInverterSN(), 
-                            0, // device type not stored, but we could add it
-                            1  // coarseScale default 1
-                            );
-              // TODO: Print raw register block for verification
-              uint16_t regs[16];
-              if (deyeProtocol->getTransport()->readHoldingRegisters(0x0000, 16, regs, 16)) {
-                String rawStr = "Raw regs 0x0000-0x000F: ";
-                for (int i = 0; i < 16; i++) {
-                  rawStr += "0x" + String(regs[i], HEX) + " ";
-                }
-                Serial.println(rawStr);
-              }
+                            deyeProtocol->getPowerScale());
             }
           }
         } else {
@@ -288,6 +289,12 @@ void pollerTask(void* pvParameters) {
           if (transport.isConnected()) {
             reconnectAttempt = 0;
             identified = false; // Re-identify on new connection
+            // Send one dummy request to clear stale response after reconnect
+            if (deyeProtocol && deyeProtocol->getTransport()) {
+              uint16_t dummy;
+              deyeProtocol->getTransport()->readHoldingRegisters(0x0000, 1, &dummy, 1);
+              Serial.println("Poller: Sent dummy request after reconnect");
+            }
           }
         }
       }
@@ -448,31 +455,20 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   } else if (command == "set_grid_charge_current") {
     cmd->type = InverterCommand::CMD_SET_GRID_CHARGE_A;
     cmd->value = params["amps"] | 0;
-  } else if (command == "read_settings") {
-    cmd->type = InverterCommand::CMD_READ_SETTINGS;
-  } else if (command == "ping") {
-    // Respond with pong
-    StaticJsonDocument<128> resp;
-    resp["cmd_id"] = doc["cmd_id"] | "";
-    resp["status"] = "pong";
-    resp["timestamp"] = time(nullptr);
-    network.publishStatus("online", resp);
-    return;
   } else {
-    Serial.printf("Unknown command: %s\n", command.c_str());
     delete cmd;
+    Serial.printf("Unknown MQTT command: %s\n", command.c_str());
     return;
   }
   
-  // Send to poller task (high priority - front of queue)
-  if (xQueueSendToFront(commandQueue, &cmd, pdMS_TO_TICKS(100)) != pdPASS) {
-    Serial.println("Command queue full");
+  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(1000)) != pdPASS) {
+    Serial.println("Command queue full, dropping command");
     vSemaphoreDelete(cmd->doneSem);
     delete cmd;
     return;
   }
   
-  // Wait for completion (max 30 seconds)
+  // Wait for completion (with timeout)
   if (xSemaphoreTake(cmd->doneSem, pdMS_TO_TICKS(30000)) == pdTRUE) {
     StaticJsonDocument<256> resp;
     resp["cmd_id"] = doc["cmd_id"] | "";
@@ -485,17 +481,16 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     
     String respStr;
     serializeJson(resp, respStr);
-    
-    // Publish response
     const Config& cfg = config.get();
     String topic = "deye/" + cfg.mqtt_client_id + "/cmd/response";
     network.getMqttClient().publish(topic.c_str(), respStr.c_str());
   } else {
     Serial.println("Command timeout");
-    StaticJsonDocument<128> resp;
+    StaticJsonDocument<256> resp;
     resp["cmd_id"] = doc["cmd_id"] | "";
     resp["command"] = command;
-    resp["status"] = "timeout";
+    resp["status"] = "error";
+    resp["error"] = "Command timeout";
     resp["timestamp"] = time(nullptr);
     
     String respStr;
@@ -508,14 +503,3 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   vSemaphoreDelete(cmd->doneSem);
   delete cmd;
 }
-
-void publishTelemetry() {
-  // Called from poller task
-}
-
-void publishSettings() {
-  // Called from poller task
-}
-
-// Need to add getMqttClient to NetworkManager
-// Adding friend or public accessor

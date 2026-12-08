@@ -9,11 +9,27 @@ SolarmanV5Transport::~SolarmanV5Transport() {
   disconnect();
 }
 
+void SolarmanV5Transport::drainSocket(uint32_t pauseMs) {
+  uint32_t start = millis();
+  while (millis() - start < pauseMs) {
+    while (tcpClient.available()) {
+      tcpClient.read();
+      start = millis(); // reset pause timer on any data
+    }
+    if (!tcpClient.connected()) break;
+    esp_task_wdt_reset();
+    vTaskDelay(1);
+  }
+}
+
+void SolarmanV5Transport::logFailure(uint16_t addr, uint16_t count, size_t bytesReceived, uint32_t elapsedMs, int attempt) {
+  Serial.printf("Solarman: READ_FAIL addr=0x%04X count=%u got=%u ms=%lu attempt=%d err=%s\n",
+                addr, count, bytesReceived, elapsedMs, attempt, lastError.c_str());
+}
+
 bool SolarmanV5Transport::connect() {
-  // Safety check: if inverterIP or inverterSN not configured, don't open socket
   if (inverterIP.isEmpty() || inverterSN == 0) {
     lastError = "IP/SN not configured";
-    // Log once per minute to avoid flood
     static unsigned long lastLog = 0;
     if (millis() - lastLog >= 60000) {
       lastLog = millis();
@@ -38,9 +54,9 @@ bool SolarmanV5Transport::connect() {
     return false;
   }
   
-  // WiFiClient::setTimeout takes seconds, not milliseconds
   tcpClient.setTimeout(timeoutMs / 1000);
   connected = true;
+  consecutiveFailures = 0;
   Serial.println("Solarman: Connected");
   return true;
 }
@@ -64,27 +80,24 @@ bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* re
     return false; 
   }
 
-  // Flush any stale data
-  while (tcpClient.available()) tcpClient.read();
-
   uint8_t frame[256];
-  const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
+  const uint16_t payloadLen = 15 + mbLen;
   const uint16_t seq = sequenceNumber++;
   size_t i = 0;
   frame[i++] = FRAME_START;
   frame[i++] = payloadLen & 0xFF;
   frame[i++] = payloadLen >> 8;
-  frame[i++] = CTRL_CODE_REQUEST & 0xFF;            // 0x10
-  frame[i++] = CTRL_CODE_REQUEST >> 8;              // 0x45
+  frame[i++] = CTRL_CODE_REQUEST & 0xFF;
+  frame[i++] = CTRL_CODE_REQUEST >> 8;
   frame[i++] = seq & 0xFF;
   frame[i++] = seq >> 8;
   frame[i++] = inverterSN & 0xFF;
   frame[i++] = (inverterSN >> 8) & 0xFF;
   frame[i++] = (inverterSN >> 16) & 0xFF;
   frame[i++] = (inverterSN >> 24) & 0xFF;
-  frame[i++] = 0x02;                                // frame type
-  frame[i++] = 0x00; frame[i++] = 0x00;             // sensor type
-  for (int k = 0; k < 12; k++) frame[i++] = 0x00;   // delivery/poweron/offset time
+  frame[i++] = 0x02;
+  frame[i++] = 0x00; frame[i++] = 0x00;
+  for (int k = 0; k < 12; k++) frame[i++] = 0x00;
   memcpy(&frame[i], mb, mbLen); i += mbLen;
   frame[i] = calculateChecksum(&frame[1], i - 1); i++;
   frame[i++] = FRAME_END;
@@ -150,14 +163,14 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       } 
     } while (b != FRAME_START);
 
-    uint8_t h[10];                                   // len(2) ctrl(2) seq(2) sn(4)
+    uint8_t h[10];
     if (!readN(h, 10)) { 
       lastError = "Response timeout"; 
       return false; 
     }
     uint16_t plen = h[0] | (h[1] << 8);
     uint16_t ctrl = h[2] | (h[3] << 8);
-    if (plen < 14 || plen + 2 > sizeof(buf)) continue;       // garbage, seek next start
+    if (plen < 14 || plen + 2 > sizeof(buf)) continue;
     if (!readN(buf, plen + 2)) { 
       lastError = "Response timeout"; 
       return false; 
@@ -171,8 +184,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       continue; 
     }
 
-    if (ctrl != CTRL_CODE_RESPONSE) continue;        // heartbeat and other frames
-    if (h[4] != seqLow) continue;                    // stale/foreign response
+    if (ctrl != CTRL_CODE_RESPONSE) continue;
+    if (h[4] != seqLow) continue;
 
     uint32_t sn = h[6] | (h[7] << 8) | (h[8] << 16) | ((uint32_t)h[9] << 24);
     if (sn != inverterSN) { 
@@ -180,7 +193,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       return false; 
     }
 
-    size_t mbLen = plen - 14;                        // payload: type(1)+status(1)+3 time(12)
+    size_t mbLen = plen - 14;
     if (mbLen < 5 || mbLen > maxLen) { 
       lastError = "Bad modbus length"; 
       return false; 
@@ -222,43 +235,131 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   uint8_t response[256];
   size_t responseLen = 0;
   
-  if (!sendFrame(request, 8, response, responseLen)) {
-    return false;
+  // Rate limiting: ensure minimum interval between requests
+  uint32_t now = millis();
+  if (now - lastRequestMs < MIN_REQUEST_INTERVAL_MS) {
+    vTaskDelay(pdMS_TO_TICKS(MIN_REQUEST_INTERVAL_MS - (now - lastRequestMs)));
+  }
+  lastRequestMs = millis();
+  
+  // Retry loop with desync handling
+  for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    // (a) Before each request, drain any stale data
+    while (tcpClient.available()) tcpClient.read();
+    
+    if (!sendFrame(request, 8, response, responseLen)) {
+      uint32_t elapsed = millis() - lastRequestMs;
+      logFailure(startAddr, count, 0, elapsed, attempt);
+      
+      // (b) On anomaly: wait 700ms, then drain socket for 200ms pause
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        Serial.println("Solarman: 3 consecutive failures, forcing reconnect");
+        disconnect();
+      }
+      return false;
+    }
+    
+    // Parse Modbus response
+    if (responseLen < 5) {
+      lastError = "Response too short";
+      logFailure(startAddr, count, responseLen, millis() - lastRequestMs, attempt);
+      
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        Serial.println("Solarman: 3 consecutive failures, forcing reconnect");
+        disconnect();
+      }
+      return false;
+    }
+    
+    if (response[0] != slaveID) {
+      lastError = "Wrong slave ID";
+      logFailure(startAddr, count, responseLen, millis() - lastRequestMs, attempt);
+      
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        disconnect();
+      }
+      return false;
+    }
+    
+    if (response[1] & 0x80) {
+      lastError = "Modbus exception: " + String(response[2]);
+      logFailure(startAddr, count, responseLen, millis() - lastRequestMs, attempt);
+      
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        disconnect();
+      }
+      return false;
+    }
+    
+    if (response[1] != 0x03) {
+      lastError = "Wrong function code";
+      logFailure(startAddr, count, responseLen, millis() - lastRequestMs, attempt);
+      
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        disconnect();
+      }
+      return false;
+    }
+    
+    uint8_t byteCount = response[2];
+    if (byteCount != count * 2) {
+      lastError = "Unexpected byte count: " + String(byteCount);
+      logFailure(startAddr, count, responseLen, millis() - lastRequestMs, attempt);
+      
+      if (attempt < MAX_RETRIES) {
+        vTaskDelay(pdMS_TO_TICKS(POST_ANOMALY_WAIT_MS));
+        drainSocket(DRAIN_PAUSE_MS);
+        continue;
+      }
+      consecutiveFailures++;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        disconnect();
+      }
+      return false;
+    }
+    
+    // Extract register values (big-endian in Modbus)
+    for (uint16_t i = 0; i < count; i++) {
+      outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
+    }
+    
+    // Success
+    consecutiveFailures = 0;
+    return true;
   }
   
-  // Parse Modbus response
-  if (responseLen < 5) {
-    lastError = "Response too short";
-    return false;
-  }
-  
-  if (response[0] != slaveID) {
-    lastError = "Wrong slave ID";
-    return false;
-  }
-  
-  if (response[1] & 0x80) {
-    lastError = "Modbus exception: " + String(response[2]);
-    return false;
-  }
-  
-  if (response[1] != 0x03) {
-    lastError = "Wrong function code";
-    return false;
-  }
-  
-  uint8_t byteCount = response[2];
-  if (byteCount != count * 2) {
-    lastError = "Unexpected byte count: " + String(byteCount);
-    return false;
-  }
-  
-  // Extract register values (big-endian in Modbus)
-  for (uint16_t i = 0; i < count; i++) {
-    outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
-  }
-  
-  return true;
+  return false;
 }
 
 bool SolarmanV5Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
@@ -298,6 +399,13 @@ bool SolarmanV5Transport::writeMultipleRegisters(uint16_t startAddr, const uint1
   
   uint8_t response[256];
   size_t responseLen = 0;
+  
+  // Rate limiting
+  uint32_t now = millis();
+  if (now - lastRequestMs < MIN_REQUEST_INTERVAL_MS) {
+    vTaskDelay(pdMS_TO_TICKS(MIN_REQUEST_INTERVAL_MS - (now - lastRequestMs)));
+  }
+  lastRequestMs = millis();
   
   if (!sendFrame(request, requestLen, response, responseLen)) {
     return false;

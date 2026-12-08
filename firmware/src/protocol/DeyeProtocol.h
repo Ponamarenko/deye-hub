@@ -4,11 +4,50 @@
 #include <ArduinoJson.h>
 #include "../transport/IModbusTransport.h"
 
+struct BlockStatus {
+  const char* name;
+  uint16_t addr;
+  uint16_t count;
+  bool ok = false;
+  int fail = 0;
+  const char* last_error = nullptr;
+  uint32_t last_ms = 0;
+  uint32_t age_s = 0;  // seconds since last successful read
+  
+  BlockStatus() : name(nullptr), addr(0), count(0) {}
+  BlockStatus(const char* n, uint16_t a, uint16_t c) : name(n), addr(a), count(c) {}
+};
+
 class DeyeProtocol {
 private:
   IModbusTransport* transport;
   uint32_t inverterSN = 0;
   String lastError;
+  
+  // Power scale handling
+  int powerScale = 1;  // 1, 10, or 0 (auto)
+  int lastAutoScale = 1;
+  bool scaleDetermined = false;
+  
+  // Block status tracking
+  BlockStatus blockPV = {"pv", 0x0000, 11};      // 0x0000-0x000A (11 regs)
+  BlockStatus blockBattery = {"battery", 0x0100, 9}; // 0x0100-0x0108 (9 regs)
+  BlockStatus blockGrid = {"grid", 0x0200, 9};    // 0x0200-0x0208 (9 regs)
+  BlockStatus blockLoad = {"load", 0x0300, 4};    // 0x0300-0x0303 (4 regs)
+  BlockStatus blockTemp = {"temp", 0x0400, 2};    // 0x0400-0x0401 (2 regs)
+  BlockStatus* blocks[5] = {&blockPV, &blockBattery, &blockGrid, &blockLoad, &blockTemp};
+  
+  // Cached last successful values for each block
+  JsonObject lastPV;
+  JsonObject lastBattery;
+  JsonObject lastGrid;
+  JsonObject lastLoad;
+  JsonObject lastTemp;
+  bool hasLastPV = false;
+  bool hasLastBattery = false;
+  bool hasLastGrid = false;
+  bool hasLastLoad = false;
+  bool hasLastTemp = false;
   
   // Register map for Deye 1-phase inverters
   // All addresses are holding registers (FC 0x03/0x10)
@@ -73,16 +112,24 @@ private:
   bool readI16(uint16_t addr, int16_t& out);
   bool writeU16(uint16_t addr, uint16_t value);
   
-  // Read blocks
-  bool readPVData(JsonObject& pv);
-  bool readBatteryData(JsonObject& bat);
-  bool readGridData(JsonObject& grid);
-  bool readLoadData(JsonObject& load);
-  bool readTempData(JsonObject& temp);
+  // Block reading with status tracking
+  bool readBlock(uint16_t addr, uint16_t count, uint16_t* outBuffer, BlockStatus& status);
+  
+  // Read blocks with status tracking
+  bool readPVData(JsonObject& pv, BlockStatus& status);
+  bool readBatteryData(JsonObject& bat, BlockStatus& status);
+  bool readGridData(JsonObject& grid, BlockStatus& status);
+  bool readLoadData(JsonObject& load, BlockStatus& status);
+  bool readTempData(JsonObject& temp, BlockStatus& status);
   bool readSettingsData(JsonObject& settings);
   
   // Identity
   bool identifyInverter();
+  
+  // Scale handling
+  int determineCoarseScale(uint16_t pv1Power, uint16_t pv2Power, uint16_t loadPower, uint16_t gridPower);
+  void applyScale(JsonObject& obj, const char* key, float value);
+  void copyOrNull(JsonObject& dst, JsonObjectConst src, BlockStatus& status);
   
 public:
   // Public access to identifyInverter
@@ -112,4 +159,11 @@ public:
   const char* getLastError() const { return lastError.c_str(); }
   bool isIdentified() const { return inverterSN != 0; }
   IModbusTransport* getTransport() const { return transport; }
+  
+  // Power scale config
+  void setPowerScale(int scale) { powerScale = scale; scaleDetermined = (scale != 0); }
+  int getPowerScale() const { return powerScale; }
+  
+  // Block status for /status endpoint
+  void fillBlockStatus(JsonArray& arr);
 };

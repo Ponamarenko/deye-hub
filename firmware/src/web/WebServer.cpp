@@ -1,4 +1,6 @@
 #include "WebServer.h"
+#include "version.h"
+#include "protocol/DeyeProtocol.h"
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -164,6 +166,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <label for="poll_interval">Интервал опроса (сек) *</label>
             <input type="number" id="poll_interval" name="poll_interval_sec" required value="30" min="5" max="300">
           </div>
+        </div>
+        <div>
+          <label for="power_scale">Power Scale (LSW5)</label>
+          <select id="power_scale" name="power_scale">
+            <option value="0">Авто</option>
+            <option value="1">1x</option>
+            <option value="10">10x</option>
+          </select>
+          <div class="help">Масштаб мощности для LSW5: 0=автоопределение, 1=как есть, 10=делить на 10. Только в /status.</div>
         </div>
       </fieldset>
 
@@ -347,6 +358,7 @@ void WebServerManager::handleConfig() {
   d["mqtt_username"] = c.mqtt_username;
   d["mqtt_password"] = c.mqtt_password;
   d["poll_interval_sec"] = c.poll_interval_sec;
+  d["power_scale"] = c.power_scale;
   d["web_username"] = c.web_username;
   d["web_password"] = c.web_password;
 
@@ -514,6 +526,10 @@ void WebServerManager::handleSave() {
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
     if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
+    if (server.hasArg("power_scale")) {
+      int ps = server.arg("power_scale").toInt();
+      if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = ps;
+    }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
 
@@ -576,8 +592,7 @@ void WebServerManager::handleReboot() {
 }
 
 void WebServerManager::handleStatus() {
-  StaticJsonDocument<512> doc;
-  /* cfg removed */
+  StaticJsonDocument<2048> doc;
   
   doc["device_id"] = config.getMqttClientId();
   doc["wifi_connected"] = WiFi.isConnected();
@@ -586,10 +601,20 @@ void WebServerManager::handleStatus() {
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = "1.0.35";
+  doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["power_scale_config"] = config.getPowerScale();
   
+  // Add poll blocks status if deyeProtocol is available
+  extern DeyeProtocol* deyeProtocol;
+  if (deyeProtocol) {
+    JsonArray pollArr = doc.createNestedArray("poll");
+    JsonArray blocksArr = pollArr.createNestedArray();
+    deyeProtocol->fillBlockStatus(blocksArr);
+  }
+  
+  // Serialize to String then send
   String output;
-  serializeJsonPretty(doc, output);
+  serializeJson(doc, output);
   server.send(200, "application/json", output);
 }
 

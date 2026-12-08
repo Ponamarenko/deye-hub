@@ -10,10 +10,19 @@ private:
   uint32_t inverterSN;
   uint8_t slaveID;
   bool connected = false;
-  uint32_t timeoutMs = 5000;
+  uint32_t timeoutMs = 3000;  // Default 3000ms as per requirement
   String lastError;
   uint16_t sequenceNumber = 0;
   bool readOnly = true;
+  
+  // Retry/desync handling
+  int consecutiveFailures = 0;
+  uint32_t lastRequestMs = 0;
+  static constexpr uint32_t MIN_REQUEST_INTERVAL_MS = 250;
+  static constexpr uint32_t POST_ANOMALY_WAIT_MS = 700;
+  static constexpr uint32_t DRAIN_PAUSE_MS = 200;
+  static constexpr int MAX_RETRIES = 3;
+  static constexpr int MAX_CONSECUTIVE_FAILURES = 3;
   
   // Solarman V5 frame constants
   static constexpr uint8_t FRAME_START = 0xA5;
@@ -26,6 +35,8 @@ private:
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
   uint8_t calculateChecksum(const uint8_t* data, size_t len);
   bool readResponse(uint8_t seqLow, uint8_t* out, size_t maxLen, size_t& outLen);
+  void drainSocket(uint32_t pauseMs);
+  void logFailure(uint16_t addr, uint16_t count, size_t bytesReceived, uint32_t elapsedMs, int attempt);
   
 public:
   SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID = 1);
