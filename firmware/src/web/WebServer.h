@@ -28,6 +28,8 @@ private:
   void handleReboot();
   void handleNotFound();
   void handleStatus();
+  void handleOtaSwitch();
+  void handleOtaStatus();
   
   String renderConfigPage();
   bool authenticate();
