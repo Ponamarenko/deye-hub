@@ -166,7 +166,7 @@ void setup() {
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
   xTaskCreatePinnedToCore(
-    pollerTask, "InverterPoller", 8192, NULL, 5, &pollerTaskHandle, 0
+    pollerTask, "InverterPoller", 24576, NULL, 5, &pollerTaskHandle, 0
   );
   
   xTaskCreatePinnedToCore(
