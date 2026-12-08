@@ -10,15 +10,16 @@ SolarmanV5Transport::~SolarmanV5Transport() {
 }
 
 bool SolarmanV5Transport::connect() {
-  // Safety check: if inverterIP or inverterSN not configured, don't open socket
-  if (inverterIP.isEmpty() || inverterSN == 0) {
-    lastError = "IP/SN not configured";
+  // Safety check: without an IP there is nothing to call. SN = 0 is allowed:
+  // the header is sent with zeros and the serial is taken from the reply.
+  if (inverterIP.isEmpty()) {
+    lastError = "Inverter IP not configured";
     // Log once per minute to avoid flood
     static unsigned long lastLog = 0;
     if (millis() - lastLog >= 60000) {
       lastLog = millis();
-      Serial.println("Solarman: connect skipped - inverterIP or SN not configured");
-      Serial.printf("  inverterIP='%s', inverterSN=%u\n", inverterIP.c_str(), inverterSN);
+      Serial.println("Solarman: connect skipped - inverter IP not configured");
+      Serial.printf("  inverterIP='%s'\n", inverterIP.c_str());
     }
     connected = false;
     return false;
@@ -38,8 +39,9 @@ bool SolarmanV5Transport::connect() {
     return false;
   }
   
-  // WiFiClient::setTimeout takes seconds, not milliseconds
-  tcpClient.setTimeout(timeoutMs / 1000);
+  // WiFiClient::setTimeout takes seconds, not milliseconds; round up so a
+  // 1500 ms budget still yields a 2 s socket timeout.
+  tcpClient.setTimeout(max((uint32_t)1, (timeoutMs + 999) / 1000));
   connected = true;
   Serial.println("Solarman: Connected");
   return true;
@@ -175,9 +177,13 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     if (h[4] != seqLow) continue;                    // stale/foreign response
 
     uint32_t sn = h[6] | (h[7] << 8) | (h[8] << 16) | ((uint32_t)h[9] << 24);
-    if (sn != inverterSN) { 
-      lastError = "Serial mismatch"; 
-      return false; 
+    if (inverterSN == 0 && sn != 0) {
+      inverterSN = sn;
+      serialLearned = true;
+      Serial.printf("Solarman: learned logger SN %u from reply\n", (unsigned)sn);
+    } else if (sn != inverterSN) {
+      lastError = "Serial mismatch";
+      return false;
     }
 
     size_t mbLen = plen - 14;                        // payload: type(1)+status(1)+3 time(12)

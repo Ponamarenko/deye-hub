@@ -2,13 +2,14 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <Update.h>
+#include "version.h"
 
 NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
   mqttClient.setCallback([this](char* topic, byte* payload, unsigned int length) {
     handleMQTTMessage(topic, payload, length);
   });
-  mqttClient.setBufferSize(1024);
+  mqttClient.setBufferSize(2048);
 }
 
 void NetworkManager::begin() {
@@ -32,6 +33,7 @@ void NetworkManager::begin() {
   // WiFi should already be connecting/connected via WebServer
   if (WiFi.isConnected()) {
     wifiConnected = true;
+    startMDNS();
     loadCACert();
     connectMQTT();
   } else {
@@ -41,10 +43,14 @@ void NetworkManager::begin() {
 }
 
 void NetworkManager::loop() {
+  // Telemetry timestamps and the offline buffer are only useful with real time.
+  if (WiFi.isConnected()) startTimeSync();
+
   // Check WiFi status (managed by WebServer)
   if (!wifiConnected) {
     if (WiFi.isConnected()) {
       wifiConnected = true;
+      startMDNS();
       const Config& cfg = config.get();
       loadCACert();
       connectMQTT();
@@ -95,6 +101,31 @@ void NetworkManager::loop() {
   
   // Check OTA
   checkOTAUpdate();
+}
+
+void NetworkManager::startMDNS() {
+  if (mdnsStarted) return;
+  const Config& cfg = config.get();
+  String host = cfg.hostname.isEmpty() ? cfg.mqtt_client_id : cfg.hostname;
+  host.replace(" ", "-");
+  if (host.isEmpty()) host = "deyehub";
+
+  // The .local name must survive a DHCP lease change; that is the point of it.
+  WiFi.setHostname(host.c_str());
+  if (MDNS.begin(host.c_str())) {
+    MDNS.addService("http", "tcp", 80);
+    mdnsStarted = true;
+    Serial.printf("mDNS: http://%s.local/\n", host.c_str());
+  } else {
+    Serial.println("mDNS: start failed");
+  }
+}
+
+void NetworkManager::startTimeSync() {
+  if (timeSyncStarted) return;
+  timeSyncStarted = true;
+  configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov");
+  Serial.println("NTP: time sync started");
 }
 
 void NetworkManager::connectWiFi() {
@@ -309,7 +340,7 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   
   StaticJsonDocument<512> doc;
   doc["online"] = (status == "online");
-  doc["fw"] = "1.0.27";
+  doc["fw"] = DEYE_HUB_VERSION;
   doc["transport"] = cfg.transport_mode;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["ip"] = WiFi.localIP().toString();
@@ -351,6 +382,11 @@ bool NetworkManager::writeOfflineRecord(const char* type, JsonVariantConst data,
   serializeJson(data, payload);
   
   OfflineRecord record;
+  if (payload.length() >= sizeof(record.payload)) {
+    // Truncating would store invalid JSON, so drop the record instead.
+    Serial.printf("Offline record too large (%u bytes), dropped\n", (unsigned)payload.length());
+    return false;
+  }
   record.timestamp = time(nullptr);
   strncpy(record.topic, topic.c_str(), sizeof(record.topic) - 1);
   strncpy(record.payload, payload.c_str(), sizeof(record.payload) - 1);

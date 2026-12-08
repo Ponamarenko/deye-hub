@@ -38,7 +38,16 @@ struct Config {
   String mqtt_password;                  // password or API key
 
   // Polling
-  uint16_t poll_interval_sec = 30;       // 5..300
+  uint16_t poll_interval_sec = 5;       // 5..300
+  uint16_t transport_timeout_ms = 1500; // per Modbus request, 500..10000
+
+  // Network
+  String hostname;                      // empty = device_id (.local name)
+  bool ap_always_on = false;            // keep DeyeHub-XXXX AP up next to the LAN
+  String static_ip;                     // empty = DHCP
+  String gateway;
+  String subnet;
+  String dns1;
 
   // Local web access (optional)
   String web_username = "admin";
@@ -47,7 +56,7 @@ struct Config {
 
 class ConfigManager {
 private:
-  StaticJsonDocument<1536> config;
+  StaticJsonDocument<2048> config;
   bool provisioningMode = false;
 
   void setDefaults();
@@ -92,7 +101,14 @@ public:
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
 
-  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 30; }
+  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
+  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }
+  String getHostname() const { return config["hostname"] | ""; }
+  bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
+  String getStaticIp() const { return config["static_ip"] | ""; }
+  String getGateway() const { return config["gateway"] | ""; }
+  String getSubnet() const { return config["subnet"] | ""; }
+  String getDns1() const { return config["dns1"] | ""; }
 
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }

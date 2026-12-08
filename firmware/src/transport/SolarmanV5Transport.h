@@ -10,10 +10,11 @@ private:
   uint32_t inverterSN;
   uint8_t slaveID;
   bool connected = false;
-  uint32_t timeoutMs = 5000;
+  uint32_t timeoutMs = 1500;
   String lastError;
   uint16_t sequenceNumber = 0;
   bool readOnly = true;
+  bool serialLearned = false;
   
   // Solarman V5 frame constants
   static constexpr uint8_t FRAME_START = 0xA5;
@@ -45,4 +46,9 @@ public:
   uint32_t getTimeout() const override { return timeoutMs; }
   void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
   bool getReadOnly() const override { return readOnly; }
+
+  // The logger serial is only needed inside the V5 header. With SN = 0 the
+  // frame carries zeros and the serial is adopted from the first reply.
+  uint32_t getSerial() const { return inverterSN; }
+  void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
 };

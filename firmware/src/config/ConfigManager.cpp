@@ -84,7 +84,14 @@ void ConfigManager::setDefaults() {
   config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
-  config["poll_interval_sec"] = 30;
+  config["poll_interval_sec"] = 5;
+  config["transport_timeout_ms"] = 1500;
+  config["hostname"] = "";
+  config["ap_always_on"] = false;
+  config["static_ip"] = "";
+  config["gateway"] = "";
+  config["subnet"] = "";
+  config["dns1"] = "";
   config["web_username"] = "admin";
   config["web_password"] = "admin";
 }
@@ -104,7 +111,7 @@ bool ConfigManager::validateConfig() {
     Serial.println("Config validation failed: mqtt_client_id is empty");
     return false;
   }
-  uint16_t interval = config["poll_interval_sec"] | 30;
+  uint16_t interval = config["poll_interval_sec"] | 5;
   if (interval < 5 || interval > 300) {
     Serial.println("Config validation failed: poll_interval_sec out of range (5-300)");
     return false;
@@ -178,7 +185,14 @@ bool ConfigManager::load() {
   }
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
-  if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 30;
+  if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
+  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
+  if (config["hostname"].isNull()) config["hostname"] = "";
+  if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
+  if (config["static_ip"].isNull()) config["static_ip"] = "";
+  if (config["gateway"].isNull()) config["gateway"] = "";
+  if (config["subnet"].isNull()) config["subnet"] = "";
+  if (config["dns1"].isNull()) config["dns1"] = "";
   if (config["web_username"].isNull()) config["web_username"] = "admin";
   if (config["web_password"].isNull()) config["web_password"] = "admin";
 
@@ -212,12 +226,13 @@ bool ConfigManager::save(const Config& cfg) {
   if (cfg.wifi_ssid.isEmpty() ||
       cfg.mqtt_port < 1 ||
       cfg.mqtt_client_id.isEmpty() ||
-      cfg.poll_interval_sec < 5 || cfg.poll_interval_sec > 300) {
+      cfg.poll_interval_sec < 5 || cfg.poll_interval_sec > 300 ||
+      cfg.transport_timeout_ms < 500 || cfg.transport_timeout_ms > 10000) {
     Serial.println("ConfigManager::save: validation failed");
     return false;
   }
 
-  StaticJsonDocument<1536> doc;
+  StaticJsonDocument<2048> doc;
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
@@ -239,6 +254,13 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_username"] = cfg.mqtt_username;
   doc["mqtt_password"] = cfg.mqtt_password;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
+  doc["hostname"] = cfg.hostname;
+  doc["ap_always_on"] = cfg.ap_always_on;
+  doc["static_ip"] = cfg.static_ip;
+  doc["gateway"] = cfg.gateway;
+  doc["subnet"] = cfg.subnet;
+  doc["dns1"] = cfg.dns1;
   doc["web_username"] = cfg.web_username;
   doc["web_password"] = cfg.web_password;
 
@@ -312,7 +334,14 @@ Config ConfigManager::get() const {
   cfg.mqtt_client_id = config["mqtt_client_id"] | "";
   cfg.mqtt_username = config["mqtt_username"] | "";
   cfg.mqtt_password = config["mqtt_password"] | "";
-  cfg.poll_interval_sec = config["poll_interval_sec"] | 30;
+  cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
+  cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
+  cfg.hostname = config["hostname"] | "";
+  cfg.ap_always_on = config["ap_always_on"] | false;
+  cfg.static_ip = config["static_ip"] | "";
+  cfg.gateway = config["gateway"] | "";
+  cfg.subnet = config["subnet"] | "";
+  cfg.dns1 = config["dns1"] | "";
   cfg.web_username = config["web_username"] | "admin";
   cfg.web_password = config["web_password"] | "admin";
   return cfg;

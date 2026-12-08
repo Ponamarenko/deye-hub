@@ -62,12 +62,19 @@ bool TransportManager::switchTransport(TransportMode mode) {
   }
   
   if (currentTransport) {
-    currentTransport->setTimeout(5000);
+    // Short per-request budget: one slow block must not eat the whole poll
+    // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
+    currentTransport->setTimeout(config.getTransportTimeoutMs());
+    // Mirror the config flag into the transport: read_only blocks every write.
+    currentTransport->setReadOnly(config.getReadOnly());
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
       Serial.printf("TransportManager: Failed to connect %s: %s\n", 
                     currentTransport->getTransportName(), lastError.c_str());
+      // Keep the object for reconnect(), but report "not initialised" so the
+      // poller retries initialize() (and, with no IP, discovery) next cycle.
+      currentTransport = nullptr;
       return false;
     }
     Serial.printf("TransportManager: Connected via %s\n", currentTransport->getTransportName());
@@ -81,6 +88,8 @@ bool TransportManager::reconnect() {
   if (currentTransport) {
     currentTransport->disconnect();
     delay(1000);
+    currentTransport->setTimeout(config.getTransportTimeoutMs());
+    currentTransport->setReadOnly(config.getReadOnly());
     return currentTransport->connect();
   }
   return false;

@@ -16,6 +16,9 @@
 #include "transport/TransportManager.h"
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
+#include "protocol/TelemetryCache.h"
+#include "network/LoggerDiscovery.h"
+#include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
 
@@ -47,8 +50,10 @@ struct InverterCommand {
   String error;
 };
 
-// Watchdog timeout in seconds
-const int WDT_TIMEOUT_SEC = 8;
+// Watchdog timeout in seconds. The poller may legitimately spend ~12 s on a
+// full slow cycle (8 blocks x 1.5 s), so 8 s caused a reboot loop on a flaky
+// logger. The transport resets the WDT while it waits for bytes.
+const int WDT_TIMEOUT_SEC = 30;
 
 // Forward declarations
 void pollerTask(void* pvParameters);
@@ -73,6 +78,26 @@ void setup() {
   
   const esp_partition_t* p = esp_ota_get_running_partition();
   Serial.printf("Running partition: %s addr=0x%x size=0x%x\n", p->label, p->address, p->size);
+
+  // OTA rollback: a freshly flashed image stays "pending verify" until the
+  // first successful inverter read. If it never gets there, the bootloader
+  // falls back to the previous slot on the next reset.
+  esp_ota_img_states_t otaState;
+  if (p && esp_ota_get_state_partition(p, &otaState) == ESP_OK) {
+    if (otaState == ESP_OTA_IMG_PENDING_VERIFY) {
+      RuntimeStats::noteOtaState("pending_verify");
+      Serial.println("OTA: image is pending verify (rollback armed)");
+    } else if (otaState == ESP_OTA_IMG_VALID) {
+      RuntimeStats::noteOtaState("valid");
+    } else if (otaState == ESP_OTA_IMG_INVALID) {
+      RuntimeStats::noteOtaState("invalid");
+    } else if (otaState == ESP_OTA_IMG_ABORTED) {
+      RuntimeStats::noteOtaState("aborted");
+    } else {
+      RuntimeStats::noteOtaState("new");
+    }
+  }
+  RuntimeStats::noteRebootReason("power_on");
   
   Serial.println("Step 1: LittleFS...");
   
@@ -207,7 +232,10 @@ void pollerTask(void* pvParameters) {
   TickType_t lastPoll = 0;
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
+  uint32_t lastSlowRead = 0;
+  uint32_t lastDiscoveryAttempt = 0;
   bool identified = false;
+  bool otaValidated = false;
   uint32_t pollIntervalMs = config.getPollIntervalSec() * 1000;
   uint8_t reconnectAttempt = 0;
   
@@ -251,27 +279,91 @@ void pollerTask(void* pvParameters) {
       continue;
     }
     
+    // Create the configured transport once WiFi is up. Without this call the
+    // TransportManager keeps currentTransport == nullptr and every read fails.
+    if (!transport.getTransport()) {
+      // No IP yet: ask the logger itself (UDP 48899) before giving up. This is
+      // what makes "flash it and it works" possible on a fresh board.
+      if (config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN &&
+          config.getInverterIP().isEmpty() &&
+          (lastDiscoveryAttempt == 0 || millis() - lastDiscoveryAttempt >= 60000)) {
+        lastDiscoveryAttempt = millis();
+        Serial.println("Poller: no inverter IP, running logger discovery...");
+        LoggerDiscovery::Result d = LoggerDiscovery::discover(3000);
+        RuntimeStats::noteDiscovery(d.found, d.ip, d.sn, d.error);
+        if (d.found) {
+          Config c = config.get();
+          c.inverter_ip = d.ip;
+          if (c.inverter_sn == 0) c.inverter_sn = d.sn;
+          config.save(c);
+          Serial.printf("Poller: discovery saved %s / SN %u\n",
+                        d.ip.c_str(), (unsigned)d.sn);
+        }
+      }
+
+      Serial.println("Poller: initializing transport...");
+      if (!transport.initialize()) {
+        Serial.printf("Poller: transport init failed: %s\n", transport.getLastError());
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        continue;
+      }
+      deyeProtocol->setTransport(transport.getTransport());
+      Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
+    }
+
     // Periodic telemetry polling
     if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol) {
-        StaticJsonDocument<2048> telemetry;
-        if (deyeProtocol->readTelemetry(telemetry)) {
+        // Slow registers (counters, alarms, temperatures) once a minute; the
+        // protocol fills them from cache on every other cycle.
+        const bool slowCycle = (lastSlowRead == 0) ||
+                               (millis() - lastSlowRead >= 60000);
+        DynamicJsonDocument telemetry(4096);
+        const uint32_t cycleStart = millis();
+        bool ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
+        const uint32_t cycleMs = millis() - cycleStart;
+        if (ok && slowCycle) lastSlowRead = millis();
+
+        RuntimeStats::noteCycle(cycleMs, ok,
+                                deyeProtocol->getLastBlocksOk(),
+                                deyeProtocol->getLastBlocksTotal(),
+                                deyeProtocol->getLastPartial(),
+                                deyeProtocol->getLastError());
+        RuntimeStats::setTransport(true, transport.getTransportName(),
+                                   transport.getTransport() ? transport.getTransport()->getLastError() : "");
+
+        if (ok) {
           // Print compact JSON to Serial
           String telemetryStr;
           serializeJson(telemetry, telemetryStr);
           Serial.println(telemetryStr);
           
-          // Also publish to MQTT if enabled
+          // Keep the latest snapshot for the web UI, then fan out to MQTT
+          TelemetryCache::set(telemetryStr);
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
+
+          // First good read after an OTA proves the new image works.
+          if (!otaValidated) {
+            otaValidated = true;
+            esp_ota_img_states_t st;
+            const esp_partition_t* rp = esp_ota_get_running_partition();
+            if (rp && esp_ota_get_state_partition(rp, &st) == ESP_OK &&
+                st == ESP_OTA_IMG_PENDING_VERIFY) {
+              if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+                RuntimeStats::noteOtaState("valid");
+                Serial.println("OTA: image marked valid, rollback cancelled");
+              }
+            }
+          }
           
           // Identify inverter on first successful read
           if (!identified) {
             if (deyeProtocol->identifyPublic()) {
               identified = true;
               Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n", 
-                            deyeProtocol->getInverterSN(), 
-                            0, // device type not stored, but we could add it
-                            1  // coarseScale default 1
+                            deyeProtocol->getInverterSN(),
+                            deyeProtocol->getDeviceType(),
+                            deyeProtocol->getCoarseDivisor()
                             );
               // TODO: Print raw register block for verification
               uint16_t regs[16];
@@ -285,6 +377,7 @@ void pollerTask(void* pvParameters) {
             }
           }
         } else {
+          // Keep the last snapshot: /live shows its age and marks it stale.
           Serial.printf("Poller: Telemetry read failed: %s\n", deyeProtocol->getLastError());
         }
       } else if (!transport.isConnected()) {
@@ -297,9 +390,14 @@ void pollerTask(void* pvParameters) {
           reconnectAttempt++;
           Serial.printf("Poller: Reconnect attempt %u (backoff %ums)\n", reconnectAttempt, backoffMs);
           transport.reconnect();
+          RuntimeStats::setTransport(transport.isConnected(), transport.getTransportName(),
+                                     transport.isConnected() ? "" : transport.getLastError());
           if (transport.isConnected()) {
             reconnectAttempt = 0;
             identified = false; // Re-identify on new connection
+            deyeProtocol->setTransport(transport.getTransport());
+          } else {
+            TelemetryCache::clear();
           }
         }
       }
@@ -309,7 +407,7 @@ void pollerTask(void* pvParameters) {
     // Periodic settings read (every 60 seconds) - only if MQTT enabled
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol && network.isMQTTConnected()) {
-        StaticJsonDocument<1024> settings;
+        DynamicJsonDocument settings(1536);
         if (deyeProtocol->readSettings(settings)) {
           network.publishSettings(settings.as<JsonVariantConst>());
         }

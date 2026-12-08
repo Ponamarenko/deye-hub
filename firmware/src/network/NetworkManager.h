@@ -21,6 +21,10 @@ private:
   unsigned long lastReconnectAttempt = 0;
   unsigned long lastMqttReconnectAttempt = 0;
   unsigned long lastMqttDisabledLog = 0;
+  bool timeSyncStarted = false;
+  bool mdnsStarted = false;
+
+  void startMDNS();
   
   // Offline buffer
   struct OfflineRecord {
@@ -41,6 +45,7 @@ private:
   void connectWiFi();
   void connectMQTT();
   void loadCACert();
+  void startTimeSync();
   void handleMQTTMessage(char* topic, byte* payload, unsigned int length);
   void drainOfflineBuffer();
   bool writeOfflineRecord(const char* type, JsonVariantConst data, bool retain);
