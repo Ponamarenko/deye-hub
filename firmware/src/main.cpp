@@ -382,7 +382,7 @@ void pollerTask(void* pvParameters) {
             }
           }
         } else {
-          // Keep the last snapshot: /live shows its age and marks it stale.
+          // Keep the last snapshot: /api/live reports its age and staleness.
           Serial.printf("Poller: Telemetry read failed: %s\n", deyeProtocol->getLastError());
         }
       } else if (!transport.isConnected()) {

@@ -15,12 +15,6 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
 void NetworkManager::begin() {
   Serial.println("Starting NetworkManager...");
   
-  // Initialize LittleFS for offline buffer
-  if (!LittleFS.exists("/offline")) {
-    File f = LittleFS.open("/offline", "w");
-    if (f) f.close();
-  }
-  
   // WiFi is now managed by WebServer (AP_STA + STA connect).
   // Just wait for WiFi to be connected, then start MQTT.
   const Config& cfg = config.get();
@@ -43,7 +37,7 @@ void NetworkManager::begin() {
 }
 
 void NetworkManager::loop() {
-  // Telemetry timestamps and the offline buffer are only useful with real time.
+  // Telemetry timestamps are only useful with real time.
   if (WiFi.isConnected()) startTimeSync();
 
   // Check WiFi status (managed by WebServer)
@@ -85,11 +79,6 @@ void NetworkManager::loop() {
       }
     } else {
       mqttClient.loop();
-    }
-    
-    // Drain offline buffer when MQTT reconnects
-    if (mqttConnected && getOfflineRecordCount() > 0) {
-      drainOfflineBuffer();
     }
   } else {
     // MQTT disabled - log once per minute
@@ -252,9 +241,6 @@ void NetworkManager::connectMQTT() {
     
     // Publish online status
     publishStatus("online");
-    
-    // Drain offline buffer
-    drainOfflineBuffer();
   } else {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
@@ -304,10 +290,10 @@ bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
   
   bool result = mqttClient.publish(topic.c_str(), payload.c_str(), false);
   if (!result) {
-    Serial.println("Failed to publish telemetry, buffering offline");
-    return writeOfflineRecord("telemetry", telemetry, false);
+    // History is covered by the HTTP ingest spool; MQTT stays realtime-only.
+    Serial.println("Failed to publish telemetry");
   }
-  return true;
+  return result;
 }
 
 bool NetworkManager::publishSettings(JsonVariantConst settings) {
@@ -323,10 +309,9 @@ bool NetworkManager::publishSettings(JsonVariantConst settings) {
   
   bool result = mqttClient.publish(topic.c_str(), payload.c_str(), true);
   if (!result) {
-    Serial.println("Failed to publish settings, buffering offline");
-    return writeOfflineRecord("settings", settings, true);
+    Serial.println("Failed to publish settings");
   }
-  return true;
+  return result;
 }
 
 bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra) {
@@ -366,150 +351,6 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   return mqttClient.publish(topic.c_str(), payload.c_str(), retain);
 }
 
-bool NetworkManager::writeOfflineRecord(const char* type, JsonVariantConst data, bool retain) {
-  if (!mqttEnabled) {
-    return false; // Don't buffer if MQTT disabled
-  }
-  if (getOfflineRecordCount() >= MAX_OFFLINE_RECORDS) {
-    // Remove oldest record (FIFO)
-    removeOfflineRecord(0);
-  }
-  
-  const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/" + String(type);
-  
-  String payload;
-  serializeJson(data, payload);
-  
-  OfflineRecord record;
-  if (payload.length() >= sizeof(record.payload)) {
-    // Truncating would store invalid JSON, so drop the record instead.
-    Serial.printf("Offline record too large (%u bytes), dropped\n", (unsigned)payload.length());
-    return false;
-  }
-  record.timestamp = time(nullptr);
-  strncpy(record.topic, topic.c_str(), sizeof(record.topic) - 1);
-  strncpy(record.payload, payload.c_str(), sizeof(record.payload) - 1);
-  record.retain = retain;
-  
-  File f = LittleFS.open("/offline", "a");
-  if (!f) {
-    Serial.println("Failed to open offline buffer for writing");
-    return false;
-  }
-  
-  f.write((uint8_t*)&record, sizeof(OfflineRecord));
-  f.close();
-  
-  Serial.printf("Buffered offline %s record (total: %d)\n", type, getOfflineRecordCount());
-  return true;
-}
-
-bool NetworkManager::readOfflineRecord(OfflineRecord& record, size_t index) {
-  File f = LittleFS.open("/offline", "r");
-  if (!f) return false;
-  
-  size_t count = getOfflineRecordCount();
-  if (index >= count) {
-    f.close();
-    return false;
-  }
-  
-  f.seek(index * sizeof(OfflineRecord));
-  size_t read = f.read((uint8_t*)&record, sizeof(OfflineRecord));
-  f.close();
-  
-  return read == sizeof(OfflineRecord);
-}
-
-void NetworkManager::removeOfflineRecord(size_t index) {
-  File f = LittleFS.open("/offline", "r");
-  if (!f) return;
-  
-  size_t count = getOfflineRecordCount();
-  if (index >= count) {
-    f.close();
-    return;
-  }
-  
-  // Create temp file without the record
-  File tmp = LittleFS.open("/offline.tmp", "w");
-  if (!tmp) {
-    f.close();
-    return;
-  }
-  
-  OfflineRecord record;
-  for (size_t i = 0; i < count; i++) {
-    f.read((uint8_t*)&record, sizeof(OfflineRecord));
-    if (i != index) {
-      tmp.write((uint8_t*)&record, sizeof(OfflineRecord));
-    }
-  }
-  
-  f.close();
-  tmp.close();
-  
-  LittleFS.remove("/offline");
-  LittleFS.rename("/offline.tmp", "/offline");
-}
-
-size_t NetworkManager::getOfflineRecordCount() {
-  File f = LittleFS.open("/offline", "r");
-  if (!f) return 0;
-  
-  size_t size = f.size();
-  f.close();
-  
-  return size / sizeof(OfflineRecord);
-}
-
-void NetworkManager::drainOfflineBuffer() {
-  size_t count = getOfflineRecordCount();
-  if (count == 0) return;
-  
-  Serial.printf("Draining offline buffer (%d records)\n", count);
-  
-  OfflineRecord record;
-  size_t sent = 0;
-  
-  for (size_t i = 0; i < count; i++) {
-    if (!readOfflineRecord(record, i)) continue;
-    
-    bool result = mqttClient.publish(record.topic, record.payload, record.retain);
-    if (result) {
-      sent++;
-      // Small delay to avoid flooding
-      delay(50);
-    } else {
-      Serial.println("Failed to send buffered record, stopping drain");
-      break;
-    }
-  }
-  
-  if (sent > 0) {
-    // Remove sent records by recreating file
-    File f = LittleFS.open("/offline", "r");
-    File tmp = LittleFS.open("/offline.tmp", "w");
-    
-    if (f && tmp) {
-      for (size_t i = sent; i < count; i++) {
-        f.read((uint8_t*)&record, sizeof(OfflineRecord));
-        tmp.write((uint8_t*)&record, sizeof(OfflineRecord));
-      }
-      f.close();
-      tmp.close();
-      LittleFS.remove("/offline");
-      LittleFS.rename("/offline.tmp", "/offline");
-    } else if (f) {
-      f.close();
-    } else if (tmp) {
-      tmp.close();
-    }
-    
-    Serial.printf("Drained %d records, %d remaining\n", sent, count - sent);
-  }
-}
 
 void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocument&)) {
   commandCallback = callback;

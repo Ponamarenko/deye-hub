@@ -390,7 +390,6 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
-  server.on("/live", HTTP_GET, [this]() { handleLive(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
@@ -556,7 +555,6 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
-    html += "<p><a class='btn' href='/live'>Живые данные инвертора</a></p>";
     html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
@@ -847,55 +845,6 @@ void WebServerManager::handleApiLive() {
 
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
-}
-
-void WebServerManager::handleLive() {
-  String html;
-  html.reserve(5600);
-  html += R"HTML(<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'>
-<meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Deye Hub - живой опрос</title><style>
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:16px;background:#eef1f4;color:#222}
-.wrap{max-width:780px;margin:0 auto}h1{font-size:1.2rem;margin:0 0 8px;color:#007cba}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}
-.card{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
-.card h2{font-size:.85rem;margin:0 0 8px;color:#666;text-transform:uppercase;letter-spacing:.04em}
-.row{display:flex;justify-content:space-between;gap:10px;font-size:.95rem;padding:3px 0;border-bottom:1px dashed #f0f0f0}
-.row:last-child{border:0}.row b{font-variant-numeric:tabular-nums;font-weight:600}
-.meta{font-size:.85rem;color:#555;background:#fff;border-radius:10px;padding:10px 14px;line-height:1.5}
-.bad{color:#b3261e;font-weight:600}.ok{color:#1a7a42;font-weight:600}a{color:#007cba}
-</style></head><body><div class='wrap'>
-<h1>Deye Hub - живой опрос</h1>
-<div class='meta' id='meta'>Загрузка...</div>
-<div class='grid'>
-<div class='card'><h2>Солнце</h2><div id='pv'></div></div>
-<div class='card'><h2>Батарея</h2><div id='bat'></div></div>
-<div class='card'><h2>Сеть</h2><div id='grid'></div></div>
-<div class='card'><h2>Нагрузка</h2><div id='load'></div></div>
-<div class='card'><h2>Температуры и аварии</h2><div id='diag'></div></div>
-</div>
-<p class='meta' style='margin-top:12px'><a href='/'>Главная</a> &middot; <a href='/config'>Настройки</a> &middot; <a href='/ota'>Прошивка</a></p>
-</div><script>
-function n(v,d){if(v===undefined||v===null||isNaN(v))return '-';return Number(v).toFixed(d===undefined?0:d);}
-function row(k,v){return '<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';}
-function put(id,html){document.getElementById(id).innerHTML=html;}
-async function tick(){
- try{
-  var r=await fetch('/api/live'); var d=await r.json(); var t=d.telemetry;
-  var m=document.getElementById('meta');
-  if(!t){m.innerHTML='<span class="bad">Данных ещё нет</span> - инвертор не отвечает. Проверьте IP и SN логгера, Wi-Fi и порт 8899.';return;}
-  var pv=t.pv||{},bat=t.battery||{},grid=t.grid||{},load=t.load||{},tmp=t.temp||{};
-  m.innerHTML='Опрос: '+n(d.age_ms/1000,1)+' с назад &middot; состояние <b>'+(t.state||'?')+'</b> &middot; блоки '+(t.blocks_ok||0)+'/'+(t.blocks_total||0)+(t.partial?' (частично)':'') &middot; <span class="'+(d.stale?'bad':'ok')+'">'+(d.stale?'устарело':'онлайн')+'</span> &middot; SN '+(t.serial||t.inverter_sn||'-')+' &middot; деление '+t.coarse_scale+' Вт';
-  put('pv',row('PV1',n(pv.pv1_w)+' Вт / '+n(pv.pv1_v,1)+' В / '+n(pv.pv1_a,1)+' А')+row('PV2',n(pv.pv2_w)+' Вт / '+n(pv.pv2_v,1)+' В / '+n(pv.pv2_a,1)+' А')+row('Сегодня',n(pv.today_kwh,2)+' кВт·ч')+row('Всего',n(pv.total_kwh,1)+' кВт·ч'));
-  put('bat',row('SOC',n(bat.soc)+' %')+row('Напряжение',n(bat.voltage_v,2)+' В')+row('Ток',n(bat.current_a,2)+' А')+row('Мощность',n(bat.power_w)+' Вт ('+(bat.power_w>=0?'разряд':'заряд')+')')+row('Температура',n(bat.temp_c,1)+' °C')+row('Сегодня заряд/разряд',n(bat.today_charge_kwh,2)+' / '+n(bat.today_discharge_kwh,2)));
-  put('grid',row('Напряжение',n(grid.voltage_v,1)+' В')+row('Частота',n(grid.freq_hz,2)+' Гц')+row('Мощность',n(grid.power_w)+' Вт ('+(grid.power_w>=0?'импорт':'экспорт')+')')+row('Реле',grid.relay?'замкнуто':'разомкнуто')+row('Сегодня импорт/экспорт',n(grid.today_import_kwh,2)+' / '+n(grid.today_export_kwh,2)));
-  put('load',row('Нагрузка',n(load.power_w)+' Вт')+row('Выход инвертора',n(load.inverter_w)+' Вт')+row('Напряжение',n(load.voltage_v,1)+' В')+row('Потребление сегодня',n(load.today_kwh,2)+' кВт·ч'));
-  put('diag',row('DC / AC',n(tmp.dc_c,1)+' / '+n(tmp.ac_c,1)+' °C')+row('Alarm',t.alarm||'-')+row('Fault',t.fault||'-'));
- }catch(e){document.getElementById('meta').innerHTML='<span class="bad">Нет связи с устройством</span>';}
-}
-tick();setInterval(tick,3000);
-</script></body></html>)HTML";
-  server.send(200, "text/html; charset=utf-8", html);
 }
 
 void WebServerManager::handleOTA() {

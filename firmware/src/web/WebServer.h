@@ -35,7 +35,6 @@ private:
   void handleNotFound();
   void handleStatus();
   void handleApiDiscover();
-  void handleLive();
   void handleApiLive();
   void handleOTA();
   void handleOTAUpload();
