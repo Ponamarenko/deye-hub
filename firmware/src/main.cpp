@@ -113,6 +113,13 @@ void setup() {
     }
   }
   Serial.println("LittleFS mounted");
+
+  // 1.1.1 dropped the MQTT offline buffer; remove the leftover file so an OTA
+  // upgrade does not keep ~140 KB of stale records on the filesystem.
+  if (LittleFS.exists("/offline")) {
+    LittleFS.remove("/offline");
+    Serial.println("LittleFS: removed legacy /offline buffer");
+  }
   
   // The radio must be initialized before WiFi.macAddress() returns the real MAC,
   // otherwise the auto device ID is built from 00:00:00:00:00:00.
