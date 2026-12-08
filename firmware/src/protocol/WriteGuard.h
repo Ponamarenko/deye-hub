@@ -21,6 +21,9 @@ bool allowRate(String& err);
 // true if this cmd_id was already accepted within the TTL (60 s).
 bool seenCommand(const String& cmdId);
 
+// Remember cmd_id only after the command actually reached the queue.
+void markCommand(const String& cmdId);
+
 // Record the outcome in the RAM journal.
 void record(uint16_t addr, uint16_t value, bool ok, const char* error);
 

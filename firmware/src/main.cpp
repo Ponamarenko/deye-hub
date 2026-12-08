@@ -699,7 +699,10 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   // Modbus round-trip and reports back through ackQueue.
   if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
     publishAckNow(cmdId, false, "command queue full");
+    return;
   }
+  // Mark only after the command is queued: a rejected command must be retryable.
+  WriteGuard::markCommand(cmdId);
 }
 
 void publishTelemetry() {

@@ -137,15 +137,19 @@ bool seenCommand(const String& cmdId) {
       break;
     }
   }
-  if (!seen) {
-    strncpy(cmdIds[cmdNext], cmdId.c_str(), sizeof(cmdIds[0]) - 1);
-    cmdIds[cmdNext][sizeof(cmdIds[0]) - 1] = '\0';
-    cmdTimes[cmdNext] = now;
-    cmdNext = (cmdNext + 1) % CMD_SLOTS;
-  }
   portEXIT_CRITICAL(&guardMux);
 
   return seen;
+}
+
+void markCommand(const String& cmdId) {
+  if (cmdId.isEmpty()) return;
+  portENTER_CRITICAL(&guardMux);
+  strncpy(cmdIds[cmdNext], cmdId.c_str(), sizeof(cmdIds[0]) - 1);
+  cmdIds[cmdNext][sizeof(cmdIds[0]) - 1] = '\0';
+  cmdTimes[cmdNext] = millis();
+  cmdNext = (cmdNext + 1) % CMD_SLOTS;
+  portEXIT_CRITICAL(&guardMux);
 }
 
 void record(uint16_t addr, uint16_t value, bool ok, const char* error) {
