@@ -17,6 +17,7 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "protocol/TelemetryCache.h"
+#include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "net/IngestClient.h"
 #include "diag/RuntimeStats.h"
@@ -33,23 +34,34 @@ WebServerManager webServer(config);
 
 // FreeRTOS task handles
 TaskHandle_t pollerTaskHandle = nullptr;
+TaskHandle_t writerTaskHandle = nullptr;
 TaskHandle_t networkTaskHandle = nullptr;
 TaskHandle_t webTaskHandle = nullptr;
 TaskHandle_t watchdogTaskHandle = nullptr;
 
 // Queues
 QueueHandle_t commandQueue = nullptr;
-QueueHandle_t mqttOutboxQueue = nullptr;
+QueueHandle_t ackQueue = nullptr;
+// Serialises access to the single Modbus transport between poller and writer.
+SemaphoreHandle_t transportMutex = nullptr;
 
-// Command structure for inter-task communication
+// Command structure for inter-task communication (queued by value: no heap).
 struct InverterCommand {
   enum Type { CMD_READ_SETTINGS, CMD_SET_WORK_MODE, CMD_SET_GRID_CHARGE,
-              CMD_SET_MAX_CHARGE, CMD_SET_MAX_DISCHARGE, CMD_SET_GRID_CHARGE_A } type;
+              CMD_SET_MAX_CHARGE, CMD_SET_MAX_DISCHARGE, CMD_SET_GRID_CHARGE_A,
+              CMD_WRITE_REGISTER } type;
   uint16_t addr;
   uint16_t value;
-  SemaphoreHandle_t doneSem;
-  bool success;
-  String error;
+  char cmd_id[28];
+};
+
+// Result of a write, published on the network task as cmd_ack.
+struct CommandAck {
+  char cmd_id[28];
+  bool ok;
+  uint16_t addr;
+  uint16_t value;
+  char error[64];
 };
 
 // Watchdog timeout in seconds. The poller may legitimately spend ~12 s on a
@@ -59,12 +71,17 @@ const int WDT_TIMEOUT_SEC = 30;
 
 // Forward declarations
 void pollerTask(void* pvParameters);
+void writerTask(void* pvParameters);
 void networkTask(void* pvParameters);
-// Defined in net/IngestClient.cpp; declared here for the task above.
+void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
 
 bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const InverterCommand& cmd);
+void publishAckNow(const String& cmdId, bool ok, const char* error,
+                   uint16_t addr = 0, uint16_t value = 0);
+// Used by the web UI (/api/write); writes still pass the whitelist in DeyeProtocol.
+bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
 void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
@@ -161,7 +178,9 @@ void setup() {
   
   Serial.println("Step 5: Queues...");
   // Create command queue
-  commandQueue = xQueueCreate(10, sizeof(InverterCommand*));
+  commandQueue = xQueueCreate(8, sizeof(InverterCommand));
+  ackQueue = xQueueCreate(8, sizeof(CommandAck));
+  transportMutex = xSemaphoreCreateMutex();
   
   Serial.println("Step 6: WebServer...");
   // Start web server / captive portal first so user can configure WiFi
@@ -211,6 +230,10 @@ void setup() {
   );
   
   xTaskCreatePinnedToCore(
+    writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
+  );
+  
+  xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
   
@@ -218,6 +241,7 @@ void setup() {
   esp_task_wdt_init(WDT_TIMEOUT_SEC, false);
   esp_task_wdt_add(NULL);
   if (pollerTaskHandle) esp_task_wdt_add(pollerTaskHandle);
+  if (writerTaskHandle) esp_task_wdt_add(writerTaskHandle);
   if (networkTaskHandle) esp_task_wdt_add(networkTaskHandle);
   if (webTaskHandle) esp_task_wdt_add(webTaskHandle);
   if (watchdogTaskHandle) esp_task_wdt_add(watchdogTaskHandle);
@@ -251,22 +275,6 @@ void pollerTask(void* pvParameters) {
   
   while (true) {
     esp_task_wdt_reset();
-    
-    // Check for high-priority commands
-    InverterCommand* cmd;
-    if (xQueueReceive(commandQueue, &cmd, 0) == pdPASS) {
-      if (transport.isConnected() && deyeProtocol) {
-        cmd->success = executeCommand(transport.getTransport(), deyeProtocol, *cmd);
-        if (!cmd->success) {
-          cmd->error = deyeProtocol->getLastError();
-        }
-      } else {
-        cmd->success = false;
-        cmd->error = "Transport not connected";
-      }
-      xSemaphoreGive(cmd->doneSem);
-      continue; // Check queue again immediately
-    }
     
     TickType_t now = xTaskGetTickCount();
     
@@ -330,7 +338,11 @@ void pollerTask(void* pvParameters) {
                                (millis() - lastSlowRead >= 60000);
         DynamicJsonDocument telemetry(4096);
         const uint32_t cycleStart = millis();
-        bool ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
+        bool ok = false;
+        if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
+          xSemaphoreGive(transportMutex);
+        }
         const uint32_t cycleMs = millis() - cycleStart;
         if (ok && slowCycle) lastSlowRead = millis();
 
@@ -420,7 +432,12 @@ void pollerTask(void* pvParameters) {
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol && network.isMQTTConnected()) {
         DynamicJsonDocument settings(1536);
-        if (deyeProtocol->readSettings(settings)) {
+        bool settingsOk = false;
+        if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          settingsOk = deyeProtocol->readSettings(settings);
+          xSemaphoreGive(transportMutex);
+        }
+        if (settingsOk) {
           network.publishSettings(settings.as<JsonVariantConst>());
         }
       }
@@ -428,6 +445,44 @@ void pollerTask(void* pvParameters) {
     }
     
     vTaskDelay(pdMS_TO_TICKS(100));
+  }
+}
+
+// ============================================================================
+// Inverter Writer Task (Core 0)
+// ============================================================================
+void writerTask(void* pvParameters) {
+  Serial.println("Writer task started on core " + String(xPortGetCoreID()));
+  InverterCommand cmd;
+
+  while (true) {
+    esp_task_wdt_reset();
+    if (xQueueReceive(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) continue;
+
+    CommandAck ack = {};
+    strncpy(ack.cmd_id, cmd.cmd_id, sizeof(ack.cmd_id) - 1);
+    ack.addr = cmd.addr;
+    ack.value = cmd.value;
+
+    if (!transport.isConnected() || !deyeProtocol) {
+      ack.ok = false;
+      strncpy(ack.error, "Transport not connected", sizeof(ack.error) - 1);
+    } else if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000)) != pdTRUE) {
+      ack.ok = false;
+      strncpy(ack.error, "Transport busy", sizeof(ack.error) - 1);
+    } else {
+      ack.ok = executeCommand(transport.getTransport(), deyeProtocol, cmd);
+      if (!ack.ok) {
+        const char* e = deyeProtocol->getLastError();
+        strncpy(ack.error, e ? e : "command failed", sizeof(ack.error) - 1);
+      }
+      xSemaphoreGive(transportMutex);
+    }
+
+    // Publish from the network task; queueing here keeps MQTT single-threaded.
+    if (xQueueSend(ackQueue, &ack, pdMS_TO_TICKS(100)) != pdPASS) {
+      Serial.println("Ack queue full, result dropped");
+    }
   }
 }
 
@@ -442,6 +497,7 @@ void networkTask(void* pvParameters) {
     esp_task_wdt_reset();
     network.loop();
     ingest.loop();
+    drainAcks();
 
     // Reading the spool size touches LittleFS, so publish it rarely.
     if (millis() - lastIngestStats >= 5000) {
@@ -521,123 +577,129 @@ bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const I
       
     case InverterCommand::CMD_SET_GRID_CHARGE_A:
       return protocol->setGridChargeCurrent(cmd.value);
+
+    case InverterCommand::CMD_WRITE_REGISTER:
+      return protocol->writeRegisterWithVerify(cmd.addr, cmd.value);
       
     default:
       return false;
   }
 }
 
+void publishAckNow(const String& cmdId, bool ok, const char* error,
+                   uint16_t addr, uint16_t value) {
+  StaticJsonDocument<192> extra;
+  if (addr != 0) {
+    extra["addr"] = addr;
+    extra["value"] = value;
+  }
+  network.publishAck(cmdId, ok, error, extra.as<JsonVariantConst>());
+}
+
+void drainAcks() {
+  CommandAck ack;
+  for (int i = 0; i < 4; i++) {
+    if (xQueueReceive(ackQueue, &ack, 0) != pdPASS) break;
+    network.publishAck(String(ack.cmd_id), ack.ok, ack.error);
+    Serial.printf("Ack %s: %s%s%s\n", ack.cmd_id, ack.ok ? "ok" : "failed",
+                  ack.error[0] ? " - " : "", ack.error);
+  }
+}
+
+bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
+  if (!WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
+    err = config.getReadOnly() ? "read_only enabled" : "local lock enabled";
+    return false;
+  }
+  InverterCommand cmd = {};
+  cmd.type = InverterCommand::CMD_WRITE_REGISTER;
+  cmd.addr = addr;
+  cmd.value = value;
+  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
+    err = "command queue full";
+    return false;
+  }
+  return true;
+}
+
 void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
-  if (!deyeProtocol || !transport.isConnected()) {
-    Serial.println("Command received but transport not ready");
-    return;
-  }
-  
-  // Check read_only mode from config
-  if (config.get().read_only) {
-    String command = doc["command"] | "";
-    if (command != "ping") {
-      Serial.printf("MQTT Command '%s' rejected: read_only mode enabled\n", command.c_str());
-      
-      // Send error response
-      StaticJsonDocument<256> resp;
-      resp["cmd_id"] = doc["cmd_id"] | "";
-      resp["command"] = command;
-      resp["status"] = "error";
-      resp["error"] = "read_only mode enabled - writes blocked";
-      resp["timestamp"] = time(nullptr);
-      
-      String respStr;
-      serializeJson(resp, respStr);
-      const Config& cfg = config.get();
-      String topic = "deye/" + cfg.mqtt_client_id + "/cmd/response";
-      network.getMqttClient().publish(topic.c_str(), respStr.c_str());
-      return;
-    }
-  }
-  
+  (void)payload;
+
+  // The contract allows both names: older notes use "action", firmware uses "command".
   String command = doc["command"] | "";
+  if (command.isEmpty()) command = doc["action"] | "";
+  const String cmdId = doc["cmd_id"] | "";
   JsonObjectConst params = doc["params"] | JsonObjectConst();
-  
-  Serial.printf("MQTT Command: %s\n", command.c_str());
-  
-  InverterCommand* cmd = new InverterCommand();
-  cmd->doneSem = xSemaphoreCreateBinary();
-  
-  if (command == "set_work_mode") {
-    cmd->type = InverterCommand::CMD_SET_WORK_MODE;
-    cmd->value = params["mode"] | 0;
-  } else if (command == "set_grid_charge") {
-    cmd->type = InverterCommand::CMD_SET_GRID_CHARGE;
-    cmd->value = params["enable"] | false;
-  } else if (command == "set_max_charge_current") {
-    cmd->type = InverterCommand::CMD_SET_MAX_CHARGE;
-    cmd->value = params["amps"] | 0;
-  } else if (command == "set_max_discharge_current") {
-    cmd->type = InverterCommand::CMD_SET_MAX_DISCHARGE;
-    cmd->value = params["amps"] | 0;
-  } else if (command == "set_grid_charge_current") {
-    cmd->type = InverterCommand::CMD_SET_GRID_CHARGE_A;
-    cmd->value = params["amps"] | 0;
-  } else if (command == "read_settings") {
-    cmd->type = InverterCommand::CMD_READ_SETTINGS;
-  } else if (command == "ping") {
-    // Respond with pong
+
+  if (command.isEmpty()) return;
+  Serial.printf("MQTT Command: %s (id=%s)\n", command.c_str(), cmdId.c_str());
+
+  if (command == "ping") {
     StaticJsonDocument<128> resp;
-    resp["cmd_id"] = doc["cmd_id"] | "";
+    resp["cmd_id"] = cmdId;
     resp["status"] = "pong";
     resp["timestamp"] = time(nullptr);
     network.publishStatus("online", resp);
     return;
-  } else {
-    Serial.printf("Unknown command: %s\n", command.c_str());
-    delete cmd;
+  }
+
+  if (!deyeProtocol || !transport.isConnected()) {
+    publishAckNow(cmdId, false, "Transport not connected");
     return;
   }
-  
-  // Send to poller task (high priority - front of queue)
-  if (xQueueSendToFront(commandQueue, &cmd, pdMS_TO_TICKS(100)) != pdPASS) {
-    Serial.println("Command queue full");
-    vSemaphoreDelete(cmd->doneSem);
-    delete cmd;
+
+  const bool isWrite = (command != "read_settings");
+  if (isWrite && !WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
+    publishAckNow(cmdId, false,
+                  config.getReadOnly() ? "read_only enabled" : "local lock enabled");
     return;
   }
-  
-  // Wait for completion (max 30 seconds)
-  if (xSemaphoreTake(cmd->doneSem, pdMS_TO_TICKS(30000)) == pdTRUE) {
-    StaticJsonDocument<256> resp;
-    resp["cmd_id"] = doc["cmd_id"] | "";
-    resp["command"] = command;
-    resp["status"] = cmd->success ? "ok" : "error";
-    if (!cmd->success) {
-      resp["error"] = cmd->error;
-    }
-    resp["timestamp"] = time(nullptr);
-    
-    String respStr;
-    serializeJson(resp, respStr);
-    
-    // Publish response
-    const Config& cfg = config.get();
-    String topic = "deye/" + cfg.mqtt_client_id + "/cmd/response";
-    network.getMqttClient().publish(topic.c_str(), respStr.c_str());
-  } else {
-    Serial.println("Command timeout");
-    StaticJsonDocument<128> resp;
-    resp["cmd_id"] = doc["cmd_id"] | "";
-    resp["command"] = command;
-    resp["status"] = "timeout";
-    resp["timestamp"] = time(nullptr);
-    
-    String respStr;
-    serializeJson(resp, respStr);
-    const Config& cfg = config.get();
-    String topic = "deye/" + cfg.mqtt_client_id + "/cmd/response";
-    network.getMqttClient().publish(topic.c_str(), respStr.c_str());
+
+  // A retried MQTT delivery must not write twice.
+  if (WriteGuard::seenCommand(cmdId)) {
+    publishAckNow(cmdId, false, "duplicate cmd_id");
+    return;
   }
-  
-  vSemaphoreDelete(cmd->doneSem);
-  delete cmd;
+
+  InverterCommand cmd = {};
+  strncpy(cmd.cmd_id, cmdId.c_str(), sizeof(cmd.cmd_id) - 1);
+
+  if (command == "set_work_mode") {
+    cmd.type = InverterCommand::CMD_SET_WORK_MODE;
+    cmd.addr = 0x00F4;
+    cmd.value = params["mode"] | 0;
+  } else if (command == "set_grid_charge") {
+    cmd.type = InverterCommand::CMD_SET_GRID_CHARGE;
+    cmd.addr = 0x00E8;
+    cmd.value = params["enable"] | false;
+  } else if (command == "set_max_charge_current") {
+    cmd.type = InverterCommand::CMD_SET_MAX_CHARGE;
+    cmd.addr = 0x00D2;
+    cmd.value = params["amps"] | 0;
+  } else if (command == "set_max_discharge_current") {
+    cmd.type = InverterCommand::CMD_SET_MAX_DISCHARGE;
+    cmd.addr = 0x00D3;
+    cmd.value = params["amps"] | 0;
+  } else if (command == "set_grid_charge_current") {
+    cmd.type = InverterCommand::CMD_SET_GRID_CHARGE_A;
+    cmd.addr = 0x00E6;
+    cmd.value = params["amps"] | 0;
+  } else if (command == "write_register") {
+    cmd.type = InverterCommand::CMD_WRITE_REGISTER;
+    cmd.addr = params["addr"] | 0;
+    cmd.value = params["value"] | 0;
+  } else if (command == "read_settings") {
+    cmd.type = InverterCommand::CMD_READ_SETTINGS;
+  } else {
+    publishAckNow(cmdId, false, "unknown command");
+    return;
+  }
+
+  // The network task never waits for the inverter: the writer task does the
+  // Modbus round-trip and reports back through ackQueue.
+  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
+    publishAckNow(cmdId, false, "command queue full");
+  }
 }
 
 void publishTelemetry() {

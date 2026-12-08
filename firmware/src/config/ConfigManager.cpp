@@ -78,6 +78,7 @@ void ConfigManager::setDefaults() {
   config["ble_mac"] = "";
   config["ble_name"] = "AP_";
   config["read_only"] = true;
+  config["local_lock"] = false;
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
   config["mqtt_use_tls"] = false;
@@ -175,6 +176,7 @@ bool ConfigManager::load() {
   if (config["ble_mac"].isNull()) config["ble_mac"] = "";
   if (config["ble_name"].isNull()) config["ble_name"] = "AP_";
   if (config["read_only"].isNull()) config["read_only"] = true;
+  if (config["local_lock"].isNull()) config["local_lock"] = false;
   if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
   if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
   if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
@@ -251,6 +253,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["ble_mac"] = cfg.ble_mac;
   doc["ble_name"] = cfg.ble_name;
   doc["read_only"] = cfg.read_only;
+  doc["local_lock"] = cfg.local_lock;
   doc["mqtt_server"] = cfg.mqtt_server;
   doc["mqtt_port"] = cfg.mqtt_port;
   doc["mqtt_use_tls"] = cfg.mqtt_use_tls;
@@ -334,6 +337,7 @@ Config ConfigManager::get() const {
   cfg.ble_mac = config["ble_mac"] | "";
   cfg.ble_name = config["ble_name"] | "AP_";
   cfg.read_only = config["read_only"] | true;
+  cfg.local_lock = config["local_lock"] | false;
   cfg.mqtt_server = config["mqtt_server"] | "";
   cfg.mqtt_port = config["mqtt_port"] | 1883;
   cfg.mqtt_use_tls = config["mqtt_use_tls"] | false;

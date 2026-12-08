@@ -51,6 +51,10 @@ public:
   bool publishTelemetry(JsonVariantConst telemetry);
   bool publishSettings(JsonVariantConst settings);
   bool publishStatus(const String& status, JsonVariantConst extra = JsonVariantConst());
+
+  // Command acknowledgement on deye/{device_id}/cmd_ack.
+  bool publishAck(const String& cmdId, bool ok, const char* error,
+                  JsonVariantConst extra = JsonVariantConst());
   
   // Command handling
   void onCommand(void (*callback)(const String&, const JsonDocument&));

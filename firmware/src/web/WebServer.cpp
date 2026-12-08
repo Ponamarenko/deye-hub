@@ -5,6 +5,11 @@
 #include "../protocol/TelemetryCache.h"
 #include "../network/LoggerDiscovery.h"
 #include "../diag/RuntimeStats.h"
+#include "../protocol/WriteGuard.h"
+#include <esp_system.h>
+
+// Implemented in main.cpp: queues a register write for the writer task.
+bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -126,6 +131,10 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         <div class="checkbox">
           <input type="checkbox" id="read_only" name="read_only" value="1" checked>
           <label for="read_only">Только чтение (запись в инвертор запрещена)</label>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="local_lock" name="local_lock" value="1">
+          <label for="local_lock">Локальная блокировка записи (перекрывает любые команды)</label>
         </div>
       </fieldset>
 
@@ -390,6 +399,9 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
+  server.on("/api/write", HTTP_POST, [this]() { handleApiWrite(); });
+  server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
@@ -445,6 +457,7 @@ void WebServerManager::handleConfig() {
   d["ble_mac"] = c.ble_mac;
   d["ble_keep_connected"] = c.ble_keep_connected;
   d["read_only"] = c.read_only;
+  d["local_lock"] = c.local_lock;
   d["mqtt_server"] = c.mqtt_server;
   d["mqtt_port"] = c.mqtt_port;
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
@@ -621,6 +634,7 @@ void WebServerManager::handleSave() {
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
     newCfg.read_only = server.hasArg("read_only");
+    newCfg.local_lock = server.hasArg("local_lock");
 
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
@@ -764,6 +778,8 @@ void WebServerManager::handleStatus() {
   doc["poll_interval_sec"] = config.getPollIntervalSec();
   doc["transport_timeout_ms"] = config.getTransportTimeoutMs();
   doc["read_only"] = config.getReadOnly();
+  doc["local_lock"] = config.getLocalLock();
+  doc["writes_enabled"] = config.writesEnabled();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
@@ -843,6 +859,75 @@ void WebServerManager::handleApiLive() {
   out += cached.isEmpty() ? String("null") : cached;
   out += "}";
 
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiWrites() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", WriteGuard::journalJson());
+}
+
+void WebServerManager::handleApiWrite() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  if (!server.hasArg("addr") || !server.hasArg("value")) {
+    server.send(400, "application/json", "{\"error\":\"addr and value are required\"}");
+    return;
+  }
+
+  const uint16_t addr = (uint16_t)strtoul(server.arg("addr").c_str(), nullptr, 0);
+  const uint16_t value = (uint16_t)strtoul(server.arg("value").c_str(), nullptr, 0);
+
+  String err;
+  if (!enqueueWriteRegister(addr, value, err)) {
+    StaticJsonDocument<192> doc;
+    doc["queued"] = false;
+    doc["error"] = err;
+    String out;
+    serializeJson(doc, out);
+    server.send(409, "application/json", out);
+    return;
+  }
+
+  StaticJsonDocument<128> doc;
+  doc["queued"] = true;
+  doc["addr"] = addr;
+  doc["value"] = value;
+  String out;
+  serializeJson(doc, out);
+  server.send(202, "application/json", out);
+}
+
+void WebServerManager::handleApiRotateToken() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  char token[33];
+  snprintf(token, sizeof(token), "%08lX%08lX%08lX%08lX",
+           (unsigned long)esp_random(), (unsigned long)esp_random(),
+           (unsigned long)esp_random(), (unsigned long)esp_random());
+
+  Config c = config.get();
+  c.ingest_token = token;
+  if (!config.save(c)) {
+    server.send(500, "application/json", "{\"error\":\"config save failed\"}");
+    return;
+  }
+
+  StaticJsonDocument<128> doc;
+  doc["token"] = token;
+  doc["note"] = "обновите токен на сервере: старый перестанет приниматься после перезагрузки";
+  String out;
+  serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
 }

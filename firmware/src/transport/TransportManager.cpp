@@ -65,8 +65,8 @@ bool TransportManager::switchTransport(TransportMode mode) {
     // Short per-request budget: one slow block must not eat the whole poll
     // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
     currentTransport->setTimeout(config.getTransportTimeoutMs());
-    // Mirror the config flag into the transport: read_only blocks every write.
-    currentTransport->setReadOnly(config.getReadOnly());
+    // Mirror both local safety flags into the transport: either one blocks writes.
+    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
@@ -89,7 +89,7 @@ bool TransportManager::reconnect() {
     currentTransport->disconnect();
     delay(1000);
     currentTransport->setTimeout(config.getTransportTimeoutMs());
-    currentTransport->setReadOnly(config.getReadOnly());
+    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
     return currentTransport->connect();
   }
   return false;

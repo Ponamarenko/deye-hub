@@ -1,4 +1,5 @@
 #include "DeyeProtocol.h"
+#include "WriteGuard.h"
 
 static inline uint32_t u32lo(const uint16_t* r) {
   return ((uint32_t)r[1] << 16) | r[0];
@@ -334,8 +335,23 @@ bool DeyeProtocol::readSettings(JsonDocument& out) {
 }
 
 bool DeyeProtocol::writeRegisterWithVerify(uint16_t addr, uint16_t value, uint32_t verifyTimeoutMs) {
+  // Whitelist first, then rate limit: neither the server nor the web UI can
+  // bypass this, and a rejected write never reaches the transport.
+  String guardError;
+  if (!WriteGuard::check(addr, value, guardError)) {
+    lastError = guardError;
+    WriteGuard::record(addr, value, false, guardError.c_str());
+    return false;
+  }
+  if (!WriteGuard::allowRate(guardError)) {
+    lastError = guardError;
+    WriteGuard::record(addr, value, false, guardError.c_str());
+    return false;
+  }
+
   if (!writeU16(addr, value)) {
     lastError = transport ? transport->getLastError() : "No transport";
+    WriteGuard::record(addr, value, false, lastError.c_str());
     return false;
   }
 
@@ -347,12 +363,14 @@ bool DeyeProtocol::writeRegisterWithVerify(uint16_t addr, uint16_t value, uint32
 
     uint16_t readBack;
     if (readU16(addr, readBack) && readBack == value) {
+      WriteGuard::record(addr, value, true, "");
       return true;
     }
     delayMs = min(delayMs * 2, (uint32_t)5000);
   }
 
   lastError = "Write verification timeout (register not updated)";
+  WriteGuard::record(addr, value, false, lastError.c_str());
   return false;
 }
 

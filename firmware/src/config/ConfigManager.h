@@ -28,6 +28,8 @@ struct Config {
 
   // Read-only mode: block all writes to inverter
   bool read_only = true;
+  // Local hardware-independent lock: blocks writes even if read_only is off
+  bool local_lock = false;
 
   // MQTT / Server
   String mqtt_server;                    // host or IP
@@ -120,6 +122,8 @@ public:
   String getWebPassword() const { return config["web_password"] | "admin"; }
 
   bool getReadOnly() const { return config["read_only"] | true; }
+  bool getLocalLock() const { return config["local_lock"] | false; }
+  bool writesEnabled() const { return !getReadOnly() && !getLocalLock(); }
 
   bool isProvisioningMode() const { return provisioningMode; }
   void setProvisioningMode(bool mode) { provisioningMode = mode; }

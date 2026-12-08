@@ -352,6 +352,31 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
 }
 
 
+bool NetworkManager::publishAck(const String& cmdId, bool ok, const char* error,
+                               JsonVariantConst extra) {
+  if (!mqttConnected) return false;
+
+  const Config& cfg = config.get();
+  String topic = "deye/" + cfg.mqtt_client_id + "/cmd_ack";
+
+  StaticJsonDocument<384> doc;
+  doc["cmd_id"] = cmdId;
+  doc["status"] = ok ? "applied" : "failed";
+  if (!ok && error && *error) doc["error"] = error;
+  doc["ts"] = (uint32_t)time(nullptr);
+
+  if (!extra.isNull() && extra.is<JsonObjectConst>()) {
+    JsonObjectConst obj = extra.as<JsonObjectConst>();
+    for (JsonPairConst kv : obj) {
+      doc[kv.key().c_str()] = kv.value();
+    }
+  }
+
+  String payload;
+  serializeJson(doc, payload);
+  return mqttClient.publish(topic.c_str(), payload.c_str(), false);
+}
+
 void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocument&)) {
   commandCallback = callback;
 }

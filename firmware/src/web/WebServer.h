@@ -36,6 +36,9 @@ private:
   void handleStatus();
   void handleApiDiscover();
   void handleApiLive();
+  void handleApiWrites();
+  void handleApiWrite();
+  void handleApiRotateToken();
   void handleOTA();
   void handleOTAUpload();
   void handleOTAResult();
