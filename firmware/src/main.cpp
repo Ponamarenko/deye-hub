@@ -18,6 +18,7 @@
 #include "protocol/DeyeProtocol.h"
 #include "protocol/TelemetryCache.h"
 #include "network/LoggerDiscovery.h"
+#include "net/IngestClient.h"
 #include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
@@ -25,6 +26,7 @@
 // Global instances
 ConfigManager config;
 NetworkManager network(config);
+IngestClient ingest(config);
 TransportManager transport(config);
 DeyeProtocol* deyeProtocol = nullptr;
 WebServerManager webServer(config);
@@ -58,6 +60,7 @@ const int WDT_TIMEOUT_SEC = 30;
 // Forward declarations
 void pollerTask(void* pvParameters);
 void networkTask(void* pvParameters);
+// Defined in net/IngestClient.cpp; declared here for the task above.
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
 
@@ -339,8 +342,10 @@ void pollerTask(void* pvParameters) {
           Serial.println(telemetryStr);
           
           // Keep the latest snapshot for the web UI, then fan out to MQTT
+          // and HTTP ingest (if configured).
           TelemetryCache::set(telemetryStr);
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
+          ingest.submit(telemetry);
 
           // First good read after an OTA proves the new image works.
           if (!otaValidated) {
@@ -425,9 +430,18 @@ void pollerTask(void* pvParameters) {
 void networkTask(void* pvParameters) {
   Serial.println("Network task started on core " + String(xPortGetCoreID()));
   
+  uint32_t lastIngestStats = 0;
   while (true) {
     esp_task_wdt_reset();
     network.loop();
+    ingest.loop();
+
+    // Reading the spool size touches LittleFS, so publish it rarely.
+    if (millis() - lastIngestStats >= 5000) {
+      lastIngestStats = millis();
+      RuntimeStats::noteIngest(ingest.getSentCount(), ingest.getFailedCount(),
+                               ingest.getSpoolCount(), ingest.getLastError());
+    }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }

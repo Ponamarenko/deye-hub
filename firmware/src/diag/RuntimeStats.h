@@ -14,6 +14,8 @@ void noteCycle(uint32_t cycleMs, bool ok, uint8_t blocksOk, uint8_t blocksTotal,
 
 void noteDiscovery(bool found, const String& ip, uint32_t sn, const String& error);
 
+void noteIngest(uint32_t sent, uint32_t failed, uint16_t spool, const char* lastError);
+
 void noteWake(bool fromDeepSleep);
 void noteOtaState(const char* state);
 void noteRebootReason(const char* reason);
@@ -35,6 +37,10 @@ struct Snapshot {
   char discoveryIp[20];
   uint32_t discoverySn;
   char discoveryError[48];
+  uint32_t ingestSent;
+  uint32_t ingestFailed;
+  uint16_t ingestSpool;
+  char ingestError[48];
   char otaState[24];
   char rebootReason[48];
 };

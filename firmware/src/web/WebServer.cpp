@@ -162,6 +162,16 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <label for="mqtt_password">Password / API Key</label>
           <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="current-password">
         </div>
+        <div>
+          <label for="ingest_url">HTTP-приём данных (вместо MQTT)</label>
+          <input type="text" id="ingest_url" name="ingest_url" placeholder="https://server/api/v1/ingest">
+          <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
+        </div>
+        <div>
+          <label for="ingest_token">Токен устройства</label>
+          <input type="password" id="ingest_token" name="ingest_token" autocomplete="off">
+          <div class="help">Передаётся заголовком Authorization: Bearer</div>
+        </div>
       </fieldset>
 
       <!-- Polling Section -->
@@ -442,6 +452,8 @@ void WebServerManager::handleConfig() {
   d["mqtt_client_id"] = c.mqtt_client_id;
   d["mqtt_username"] = c.mqtt_username;
   d["mqtt_password"] = c.mqtt_password;
+  d["ingest_url"] = c.ingest_url;
+  d["ingest_token"] = c.ingest_token;
   d["poll_interval_sec"] = c.poll_interval_sec;
   d["transport_timeout_ms"] = c.transport_timeout_ms;
   d["hostname"] = c.hostname;
@@ -623,6 +635,20 @@ void WebServerManager::handleSave() {
     }
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
     if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
+    if (server.hasArg("ingest_url")) {
+      newCfg.ingest_url = server.arg("ingest_url");
+      newCfg.ingest_url.trim();
+    }
+    if (server.hasArg("ingest_token")) {
+      newCfg.ingest_token = server.arg("ingest_token");
+      newCfg.ingest_token.trim();
+    }
+    if (!newCfg.ingest_url.isEmpty() &&
+        !newCfg.ingest_url.startsWith("http://") &&
+        !newCfg.ingest_url.startsWith("https://")) {
+      server.send(400, "text/plain; charset=utf-8", "HTTP-приём: адрес должен начинаться с http:// или https://");
+      return;
+    }
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
     if (server.hasArg("transport_timeout_ms")) newCfg.transport_timeout_ms = server.arg("transport_timeout_ms").toInt();
     if (server.hasArg("hostname")) {
@@ -721,7 +747,7 @@ void WebServerManager::handleReboot() {
 }
 
 void WebServerManager::handleStatus() {
-  StaticJsonDocument<1024> doc;
+  StaticJsonDocument<1536> doc;
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
@@ -766,6 +792,13 @@ void WebServerManager::handleStatus() {
   disc["ip"] = st.discoveryIp;
   disc["sn"] = st.discoverySn;
   disc["error"] = st.discoveryError;
+
+  JsonObject ing = doc.createNestedObject("ingest");
+  ing["enabled"] = !config.getIngestUrl().isEmpty();
+  ing["sent"] = st.ingestSent;
+  ing["failed"] = st.ingestFailed;
+  ing["spool"] = st.ingestSpool;
+  ing["error"] = st.ingestError;
 
   String output;
   serializeJsonPretty(doc, output);

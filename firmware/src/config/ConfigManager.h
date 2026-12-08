@@ -37,6 +37,10 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
+  // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
+  String ingest_url;                     // e.g. https://host/api/v1/ingest
+  String ingest_token;                   // device token, sent as Bearer
+
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
   uint16_t transport_timeout_ms = 1500; // per Modbus request, 500..10000
@@ -100,6 +104,8 @@ public:
   String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
+  String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getIngestToken() const { return config["ingest_token"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
   uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }

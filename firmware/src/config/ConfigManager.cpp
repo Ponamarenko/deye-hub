@@ -84,6 +84,8 @@ void ConfigManager::setDefaults() {
   config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
+  config["ingest_url"] = "";
+  config["ingest_token"] = "";
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 1500;
   config["hostname"] = "";
@@ -185,6 +187,8 @@ bool ConfigManager::load() {
   }
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
+  if (config["ingest_url"].isNull()) config["ingest_url"] = "";
+  if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
   if (config["hostname"].isNull()) config["hostname"] = "";
@@ -253,6 +257,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_client_id"] = cfg.mqtt_client_id;
   doc["mqtt_username"] = cfg.mqtt_username;
   doc["mqtt_password"] = cfg.mqtt_password;
+  doc["ingest_url"] = cfg.ingest_url;
+  doc["ingest_token"] = cfg.ingest_token;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["hostname"] = cfg.hostname;
@@ -334,6 +340,8 @@ Config ConfigManager::get() const {
   cfg.mqtt_client_id = config["mqtt_client_id"] | "";
   cfg.mqtt_username = config["mqtt_username"] | "";
   cfg.mqtt_password = config["mqtt_password"] | "";
+  cfg.ingest_url = config["ingest_url"] | "";
+  cfg.ingest_token = config["ingest_token"] | "";
   cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
   cfg.hostname = config["hostname"] | "";

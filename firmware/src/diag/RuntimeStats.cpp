@@ -22,6 +22,10 @@ bool discoveryFound = false;
 char discoveryIp[20] = "";
 uint32_t discoverySn = 0;
 char discoveryError[48] = "";
+uint32_t ingestSent = 0;
+uint32_t ingestFailed = 0;
+uint16_t ingestSpool = 0;
+char ingestError[48] = "";
 char otaState[24] = "";
 char rebootReason[48] = "";
 
@@ -65,6 +69,15 @@ void noteDiscovery(bool found, const String& ip, uint32_t sn, const String& erro
   portEXIT_CRITICAL(&statsMux);
 }
 
+void noteIngest(uint32_t sent, uint32_t failed, uint16_t spool, const char* error) {
+  portENTER_CRITICAL(&statsMux);
+  ingestSent = sent;
+  ingestFailed = failed;
+  ingestSpool = spool;
+  copyStr(ingestError, sizeof(ingestError), error);
+  portEXIT_CRITICAL(&statsMux);
+}
+
 void noteWake(bool fromDeepSleep) {
   portENTER_CRITICAL(&statsMux);
   copyStr(rebootReason, sizeof(rebootReason), fromDeepSleep ? "deep_sleep" : "power_on");
@@ -102,6 +115,10 @@ Snapshot get() {
   copyStr(s.discoveryIp, sizeof(s.discoveryIp), discoveryIp);
   s.discoverySn = discoverySn;
   copyStr(s.discoveryError, sizeof(s.discoveryError), discoveryError);
+  s.ingestSent = ingestSent;
+  s.ingestFailed = ingestFailed;
+  s.ingestSpool = ingestSpool;
+  copyStr(s.ingestError, sizeof(s.ingestError), ingestError);
   copyStr(s.otaState, sizeof(s.otaState), otaState);
   copyStr(s.rebootReason, sizeof(s.rebootReason), rebootReason);
   portEXIT_CRITICAL(&statsMux);

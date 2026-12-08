@@ -102,3 +102,72 @@
 ### Управление
 - `POST /api/stations/{id}/commands` — отправка команды (проверка прав `owner`/`controller`, создание записи в БД со статусом `pending`, публикация в MQTT, возврат `cmd_id`).
 - `GET /api/stations/{id}/commands/{cmd_id}` — статус выполнения (`pending` | `applied` | `failed`) + пуш статуса через WebSocket.
+
+---
+
+## 3. HTTP-приём данных (ESP32 → Сервер), прошивка 1.1.0+
+
+Альтернатива MQTT для сетей, где MQTT-брокер недоступен, но есть HTTP.
+URL задаётся на странице `/config` (`ingest_url`), токен — `ingest_token`.
+
+### Запрос
+
+```
+POST {ingest_url}
+Content-Type: application/json
+Authorization: Bearer {ingest_token}      (если токен задан)
+X-Device-Id: {device_id}
+```
+
+### Конверт (общий для realtime и агрегатов)
+
+```json
+{
+  "device_id": "deye-1A2B3C",
+  "fw": "1.1.0",
+  "boot_id": "9F3C21A7",
+  "seq": 128,
+  "ts": 1765180800,
+  "ts_quality": "ntp",
+  "kind": "telemetry",
+  "uptime_ms": 734512,
+  "telemetry": { "...": "снимок из MQTT-топика telemetry" }
+}
+```
+
+- `boot_id` — случайный идентификатор загрузки, меняется после ребута.
+- `seq` — монотонно растёт в пределах загрузки; `(boot_id, seq)` — ключ дедупликации.
+- `ts_quality`: `ntp` — время синхронизировано; `uptime` — NTP ещё нет, `ts` = секунды с запуска.
+- `kind`: `telemetry` (снимок, раз в цикл опроса) или `aggregate` (5-минутный агрегат).
+
+### Агрегаты
+
+```json
+{
+  "device_id": "deye-1A2B3C",
+  "fw": "1.1.0",
+  "boot_id": "9F3C21A7",
+  "seq": 129,
+  "ts": 1765180812,
+  "ts_quality": "ntp",
+  "kind": "aggregate",
+  "uptime_ms": 746700,
+  "aggregate": {
+    "bucket": 1765180800,
+    "bucket_sec": 300,
+    "samples": 58,
+    "pv_w": 2410,
+    "load_w": 860,
+    "grid_w": -320,
+    "battery_w": 1220,
+    "soc": 87
+  }
+}
+```
+
+- Агрегаты копятся в файле `/ingest.spool` (864 записи = 72 часа при шаге 5 минут).
+- Пока спул не пуст, он выгружается в первую очередь; снимки realtime при этом
+  могут пропускаться — история важнее.
+- Ответ сервера: любой `2xx`. Иначе запись остаётся в спуле до следующей попытки.
+- HTTPS работает без проверки сертификата (на плате нет CA-бандла) — это известное
+  ограничение; для публичного сервера лучше HTTP внутри VPN/локальной сети.
