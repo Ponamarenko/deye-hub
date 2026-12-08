@@ -1,7 +1,6 @@
 #include "WebServer.h"
 #include "version.h"
 #include "protocol/DeyeProtocol.h"
-#include <esp_ota_ops.h>
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -194,23 +193,6 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
       </fieldset>
 
-      <!-- OTA Partition Switch Section -->
-      <fieldset class="section">
-        <legend>Переключение раздела прошивки (OTA)</legend>
-        <div class="row">
-          <div>
-            <label>Текущий раздел:</label>
-            <div id="ota_running" style="font-family:monospace;font-size:0.9em;color:#666">—</div>
-          </div>
-          <div>
-            <label>Следующий раздел:</label>
-            <div id="ota_next" style="font-family:monospace;font-size:0.9em;color:#666">—</div>
-          </div>
-        </div>
-        <button type="button" id="otaSwitchBtn" class="btn" style="background:#dc3545">Переключить раздел и перезагрузить</button>
-        <div id="otaResult" style="margin-top:8px;font-size:0.9em"></div>
-      </fieldset>
-
       <button type="submit" id="submitBtn">Сохранить и перезагрузить</button>
     </form>
 
@@ -257,52 +239,6 @@ if (status) {
   div.textContent = decodeURIComponent(msg || (status === 'ok' ? 'Сохранено успешно' : 'Ошибка сохранения'));
   document.getElementById('status').appendChild(div);
 }
-
-// OTA partition status
-async function loadOtaStatus() {
-  try {
-    const res = await fetch('/ota/status');
-    const data = await res.json();
-    document.getElementById('ota_running').textContent = data.running_label + ' (0x' + data.running_address.toString(16) + ')';
-    document.getElementById('ota_next').textContent = data.next_label + ' (0x' + data.next_address.toString(16) + ')';
-    const btn = document.getElementById('otaSwitchBtn');
-    btn.disabled = !data.can_switch;
-    if (!data.can_switch) {
-      btn.textContent = 'Разделы одинаковы — переключение не требуется';
-      btn.style.background = '#6c757d';
-    }
-  } catch (e) {
-    console.error('OTA status load failed', e);
-  }
-}
-
-document.getElementById('otaSwitchBtn').addEventListener('click', async () => {
-  const btn = document.getElementById('otaSwitchBtn');
-  const result = document.getElementById('otaResult');
-  btn.disabled = true;
-  btn.textContent = 'Переключаю...';
-  try {
-    const res = await fetch('/ota/switch', { method: 'POST' });
-    const data = await res.json();
-    if (data.ok) {
-      result.style.color = 'green';
-      result.textContent = 'Переключено на ' + data.switched_to + '. Перезагрузка...';
-      setTimeout(() => location.reload(), 1500);
-    } else {
-      result.style.color = 'red';
-      result.textContent = 'Ошибка: ' + (data.error || 'неизвестно');
-      btn.disabled = false;
-      btn.textContent = 'Переключить раздел и перезагрузить';
-    }
-  } catch (e) {
-    result.style.color = 'red';
-    result.textContent = 'Ошибка сети';
-    btn.disabled = false;
-    btn.textContent = 'Переключить раздел и перезагрузить';
-  }
-});
-
-loadOtaStatus();
 </script>
 </body>
 </html>
@@ -363,8 +299,6 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
-  server.on("/ota/switch", HTTP_POST, [this]() { handleOtaSwitch(); });
-  server.on("/ota/status", HTTP_GET, [this]() { handleOtaStatus(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -682,51 +616,6 @@ void WebServerManager::handleStatus() {
   String output;
   serializeJson(doc, output);
   server.send(200, "application/json", output);
-}
-
-void WebServerManager::handleOtaStatus() {
-  StaticJsonDocument<256> doc;
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
-
-  doc["running_label"] = running ? running->label : "unknown";
-  doc["running_address"] = running ? (unsigned long)running->address : 0;
-  doc["next_label"] = next ? next->label : "unknown";
-  doc["next_address"] = next ? (unsigned long)next->address : 0;
-  doc["can_switch"] = running && next && strcmp(running->label, next->label) != 0;
-
-  String output;
-  serializeJson(doc, output);
-  server.send(200, "application/json", output);
-}
-
-void WebServerManager::handleOtaSwitch() {
-  if (!authenticate()) {
-    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-    return;
-  }
-
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
-
-  if (!running || !next || strcmp(running->label, next->label) == 0) {
-    server.send(400, "application/json", "{\"error\":\"nothing to switch\"}");
-    return;
-  }
-
-  // Mark the other partition as bootable
-  esp_err_t err = esp_ota_set_boot_partition(next);
-  if (err != ESP_OK) {
-    server.send(500, "application/json", "{\"error\":\"set boot partition failed\"}");
-    return;
-  }
-
-  server.send(200, "application/json", "{\"ok\":true,\"switched_to\":\"" + String(next->label) + "\"}");
-
-  // Reboot after short delay so client gets response
-  server.client().flush();
-  delay(500);
-  ESP.restart();
 }
 
 void WebServerManager::handleNotFound() {
