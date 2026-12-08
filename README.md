@@ -4,6 +4,13 @@
 
 ![Deye Hub Architecture](docs/architecture-diagram.png)
 
+## 📦 Прошивка и релизы
+
+- **Актуальный бинарник:** [Releases → последний релиз](https://github.com/Ponamarenko/deye-hub/releases/latest) — `firmware.bin` + `SHA256SUMS.txt`. Копия всегда лежит и в корне репозитория.
+- **Где что искать:** версия — `firmware/include/version.h`, история изменений — `RELEASE_NOTES.md`, план работ — `docs/firmware-roadmap.md`, контракт с сервером — `docs/mqtt-and-server-api.md`.
+- **Сборка:** `pio run -e esp32-s3-supermini` → `firmware/.pio/build/esp32-s3-supermini/firmware.bin`; обновление по воздуху — `http://<ip>/ota`.
+- **Первая заливка / восстановление:** `FLASH_INSTRUCTIONS_RU.md`.
+
 ## 🌟 Ключевые особенности
 
 - **Три транспорта к инвертору в одной прошивке** (выбор в настройках без перепрошивки):
