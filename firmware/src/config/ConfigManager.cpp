@@ -87,6 +87,7 @@ void ConfigManager::setDefaults() {
   config["mqtt_password"] = "";
   config["ingest_url"] = "";
   config["ingest_token"] = "";
+  config["ota_manifest_url"] = "";
   config["link_secret"] = "";
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
@@ -193,6 +194,7 @@ bool ConfigManager::load() {
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
   if (config["ingest_url"].isNull()) config["ingest_url"] = "";
+  if (config["ota_manifest_url"].isNull()) config["ota_manifest_url"] = "";
   if (config["link_secret"].isNull()) config["link_secret"] = "";
   if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
   if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
@@ -268,6 +270,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_password"] = cfg.mqtt_password;
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
+  doc["ota_manifest_url"] = cfg.ota_manifest_url;
   doc["link_secret"] = cfg.link_secret;
   doc["link_require_sig"] = cfg.link_require_sig;
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
@@ -355,6 +358,7 @@ Config ConfigManager::get() const {
   cfg.mqtt_password = config["mqtt_password"] | "";
   cfg.ingest_url = config["ingest_url"] | "";
   cfg.ingest_token = config["ingest_token"] | "";
+  cfg.ota_manifest_url = config["ota_manifest_url"] | "";
   cfg.link_secret = config["link_secret"] | "";
   cfg.link_require_sig = config["link_require_sig"] | false;
   cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;

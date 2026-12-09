@@ -10,6 +10,9 @@
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
+// Implemented in main.cpp: OTA check and apply for the local API.
+bool otaCheckNow(String& message, String& error);
+bool otaApplyUpdate(String& error);
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -188,6 +191,11 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <label for="ingest_url">HTTP-приём данных (вместо MQTT)</label>
           <input type="text" id="ingest_url" name="ingest_url" placeholder="https://server/api/v1/ingest">
           <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
+        </div>
+        <div>
+          <label for="ota_manifest_url">URL манифеста OTA (автообновление)</label>
+          <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
+          <div class="help">Манифест проверяется раз в 6 часов. Пусто — только ручная загрузка через /ota.</div>
         </div>
         <div>
           <label for="ingest_token">Токен устройства</label>
@@ -422,6 +430,8 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/update", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   server.on("/ota/status", HTTP_GET, [this]() { handleOtaStatus(); });
   server.on("/ota/switch", HTTP_POST, [this]() { handleOtaSwitch(); });
+  server.on("/api/ota/check", HTTP_GET, [this]() { handleApiOtaCheck(); });
+  server.on("/api/ota/apply", HTTP_POST, [this]() { handleApiOtaApply(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -483,6 +493,7 @@ void WebServerManager::handleConfig() {
   d["mqtt_password"] = c.mqtt_password;
   d["ingest_url"] = c.ingest_url;
   d["ingest_token"] = c.ingest_token;
+  d["ota_manifest_url"] = c.ota_manifest_url;
   d["link_secret"] = c.link_secret;
   d["link_require_sig"] = c.link_require_sig;
   d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
@@ -679,6 +690,16 @@ void WebServerManager::handleSave() {
         !newCfg.ingest_url.startsWith("http://") &&
         !newCfg.ingest_url.startsWith("https://")) {
       server.send(400, "text/plain; charset=utf-8", "HTTP-приём: адрес должен начинаться с http:// или https://");
+      return;
+    }
+    if (server.hasArg("ota_manifest_url")) {
+      newCfg.ota_manifest_url = server.arg("ota_manifest_url");
+      newCfg.ota_manifest_url.trim();
+    }
+    if (!newCfg.ota_manifest_url.isEmpty() &&
+        !newCfg.ota_manifest_url.startsWith("http://") &&
+        !newCfg.ota_manifest_url.startsWith("https://")) {
+      server.send(400, "text/plain; charset=utf-8", "OTA: адрес манифеста должен начинаться с http:// или https://");
       return;
     }
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
@@ -1202,6 +1223,56 @@ void WebServerManager::handleOTAResult() {
 
   String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
   server.send(400, "text/plain; charset=utf-8", msg);
+}
+
+// Reads the configured manifest and reports what the device would install.
+void WebServerManager::handleApiOtaCheck() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  String message;
+  String error;
+  const bool ok = otaCheckNow(message, error);
+
+  StaticJsonDocument<512> doc;
+  doc["ok"] = ok;
+  doc["current_version"] = DEYE_HUB_VERSION;
+  doc["message"] = message;
+  if (!error.isEmpty()) doc["error"] = error;
+
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(ok ? 200 : 409, "application/json; charset=utf-8", out);
+}
+
+// Check, download and install in one step. The response is sent before the
+// restart so the caller sees the result.
+void WebServerManager::handleApiOtaApply() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  String error;
+  const bool ok = otaApplyUpdate(error);
+  if (!ok) {
+    StaticJsonDocument<192> doc;
+    doc["ok"] = false;
+    doc["error"] = error.isEmpty() ? String("update failed") : error;
+    String out;
+    serializeJson(doc, out);
+    server.send(400, "application/json; charset=utf-8", out);
+    return;
+  }
+
+  server.send(200, "application/json; charset=utf-8",
+              "{\"ok\":true,\"message\":\"installed, restarting\"}");
+  server.client().flush();
+  delay(1200);
+  ESP.restart();
 }
 
 void WebServerManager::handleNotFound() {

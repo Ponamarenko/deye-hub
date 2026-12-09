@@ -48,6 +48,9 @@ struct Config {
   String ingest_url;                     // e.g. https://host/api/v1/ingest
   String ingest_token;                   // device token, sent as Bearer
 
+  // Self-update: JSON manifest checked every 6 hours; empty = no pull OTA
+  String ota_manifest_url;               // e.g. https://host/api/v1/ota/manifest
+
 
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
@@ -126,6 +129,7 @@ public:
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
   String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
   String getLinkSecret() const { return config["link_secret"] | ""; }
   bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
   bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }

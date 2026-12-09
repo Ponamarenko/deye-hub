@@ -21,6 +21,7 @@
 #include "network/LoggerDiscovery.h"
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
+#include "ota/OtaClient.h"
 #include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
@@ -31,6 +32,7 @@ NetworkManager network(config);
 IngestClient ingest(config);
 // Admission control for MQTT commands: signature, time window, replay.
 devlink::CommandGate linkGate;
+OtaClient otaClient(config);
 TransportManager transport(config);
 DeyeProtocol* deyeProtocol = nullptr;
 WebServerManager webServer(config);
@@ -502,6 +504,7 @@ void networkTask(void* pvParameters) {
     esp_task_wdt_reset();
     network.loop();
     ingest.loop();
+    otaClient.loop();
     drainAcks();
 
     // Reading the spool size touches LittleFS, so publish it rarely.
@@ -611,6 +614,26 @@ void drainAcks() {
   }
 }
 
+// Called by the web API. Reads the manifest; the caller decides to apply.
+bool otaCheckNow(String& message, String& error) {
+  message = "";
+  error = "";
+  if (!otaClient.checkNow(message)) {
+    error = message;
+    return false;
+  }
+  return true;
+}
+
+// Called by the web API and by the MQTT ota_update command. Writes the image
+// but does not restart; the caller sends its answer first.
+bool otaApplyUpdate(String& error) {
+  error = "";
+  if (!otaClient.checkNow(error)) return false;
+  const ota::Manifest& m = otaClient.getManifest();
+  return otaClient.applyFromUrl(m.url, m.sha256, m.version, error);
+}
+
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
   if (!WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
     err = config.getReadOnly() ? "read_only enabled" : "local lock enabled";
@@ -663,6 +686,22 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     resp["status"] = "pong";
     resp["timestamp"] = time(nullptr);
     network.publishStatus("online", resp);
+    return;
+  }
+
+  // Update the device itself, not the inverter: no transport needed.
+  if (command == "ota_update") {
+    const String url = params["url"] | "";
+    const String sha = params["sha256"] | "";
+    const String ver = params["version"] | "";
+    String err;
+    const bool ok = otaClient.applyFromUrl(url, sha, ver, err);
+    publishAckNow(cmdId, ok, ok ? "" : err.c_str());
+    if (ok) {
+      Serial.println("OTA: installed from command, restarting");
+      delay(500);
+      ESP.restart();
+    }
     return;
   }
 

@@ -44,6 +44,8 @@ private:
   void handleOTAResult();
   void handleOtaStatus();
   void handleOtaSwitch();
+  void handleApiOtaCheck();
+  void handleApiOtaApply();
   
   String renderConfigPage();
   bool authenticate();
