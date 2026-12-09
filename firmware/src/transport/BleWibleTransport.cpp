@@ -246,6 +246,7 @@ bool BleWibleTransport::readHoldingRegisters(uint16_t startAddr, uint16_t count,
     outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
   }
   
+  lastError = "";                                // a good read clears the text
   return true;
 }
 

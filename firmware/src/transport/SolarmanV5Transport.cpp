@@ -278,12 +278,22 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       lastError = "Unexpected byte count: " + String(byteCount);
       continue;                                  // short/odd block: ask again
     }
-    if (byteCount != wanted && attempt < 2) {
-      // Wider cached block (e.g. 16 registers for a 1-register read): try once
-      // more for an exact answer. The block still starts at the requested
-      // address, so the last attempt takes its first `count` values.
-      lastError = "Unexpected byte count: " + String(byteCount);
-      continue;
+    if (byteCount != wanted) {
+      // Wider cached block (e.g. 16 registers for a 1-register read): the block
+      // starts at the requested address, so its first `count` values are the
+      // answer. Taking it on this reply saves two exchanges per cycle; asking
+      // again only repeated the same wide block. A block wider than 16
+      // registers cannot be a cached answer and is not trusted.
+      if (byteCount > 32) {
+        lastError = "Unexpected byte count: " + String(byteCount);
+        continue;
+      }
+      static uint8_t wideLogged = 0;
+      if (wideLogged < 3) {
+        wideLogged++;
+        Serial.printf("Solarman: wide block %u bytes for %u requested (kept)\n",
+                      (unsigned)byteCount, (unsigned)wanted);
+      }
     }
     if (responseLen < (size_t)(3 + byteCount + 2)) {
       lastError = "Response too short";
@@ -294,6 +304,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     for (uint16_t i = 0; i < count; i++) {
       outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
     }
+    lastError = "";                              // do not keep retry text
     return true;
   }
 

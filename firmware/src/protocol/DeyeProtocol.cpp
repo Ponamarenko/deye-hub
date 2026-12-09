@@ -116,14 +116,25 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   }
 
   // Fast blocks: state + live voltages/power. Small and cheap, read every cycle.
+  // The first failing block keeps its reason, so a partial cycle still says
+  // why it is partial; a full cycle clears the text (it was stale before).
+  String firstBlockError;
+  auto keepError = [&](bool ok) {
+    if (!ok && firstBlockError.isEmpty()) firstBlockError = lastError;
+  };
+
   uint16_t status = 0;
   uint16_t g[16];
   uint16_t p[16];
   uint16_t b[16];
   bool okStatus = readBlock(REG_STATUS, 1, &status);
+  keepError(okStatus);
   bool okGrid = readBlock(REG_GRID_VOLTAGE, 16, g);
+  keepError(okGrid);
   bool okPower = readBlock(REG_GEN_POWER, 16, p);
+  keepError(okPower);
   bool okBat = readBlock(REG_BATTERY_TEMP, 16, b);
+  keepError(okBat);
 
   // Slow blocks: cumulative counters, temperatures, alarm masks, PV strings.
   // They never change between two fast cycles, so caching them keeps each
@@ -131,12 +142,16 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   bool okEnergy = false, okTemps = false, okPvTotal = false, okAlarm = false;
   if (includeSlow) {
     okEnergy = readBlock(REG_ENERGY, 15, cachedEnergy);
+    keepError(okEnergy);
     if (okEnergy) haveEnergy = true;
     okTemps = readBlock(REG_TEMPS, 2, cachedTemps);
+    keepError(okTemps);
     if (okTemps) haveTemps = true;
     okPvTotal = readBlock(REG_PV_TOTAL, 2, cachedPvTotal);
+    keepError(okPvTotal);
     if (okPvTotal) havePvTotal = true;
     okAlarm = readBlock(REG_ALARM, 12, cachedAlarms);
+    keepError(okAlarm);
     if (okAlarm) haveAlarms = true;
   }
 
@@ -151,7 +166,7 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   lastPartial = lastBlocksOk < lastBlocksTotal;
 
   if (lastBlocksOk == 0) {
-    lastError = transport->getLastError();
+    lastError = firstBlockError.isEmpty() ? transport->getLastError() : firstBlockError;
     return false;
   }
 
@@ -298,6 +313,7 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   }
   root["coarse_scale"] = coarseDivisor;
 
+  lastError = firstBlockError;                   // empty when every block read
   return true;
 }
 
