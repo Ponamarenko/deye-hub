@@ -185,6 +185,7 @@ void setup() {
   Serial.println("Step 4: DeyeProtocol...");
   // Create DeyeProtocol with nullptr transport - will be set after WiFi connect
   deyeProtocol = new DeyeProtocol(nullptr);
+  deyeProtocol->setRegisterProfile(config.getInverterProfile());
   
   Serial.println("Step 5: Queues...");
   // Create command queue

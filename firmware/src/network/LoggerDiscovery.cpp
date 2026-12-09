@@ -73,7 +73,7 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   }
 
   WiFiUDP udp;
-  if (!udp.begin(48898)) {
+  if (!udp.begin(0)) {
     res.error = "UDP begin failed";
     out.push_back(res);
     return out;
@@ -83,28 +83,19 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   uint8_t targetCount = 0;
   collectBroadcasts(targets, targetCount);
 
-  auto sendProbes = [&]() {
-    for (uint8_t t = 0; t < targetCount; t++) {
-      for (const char* probe : PROBES) {
-        udp.beginPacket(targets[t], DISCOVERY_PORT);
-        udp.write((const uint8_t*)probe, strlen(probe));
-        udp.endPacket();
-      }
+  for (uint8_t t = 0; t < targetCount; t++) {
+    for (const char* probe : PROBES) {
+      udp.beginPacket(targets[t], DISCOVERY_PORT);
+      udp.write((const uint8_t*)probe, strlen(probe));
+      udp.endPacket();
     }
-  };
-
-  sendProbes();
+  }
   Serial.printf("LoggerDiscovery: probes sent to %u address(es), waiting %u ms\n",
                 (unsigned)targetCount, (unsigned)timeoutMs);
 
   const uint32_t start = millis();
-  uint32_t lastProbe = start;
   char buf[160];
   while (millis() - start < timeoutMs) {
-    if (millis() - lastProbe >= 1000) {
-      sendProbes();
-      lastProbe = millis();
-    }
     int size = udp.parsePacket();
     if (size > 0) {
       int len = udp.read(buf, sizeof(buf) - 1);

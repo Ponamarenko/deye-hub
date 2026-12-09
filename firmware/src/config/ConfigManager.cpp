@@ -69,6 +69,7 @@ void ConfigManager::setDefaults() {
   config["wifi_ssid"] = "";
   config["wifi_password"] = "";
   config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
+  config["inverter_profile"] = "deye_single_phase_hybrid_legacy_candidate";
   config["protocol_version"] = 0;
   config["inverter_ip"] = "";
   config["inverter_sn"] = 0;
@@ -160,6 +161,7 @@ bool ConfigManager::load() {
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
+  if (config["inverter_profile"].isNull()) config["inverter_profile"] = "deye_single_phase_hybrid_legacy_candidate";
   // --- ИСПРАВЛЕНИЕ: миграция inverter_sn в строку ---
   if (config["inverter_sn"].isNull()) {
     Serial.println("ConfigManager::load: inverter_sn is null, setting to \"\"");
@@ -254,6 +256,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
+  doc["inverter_profile"] = cfg.inverter_profile;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
   // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
@@ -331,6 +334,7 @@ Config ConfigManager::get() const {
   cfg.wifi_ssid = config["wifi_ssid"] | "";
   cfg.wifi_password = config["wifi_password"] | "";
   cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
+  cfg.inverter_profile = config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate";
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
   // --- ИСПРАВЛЕНИЕ: читаем inverter_sn как строку и парсим через strtoul ---
