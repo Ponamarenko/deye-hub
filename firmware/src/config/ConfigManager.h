@@ -39,9 +39,15 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
+  // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
+  String link_secret;                    // shared secret, empty = unsigned mode
+  bool link_require_sig = false;         // refuse unsigned commands
+  bool mqtt_allow_insecure = false;      // TLS without a certificate check
+
   // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
   String ingest_url;                     // e.g. https://host/api/v1/ingest
   String ingest_token;                   // device token, sent as Bearer
+
 
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
@@ -62,7 +68,7 @@ struct Config {
 
 class ConfigManager {
 private:
-  StaticJsonDocument<2048> config;
+  StaticJsonDocument<3072> config;
   bool provisioningMode = false;
 
   void setDefaults();
@@ -120,6 +126,9 @@ public:
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
   String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getLinkSecret() const { return config["link_secret"] | ""; }
+  bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
+  bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
   String getIngestToken() const { return config["ingest_token"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }

@@ -142,6 +142,19 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       <fieldset class="section">
         <legend>MQTT Сервер (куда слать данные)</legend>
         <div>
+          <label for="link_secret">Секрет подписи команд (HMAC)</label>
+          <input type="password" id="link_secret" name="link_secret" autocomplete="off">
+          <div class="help">Сервер подписывает команды этим секретом (HMAC-SHA256). Пусто — команды принимаются без подписи.</div>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="link_require_sig" name="link_require_sig" value="1">
+          <label for="link_require_sig">Требовать подписанные команды (если секрет пуст, все команды отклоняются)</label>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure" value="1">
+          <label for="mqtt_allow_insecure">TLS без проверки сертификата (только для тестов)</label>
+        </div>
+        <div>
           <label for="mqtt_server">Адрес сервера</label>
           <input type="text" id="mqtt_server" name="mqtt_server" placeholder="mqtt.example.com">
         </div>
@@ -449,7 +462,7 @@ void WebServerManager::handleConfig() {
   }
 
   Config c = config.get();
-  StaticJsonDocument<2048> d;
+  StaticJsonDocument<3072> d;
   d["wifi_ssid"] = c.wifi_ssid;
   d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
@@ -470,6 +483,9 @@ void WebServerManager::handleConfig() {
   d["mqtt_password"] = c.mqtt_password;
   d["ingest_url"] = c.ingest_url;
   d["ingest_token"] = c.ingest_token;
+  d["link_secret"] = c.link_secret;
+  d["link_require_sig"] = c.link_require_sig;
+  d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
   d["poll_interval_sec"] = c.poll_interval_sec;
   d["transport_timeout_ms"] = c.transport_timeout_ms;
   d["hostname"] = c.hostname;
@@ -690,6 +706,20 @@ void WebServerManager::handleSave() {
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
+    if (server.hasArg("link_secret")) {
+      newCfg.link_secret = server.arg("link_secret");
+      newCfg.link_secret.trim();
+      if (newCfg.link_secret.length() > 64) {
+        server.send(400, "text/plain; charset=utf-8", "Секрет подписи: не больше 64 символов");
+        return;
+      }
+    }
+    newCfg.link_require_sig = server.hasArg("link_require_sig");
+    newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
+      server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
+      return;
+    }
 
     // Проверка по ИТОГОВЫМ значениям. SN может быть 0: прошивка возьмёт его
     // из ответа логгера (или из автопоиска), IP обязателен.

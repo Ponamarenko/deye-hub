@@ -87,6 +87,9 @@ void ConfigManager::setDefaults() {
   config["mqtt_password"] = "";
   config["ingest_url"] = "";
   config["ingest_token"] = "";
+  config["link_secret"] = "";
+  config["link_require_sig"] = false;
+  config["mqtt_allow_insecure"] = false;
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 1500;
   config["hostname"] = "";
@@ -190,6 +193,9 @@ bool ConfigManager::load() {
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
   if (config["ingest_url"].isNull()) config["ingest_url"] = "";
+  if (config["link_secret"].isNull()) config["link_secret"] = "";
+  if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
+  if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
@@ -238,7 +244,7 @@ bool ConfigManager::save(const Config& cfg) {
     return false;
   }
 
-  StaticJsonDocument<2048> doc;
+  StaticJsonDocument<3072> doc;
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
@@ -262,6 +268,9 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_password"] = cfg.mqtt_password;
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
+  doc["link_secret"] = cfg.link_secret;
+  doc["link_require_sig"] = cfg.link_require_sig;
+  doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["hostname"] = cfg.hostname;
@@ -346,6 +355,9 @@ Config ConfigManager::get() const {
   cfg.mqtt_password = config["mqtt_password"] | "";
   cfg.ingest_url = config["ingest_url"] | "";
   cfg.ingest_token = config["ingest_token"] | "";
+  cfg.link_secret = config["link_secret"] | "";
+  cfg.link_require_sig = config["link_require_sig"] | false;
+  cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
   cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
   cfg.hostname = config["hostname"] | "";

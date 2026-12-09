@@ -160,27 +160,38 @@ void NetworkManager::connectWiFi() {
   }
 }
 
+// TLS trust is all-or-nothing: without a CA the connection is refused unless
+// the user explicitly allowed an unverified connection in the config.
 void NetworkManager::loadCACert() {
-  if (!config.get().mqtt_use_tls) {
+  tlsTrusted = false;
+  const Config& cfg = config.get();
+
+  if (!cfg.mqtt_use_tls) {
     wifiClient.setInsecure();
-    Serial.println("TLS disabled, using insecure connection");
+    Serial.println("TLS: off, plain MQTT");
     return;
   }
-  
+
   File caFile = LittleFS.open("/certs/ca.crt", "r");
   if (!caFile) {
-    Serial.println("CA certificate not found at /certs/ca.crt, using insecure");
-    wifiClient.setInsecure();
+    if (cfg.mqtt_allow_insecure) {
+      wifiClient.setInsecure();
+      Serial.println("TLS: no /certs/ca.crt, unverified mode allowed by config");
+    } else {
+      Serial.println("TLS: no /certs/ca.crt and unverified mode is off; MQTT stays off");
+    }
     return;
   }
-  
-  // WiFiClientSecure in Arduino ESP32 3.x uses Stream-based API
-  size_t caSize = caFile.size();
-  if (wifiClient.loadCACert(caFile, caSize)) {
-    Serial.println("CA certificate loaded successfully");
-  } else {
-    Serial.println("Failed to load CA certificate");
+
+  const size_t caSize = caFile.size();
+  if (caSize > 0 && wifiClient.loadCACert(caFile, caSize)) {
+    tlsTrusted = true;
+    Serial.println("TLS: CA certificate loaded");
+  } else if (cfg.mqtt_allow_insecure) {
     wifiClient.setInsecure();
+    Serial.println("TLS: CA load failed, unverified mode allowed by config");
+  } else {
+    Serial.println("TLS: CA load failed and unverified mode is off; MQTT stays off");
   }
   caFile.close();
 }
@@ -203,6 +214,17 @@ void NetworkManager::connectMQTT() {
     return;
   }
   
+  // No silent downgrade: a TLS connection without a trusted certificate is
+  // only possible when the user enabled it explicitly.
+  if (cfg.mqtt_use_tls && !tlsTrusted) {
+    if (millis() - lastTlsLog >= 60000) {
+      lastTlsLog = millis();
+      Serial.println("MQTT: TLS requested but no trusted certificate; not connecting");
+    }
+    mqttEnabled = true;
+    return;
+  }
+
   mqttEnabled = true;
   mqttClient.setServer(cfg.mqtt_server.c_str(), cfg.mqtt_port);
   

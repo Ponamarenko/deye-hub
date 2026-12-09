@@ -20,6 +20,7 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "net/IngestClient.h"
+#include "link/LinkAuth.h"
 #include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
@@ -28,6 +29,8 @@
 ConfigManager config;
 NetworkManager network(config);
 IngestClient ingest(config);
+// Admission control for MQTT commands: signature, time window, replay.
+devlink::CommandGate linkGate;
 TransportManager transport(config);
 DeyeProtocol* deyeProtocol = nullptr;
 WebServerManager webServer(config);
@@ -635,6 +638,24 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
 
   if (command.isEmpty()) return;
   Serial.printf("MQTT Command: %s (id=%s)\n", command.c_str(), cmdId.c_str());
+
+  // Signed commands (v1.3.0). The secret comes from the config, so it may change
+  // at runtime; the gate is cheap to reconfigure.
+  const Config& linkCfg = config.get();
+  linkGate.configure(linkCfg.link_secret.c_str(), linkCfg.link_require_sig);
+  const devlink::Verdict verdict = devlink::checkCommand(
+      linkGate, linkCfg.mqtt_client_id.c_str(), doc, cmdId.c_str(), command.c_str(),
+      (uint32_t)time(nullptr), millis());
+  if (verdict != devlink::Verdict::Ok && verdict != devlink::Verdict::NotRequired) {
+    Serial.printf("Link: command refused: %s\n", devlink::verdictReason(verdict));
+    if (verdict == devlink::Verdict::BadSignature) {
+      devlink::logCanonical(linkCfg.mqtt_client_id.c_str(), cmdId.c_str(),
+                         doc["ts"] | (uint32_t)0, command.c_str(),
+                         doc["params"].as<JsonObjectConst>());
+    }
+    publishAckNow(cmdId, false, devlink::verdictReason(verdict));
+    return;
+  }
 
   if (command == "ping") {
     StaticJsonDocument<128> resp;

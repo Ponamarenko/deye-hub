@@ -22,6 +22,8 @@ private:
   unsigned long lastMqttReconnectAttempt = 0;
   unsigned long lastMqttDisabledLog = 0;
   bool timeSyncStarted = false;
+  bool tlsTrusted = false;  // CA loaded; false means TLS must not start
+  unsigned long lastTlsLog = 0;
   bool mdnsStarted = false;
 
   void startMDNS();
