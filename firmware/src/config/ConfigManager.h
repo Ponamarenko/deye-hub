@@ -26,6 +26,9 @@ struct Config {
   String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
   String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
 
+  // Power scale for grid/CT/load: 0 = auto, 1 or 10 = forced.
+  uint8_t power_scale = 0;
+
   // Read-only mode: block all writes to inverter
   bool read_only = true;
   // Local hardware-independent lock: blocks writes even if read_only is off
@@ -149,6 +152,7 @@ public:
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }
 
+  uint8_t getPowerScale() const { return config["power_scale"] | 0; }
   bool getReadOnly() const { return config["read_only"] | true; }
   bool getLocalLock() const { return config["local_lock"] | false; }
   bool writesEnabled() const { return !getReadOnly() && !getLocalLock(); }

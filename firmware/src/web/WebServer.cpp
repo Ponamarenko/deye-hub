@@ -7,7 +7,11 @@
 #include "../network/LoggerDiscovery.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
+#include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
+
+// Implemented in main.cpp.
+extern DeyeProtocol* deyeProtocol;
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
@@ -182,6 +186,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         <div class="checkbox">
           <input type="checkbox" id="local_lock" name="local_lock" value="1">
           <label for="local_lock">Локальная блокировка записи (перекрывает любые команды)</label>
+        </div>
+        <div>
+          <label for="power_scale">Масштаб мощности (0 = авто)</label>
+          <select id="power_scale" name="power_scale">
+            <option value="0">Авто</option>
+            <option value="1">×1 (1 Вт)</option>
+            <option value="10">×10 (10 Вт)</option>
+          </select>
+          <div class="help">Только если автоопределение ошиблось. Ручное значение главнее авто.</div>
         </div>
       </fieldset>
 
@@ -788,6 +801,7 @@ void WebServerManager::handleConfig() {
   d["ble_keep_connected"] = c.ble_keep_connected;
   d["read_only"] = c.read_only;
   d["local_lock"] = c.local_lock;
+  d["power_scale"] = c.power_scale;
   d["mqtt_server"] = c.mqtt_server;
   d["mqtt_port"] = c.mqtt_port;
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
@@ -994,6 +1008,10 @@ void WebServerManager::handleSave() {
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
     newCfg.read_only = server.hasArg("read_only");
     newCfg.local_lock = server.hasArg("local_lock");
+    if (server.hasArg("power_scale")) {
+      int ps = server.arg("power_scale").toInt();
+      if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = (uint8_t)ps;
+    }
 
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
@@ -1236,6 +1254,10 @@ void WebServerManager::handleStatus() {
   uint32_t age = TelemetryCache::ageMs();
   doc["telemetry_available"] = age != UINT32_MAX;
   doc["telemetry_age_sec"] = (age == UINT32_MAX) ? -1 : (int)(age / 1000);
+  if (deyeProtocol) {
+    doc["coarse_scale"] = deyeProtocol->getCoarseDivisor();
+    doc["scale_confidence"] = deyeProtocol->getScaleConfidence();
+  }
 
   JsonObject poll = doc.createNestedObject("poll");
   poll["cycles"] = st.cycleCount;

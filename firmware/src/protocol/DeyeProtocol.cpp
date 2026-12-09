@@ -1,5 +1,6 @@
 #include "DeyeProtocol.h"
 #include "WriteGuard.h"
+#include <Preferences.h>
 
 static inline uint32_t u32lo(const uint16_t* r) {
   return ((uint32_t)r[1] << 16) | r[0];
@@ -11,6 +12,14 @@ static inline float s16Celsius(uint16_t raw) {
 }
 
 DeyeProtocol::DeyeProtocol(IModbusTransport* transport) : transport(transport) {
+  // Load persisted scale from NVS (if any).
+  Preferences prefs;
+  if (prefs.begin("deye-scale", true)) {
+    uint8_t p = prefs.getUChar("power", 0);
+    uint8_t c = prefs.getUChar("current", 0);
+    prefs.end();
+    if (p == 1 || p == 10) loadScaleFromNvs(p, (c == 1 || c == 10) ? c : p);
+  }
 }
 
 DeyeProtocol::~DeyeProtocol() {
@@ -185,7 +194,8 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
     root["state"] = (status <= 4) ? states[status] : "unknown";
   }
 
-  // --- Power scaling detection: Grid + Inverter ~= Load (same raw units) ---
+  // --- Power / current scale handling ---
+  // Raw values for one cycle (may be partial; detector ignores partial cycles).
   int32_t gridRaw = 0, ctRaw = 0, inverterW = 0, loadRaw = 0, batteryW = 0, batteryRawA = 0;
   float batteryV = 0.0f;
   if (okPower) {
@@ -200,18 +210,27 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
     batteryV = b[1] * 0.01f;      // 0x00B7
   }
 
-  if (!scalingDetected && okPower && okBat && abs(inverterW) >= 500 && abs(loadRaw) >= 200) {
-    float ratio = fabsf((float)(gridRaw + inverterW) / (float)loadRaw);
-    coarseDivisor = (ratio > 3.0f && ratio < 30.0f) ? 10 : 1;
-    if (batteryV > 10.0f && fabsf((float)batteryW) > 100.0f && abs(batteryRawA) > 1) {
-      float implied = (float)batteryW / batteryV;          // A
-      float measured = (float)batteryRawA * 0.01f;         // A at 0.01 A/LSB
-      float r = fabsf(implied / measured);
-      currentDivisor = (r > 4.0f) ? 10 : 1;
+  bool allBlocks = okPower && okBat;
+  scale::CycleInput ci;
+  ci.allBlocks = allBlocks;
+  ci.inverterW = inverterW;
+  ci.gridRaw = gridRaw;
+  ci.loadRaw = loadRaw;
+  ci.batteryW = batteryW;
+  ci.batteryV = batteryV;
+  ci.batteryRawA = batteryRawA;
+
+  scaleDetector.ingest(ci);
+  if (scaleDetector.lastChanged) {
+    Serial.printf("DeyeProtocol: scale changed -> power x%d, current x%d (confidence %s)\n",
+                  scaleDetector.power, scaleDetector.current, scaleDetector.confidence());
+    // Persist to NVS.
+    Preferences prefs;
+    if (prefs.begin("deye-scale", false)) {
+      prefs.putUChar("power", scaleDetector.power);
+      prefs.putUChar("current", scaleDetector.current);
+      prefs.end();
     }
-    scalingDetected = true;
-    Serial.printf("DeyeProtocol: scaling detected, power x%d, current x%d\n",
-                  coarseDivisor, currentDivisor);
   }
 
   // --- PV ---
@@ -240,7 +259,15 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
     if (okBat) {
       bat["soc"] = b[2];                                     // 0x00B8
       bat["voltage_v"] = batteryV;
-      bat["current_a"] = (float)batteryRawA * (currentDivisor == 10 ? 0.1f : 0.01f);
+      bat["current_a"] = (float)batteryRawA * (scaleDetector.current == 10 ? 0.1f : 0.01f);
+      float calcA = (batteryV > 0.0f) ? ((float)batteryW / batteryV) : 0.0f;
+      bat["current_a_calc"] = calcA;
+      bool suspect = false;
+      if (fabsf((float)batteryW) > 20.0f && calcA != 0.0f) {
+        float r = fabsf(((float)batteryRawA * (scaleDetector.current == 10 ? 0.1f : 0.01f)) / calcA);
+        if (r > 2.0f || r < 0.5f) suspect = true;
+      }
+      bat["current_suspect"] = suspect;
       bat["power_w"] = batteryW;                             // - charge, + discharge
       bat["temp_c"] = s16Celsius(b[0]);                      // 0x00B6
       bat["status"] = (b[7] <= 2) ? batStates[b[7]] : "unknown";  // 0x00BD
@@ -265,8 +292,8 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
       grid["total_export_kwh"] = u32lo(&en[11]) * 0.1f;      // 0x0051..0x0052
     }
     if (okPower) {
-      grid["power_w"] = gridRaw * coarseDivisor;
-      grid["ct_power_w"] = ctRaw * coarseDivisor;
+      grid["power_w"] = gridRaw * scaleDetector.power;
+      grid["ct_power_w"] = ctRaw * scaleDetector.power;
     }
     if (okBat) grid["relay"] = (b[12] & 0x01) != 0;          // 0x00C2
   }
@@ -276,7 +303,7 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
     JsonObject load = root.createNestedObject("load");
     if (okGrid) load["voltage_v"] = g[6] * 0.1f;             // 0x009C
     if (okPower) {
-      load["power_w"] = loadRaw * coarseDivisor;
+      load["power_w"] = loadRaw * scaleDetector.power;
       load["inverter_w"] = inverterW;
       load["gen_w"] = p[0];                                  // 0x00A6
     }
@@ -311,7 +338,8 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
       root["fault"] = maskBuf;
     }
   }
-  root["coarse_scale"] = coarseDivisor;
+  root["coarse_scale"] = scaleDetector.power;
+  root["scale_confidence"] = scaleDetector.confidence();
 
   lastError = firstBlockError;                   // empty when every block read
   return true;

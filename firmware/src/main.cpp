@@ -278,6 +278,7 @@ void pollerTask(void* pvParameters) {
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
   uint32_t lastSlowRead = 0;
+  uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
   bool identified = false;
   bool otaValidated = false;
@@ -350,9 +351,15 @@ void pollerTask(void* pvParameters) {
         DynamicJsonDocument telemetry(4096);
         const uint32_t cycleStart = millis();
         bool ok = false;
+        if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
           xSemaphoreGive(transportMutex);
+        }
+        // Re-review power scale once an hour.
+        if (millis() - lastScaleReview >= 3600000UL) {
+          if (deyeProtocol) deyeProtocol->resetScaleStreaks();
+          lastScaleReview = millis();
         }
         const uint32_t cycleMs = millis() - cycleStart;
         if (ok && slowCycle) lastSlowRead = millis();
