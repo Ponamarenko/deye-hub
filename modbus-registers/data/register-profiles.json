@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-09",
+  "purpose": "Evidence-aware Deye register profile seed for ESP32-S3 firmware. Candidate data only; no write is enabled.",
+  "evidence_classes": [
+    "CONFIRMED_MODEL",
+    "CONFIRMED_FAMILY",
+    "INDEPENDENT_SOURCE",
+    "CODE_ONLY",
+    "UNKNOWN",
+    "CONFLICT"
+  ],
+  "global_policy": {
+    "unknown_profile": "identity_only",
+    "unknown_registers": "do_not_read_or_decode",
+    "writes_default": "disabled",
+    "allow_write_only_when": [
+      "exact_model_profile_selected",
+      "register_write_evidence_CONFIRMED_MODEL",
+      "profile_explicitly_allows_write",
+      "range_and_mask_validated",
+      "local_write_interlocks_pass"
+    ]
+  },
+  "profiles": [
+    {
+      "id": "deye_single_phase_hybrid_legacy_candidate",
+      "label": "Deye single-phase hybrid legacy candidate",
+      "match": {
+        "device_type_hex": [
+          "0x0300",
+          "0x0003"
+        ],
+        "families": [
+          "SG01LP1",
+          "SG02LP1",
+          "SG03LP1"
+        ]
+      },
+      "identity_confidence": "INDEPENDENT_SOURCE",
+      "exact_model_confirmed": false,
+      "enabled": false,
+      "notes": "Derived from Deye Hub generic decoder and protocol notes. The broad family comment is not proof that all registers/scales apply to every SKU.",
+      "source_refs": [
+        "deye-hub/docs/deye-protocol-and-registers.md",
+        "deye-hub/firmware/src/protocol/DeyeProtocol.cpp"
+      ]
+    },
+    {
+      "id": "deye_sg02lp1_family_candidate",
+      "label": "Deye SG02LP1 family candidate",
+      "match": {
+        "families": [
+          "SG02LP1"
+        ]
+      },
+      "identity_confidence": "INDEPENDENT_SOURCE",
+      "exact_model_confirmed": false,
+      "enabled": false,
+      "notes": "Independent family-level map; not an official exact-SKU protocol map. Requires model/firmware verification.",
+      "source_refs": [
+        "sunlink-svitgrid/docs/modbus-register-map.md",
+        "sunlink-svitgrid/docs/stages/stage94-am3-register-evidence.md"
+      ]
+    },
+    {
+      "id": "deye_sun_12k_sg02lp1_eu_am3",
+      "label": "SUN-12K-SG02LP1-EU-AM3",
+      "match": {
+        "model": "SUN-12K-SG02LP1-EU-AM3"
+      },
+      "identity_confidence": "UNKNOWN",
+      "exact_model_confirmed": false,
+      "enabled": false,
+      "notes": "Official user manual V3.3.0 confirms product applicability and feature semantics, but provides no Modbus addresses/scales. No official AM3 register map found in audit.",
+      "source_refs": [
+        "sunlink-svitgrid/docs/research/deye-am3-official-evidence.md"
+      ]
+    }
+  ],
+  "registers": [
+    {
+      "id": "device_type",
+      "address": 0,
+      "count": 1,
+      "type": "U16",
+      "scale": null,
+      "unit": null,
+      "access": "identity-read",
+      "profiles": [
+        "deye_single_phase_hybrid_legacy_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "notes": "Device family fingerprint only; not sufficient alone for exact model selection."
+    },
+    {
+      "id": "inverter_serial",
+      "address": 3,
+      "count": 5,
+      "type": "ASCII_U16",
+      "scale": 1,
+      "unit": null,
+      "access": "identity-read",
+      "profiles": [
+        "deye_single_phase_hybrid_legacy_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "notes": "Do not confuse inverter serial with Solarman logger serial."
+    },
+    {
+      "id": "battery_voltage",
+      "address": 183,
+      "count": 1,
+      "type": "U16",
+      "scale": 0.01,
+      "unit": "V",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "notes": "Family candidate; exact SKU and firmware still require confirmation."
+    },
+    {
+      "id": "battery_soc",
+      "address": 184,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "%",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false
+    },
+    {
+      "id": "pv1_power",
+      "address": 186,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "W",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false
+    },
+    {
+      "id": "pv2_power",
+      "address": 187,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "W",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false
+    },
+    {
+      "id": "pv3_power",
+      "address": 188,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "W",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "notes": "Only applicable to models with a third MPPT; verify SKU capability."
+    },
+    {
+      "id": "grid_voltage_l1",
+      "address": 150,
+      "count": 1,
+      "type": "U16",
+      "scale": 0.1,
+      "unit": "V",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false
+    },
+    {
+      "id": "total_pv_energy",
+      "address": 96,
+      "count": 2,
+      "type": "U32_LOW_WORD_FIRST",
+      "scale": 0.1,
+      "unit": "kWh",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false
+    },
+    {
+      "id": "grid_power",
+      "address": 169,
+      "count": 1,
+      "type": "S16",
+      "scale": null,
+      "unit": "W",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "notes": "Scale and address mapping differ across maps; AM3 10 W/LSB claim is not model-confirmed."
+    },
+    {
+      "id": "battery_current",
+      "address": 191,
+      "count": 1,
+      "type": "S16",
+      "scale": null,
+      "unit": "A",
+      "access": "read",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "notes": "0.01 A vs 0.1 A scale conflict; do not autodetect."
+    },
+    {
+      "id": "tou_enable",
+      "address": 248,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": null,
+      "access": "read-only-candidate",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "write_enabled": false
+    },
+    {
+      "id": "tou_slot1_power",
+      "address": 256,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "W",
+      "access": "read-only-candidate",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "write_enabled": false,
+      "notes": "Legacy sources mislabel 256 as SOC; independent TOU map identifies it as slot-1 power."
+    },
+    {
+      "id": "tou_slot1_soc",
+      "address": 268,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "%",
+      "access": "read-only-candidate",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "write_enabled": false,
+      "notes": "Family-level mapping only; exact AM3 not confirmed."
+    },
+    {
+      "id": "max_charge_current",
+      "address": 210,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "A",
+      "access": "candidate-write",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "write_enabled": false
+    },
+    {
+      "id": "max_discharge_current",
+      "address": 211,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "A",
+      "access": "candidate-write",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "INDEPENDENT_SOURCE",
+      "enabled": false,
+      "write_enabled": false
+    },
+    {
+      "id": "grid_charge_current",
+      "address": 230,
+      "count": 1,
+      "type": "U16",
+      "scale": 1,
+      "unit": "A",
+      "access": "candidate-write",
+      "profiles": [
+        "deye_sg02lp1_family_candidate"
+      ],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "write_enabled": false,
+      "notes": "Conflicts with legacy gateway's max-solar-power meaning at the same address."
+    },
+    {
+      "id": "legacy_setting_232",
+      "address": 232,
+      "count": 1,
+      "type": "UNKNOWN",
+      "scale": null,
+      "unit": null,
+      "access": "disabled",
+      "profiles": [],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "write_enabled": false
+    },
+    {
+      "id": "legacy_setting_233",
+      "address": 233,
+      "count": 1,
+      "type": "UNKNOWN",
+      "scale": null,
+      "unit": null,
+      "access": "disabled",
+      "profiles": [],
+      "evidence": "CONFLICT",
+      "enabled": false,
+      "write_enabled": false
+    }
+  ]
+}
