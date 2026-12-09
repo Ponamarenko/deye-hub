@@ -3,6 +3,7 @@
 #include <esp_ota_ops.h>
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
+#include "../protocol/SettingsCache.h"
 #include "../network/LoggerDiscovery.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
@@ -10,6 +11,8 @@
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
+// Implemented in main.cpp: queues a settings read for the writer task.
+bool enqueueReadSettings(String& err);
 // Implemented in main.cpp: OTA check and apply for the local API.
 bool otaCheckNow(String& message, String& error);
 bool otaApplyUpdate(String& error);
@@ -404,6 +407,223 @@ if (status) {
 </html>
 )HTML";
 
+// Control page: shows the inverter settings that the whitelist allows to write.
+// Values come from SettingsCache (read by the poller every 60 s); every write
+// still goes through /api/write and the WriteGuard whitelist in DeyeProtocol.
+const char WebServerManager::CONTROL_HTML[] PROGMEM = R"HTML(
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deye Hub - управление</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+         margin: 0; padding: 20px; background: #f5f5f5; color: #333; }
+  .container { max-width: 520px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 12px; padding: 20px;
+          box-shadow: 0 2px 8px rgba(0,0,0,.1); margin-bottom: 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 6px; color: #007cba; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+  .sub { color: #666; font-size: .88rem; margin: 0 0 12px; }
+  .top { display: flex; gap: 8px; margin-bottom: 14px; }
+  .top button { flex: 1; padding: 10px; border: 1px solid #dde3ea; background: #eef2f6;
+                border-radius: 8px; font-size: .9rem; font-weight: 600; cursor: pointer; }
+  .field { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #f2f2f2; }
+  .field:last-child { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+  .field label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+  .field label span { color: #999; font-weight: 400; font-size: .85rem; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input, select { flex: 1; width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px;
+                  font-size: 1rem; background: #fafafa; }
+  input:focus, select:focus { outline: none; border-color: #007cba; background: #fff; }
+  input[type=checkbox] { flex: none; width: 22px; height: 22px; }
+  .row button { width: auto; padding: 10px 14px; white-space: nowrap; background: #007cba; color: #fff;
+                border: 0; border-radius: 8px; font-size: .88rem; font-weight: 600; cursor: pointer; }
+  .row button:active { background: #005a9e; }
+  .row button:disabled { background: #ccc; cursor: not-allowed; }
+  .res { font-size: .82rem; margin-top: 4px; color: #666; min-height: 1em; }
+  .res.ok { color: #1a7a42; }
+  .res.bad { color: #b33; }
+  .warn { background: #fff6e5; color: #8a5a00; padding: 10px 12px; border-radius: 8px;
+          font-size: .88rem; margin-bottom: 12px; }
+  .hidden { display: none; }
+  #src { font-size: .82rem; color: #666; margin: 0 0 10px; }
+  .journal { font-size: .85rem; color: #444; margin: 0; padding-left: 18px; }
+  .journal li { margin-bottom: 4px; }
+</style>
+</head>
+<body><div class="container">
+<div class="card">
+<h1>Управление инвертором</h1>
+<p class="sub">Каждая запись проходит белый список адресов. После записи плата читает регистр обратно и сверяет значение. Не больше 20 записей в минуту.</p>
+<div class="top">
+  <button id="reload" type="button">Обновить</button>
+  <button id="home" type="button">На главную</button>
+  <button id="settings" type="button">Настройки</button>
+</div>
+<p id="src">Чтение настроек...</p>
+<div id="warn" class="warn hidden"></div>
+<div id="fields"></div>
+</div>
+<div class="card">
+<h2>Последние записи</h2>
+<ul class="journal" id="journal"><li>нет записей</li></ul>
+</div>
+</div>
+<script>
+var F = [
+ {k:'work_mode_code', a:0x00F4, n:'Рабочий режим', t:'sel', o:[[0,'Продажа в сеть'],[1,'Нулевой экспорт в нагрузку'],[2,'Нулевой экспорт по CT']]},
+ {k:'energy_pattern', a:0x00F3, n:'Приоритет энергии', t:'sel', o:[[0,'Сначала батарея'],[1,'Сначала нагрузка']]},
+ {k:'grid_charge', a:0x00E8, n:'Заряд от сети', t:'chk'},
+ {k:'generator_charge', a:0x00E7, n:'Заряд от генератора', t:'chk'},
+ {k:'max_charge_a', a:0x00D2, n:'Макс. ток заряда, А', t:'num', min:0, max:240},
+ {k:'max_discharge_a', a:0x00D3, n:'Макс. ток разряда, А', t:'num', min:0, max:240},
+ {k:'grid_charge_a', a:0x00E6, n:'Ток заряда от сети, А', t:'num', min:0, max:240},
+ {k:'grid_charge_start_soc', a:0x00E5, n:'SOC начала заряда от сети, %', t:'num', min:0, max:100},
+ {k:'shutdown_soc', a:0x00D9, n:'SOC отключения, %', t:'num', min:0, max:100},
+ {k:'restart_soc', a:0x00DA, n:'SOC перезапуска, %', t:'num', min:0, max:100},
+ {k:'zero_export_w', a:0x00CE, n:'Нулевой экспорт, Вт', t:'num', min:0, max:1000},
+ {k:'max_sell_w', a:0x00F5, n:'Макс. продажа в сеть, Вт', t:'num', min:0, max:30000}
+];
+var box = document.getElementById('fields'), warn = document.getElementById('warn'),
+    src = document.getElementById('src'), jl = document.getElementById('journal'),
+    EN = false, busy = false;
+
+function hex(a) { return '0x' + ('0000' + a.toString(16).toUpperCase()).slice(-4); }
+
+F.forEach(function (f) {
+  var d = document.createElement('div'); d.className = 'field';
+  var l = document.createElement('label');
+  l.appendChild(document.createTextNode(f.n + ' '));
+  var sp = document.createElement('span'); sp.textContent = hex(f.a);
+  l.appendChild(sp);
+  var row = document.createElement('div'); row.className = 'row';
+  var c;
+  if (f.t === 'sel') {
+    c = document.createElement('select');
+    f.o.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = String(p[0]); o.textContent = p[1]; c.appendChild(o);
+    });
+  } else if (f.t === 'chk') {
+    c = document.createElement('input'); c.type = 'checkbox';
+  } else {
+    c = document.createElement('input'); c.type = 'number'; c.min = f.min; c.max = f.max; c.step = '1';
+  }
+  c.id = 'f-' + f.k;
+  var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Записать';
+  b.disabled = true;
+  var r = document.createElement('div'); r.className = 'res'; r.id = 'r-' + f.k;
+  b.onclick = function () { send(f, c, b, r); };
+  row.appendChild(c); row.appendChild(b);
+  d.appendChild(l); d.appendChild(row); d.appendChild(r);
+  box.appendChild(d);
+});
+
+function valueOf(f, c) { return f.t === 'chk' ? (c.checked ? 1 : 0) : Number(c.value); }
+
+function setEnabled() {
+  var bs = document.querySelectorAll('.row button');
+  for (var i = 0; i < bs.length; i++) bs[i].disabled = !EN || busy;
+}
+
+function apply(s) {
+  F.forEach(function (f) {
+    var c = document.getElementById('f-' + f.k);
+    if (!c) return;
+    if (f.k === 'energy_pattern') { c.value = (s.energy_pattern === 'load_first') ? '1' : '0'; return; }
+    if (f.t === 'chk') { c.checked = !!s[f.k]; return; }
+    if (s[f.k] !== undefined) c.value = s[f.k];
+  });
+}
+
+function load() {
+  fetch('/api/settings').then(function (x) { return x.json(); }).then(function (d) {
+    EN = !!d.writes_enabled;
+    if (!EN) {
+      warn.className = 'warn';
+      warn.textContent = d.read_only
+        ? 'Запись выключена: включён режим «только чтение». Снимите галочку read_only на вкладке «Инвертор».'
+        : 'Запись выключена локальной блокировкой. Снимите галочку local_lock на вкладке «Инвертор».';
+    } else {
+      warn.className = 'warn hidden';
+    }
+    if (!d.available) {
+      src.textContent = 'Настройки ещё не прочитаны. Нажмите «Обновить».';
+    } else if (d.age_sec < 90) {
+      src.textContent = 'Настройки прочитаны ' + d.age_sec + ' с назад.';
+    } else {
+      src.textContent = 'Настройки прочитаны ' + Math.round(d.age_sec / 60) + ' мин назад.';
+    }
+    if (d.settings) apply(d.settings);
+    setEnabled();
+  }).catch(function () { src.textContent = 'Не удалось получить настройки.'; });
+}
+
+function journal() {
+  fetch('/api/writes').then(function (x) { return x.json(); }).then(function (list) {
+    if (!list.length) { jl.innerHTML = '<li>нет записей</li>'; return; }
+    var h = '';
+    list.slice(0, 8).forEach(function (e) {
+      h += '<li>' + hex(e.addr) + ' = ' + e.value + ' - ' +
+           (e.ok ? 'ок' : ('ошибка: ' + (e.error || '?'))) + '</li>';
+    });
+    jl.innerHTML = h;
+  }).catch(function () {});
+}
+
+function send(f, c, b, r) {
+  if (busy) return;
+  var v = valueOf(f, c);
+  if (f.t !== 'chk' && (isNaN(v) || v < f.min || v > f.max)) {
+    r.className = 'res bad'; r.textContent = 'Значение от ' + f.min + ' до ' + f.max;
+    return;
+  }
+  if (!confirm('Записать ' + hex(f.a) + ' = ' + v + '?')) return;
+  busy = true; setEnabled();
+  r.className = 'res'; r.textContent = 'Отправлено, ждём подтверждения...';
+  fetch('/api/write?addr=' + hex(f.a) + '&value=' + v, { method: 'POST' })
+    .then(function (x) { return x.json(); })
+    .then(function (d) {
+      if (!d.queued) throw new Error(d.error || 'очередь занята');
+      setTimeout(function () { verify(f, r); }, 4000);
+    })
+    .catch(function (e) {
+      busy = false; setEnabled();
+      r.className = 'res bad'; r.textContent = 'Не записано: ' + e.message;
+    });
+}
+
+function verify(f, r) {
+  fetch('/api/writes').then(function (x) { return x.json(); }).then(function (list) {
+    var hit = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].addr === f.a) { hit = list[i]; break; } }
+    busy = false; setEnabled();
+    if (!hit) { r.className = 'res'; r.textContent = 'Запись в очереди. Проверьте позже.'; }
+    else if (hit.ok) { r.className = 'res ok'; r.textContent = 'Записано и проверено: ' + hit.value; }
+    else { r.className = 'res bad'; r.textContent = 'Ошибка: ' + (hit.error || 'неизвестно'); }
+    journal(); load();
+  }).catch(function () { busy = false; setEnabled(); });
+}
+
+document.getElementById('reload').onclick = function () {
+  src.textContent = 'Чтение с инвертора...';
+  fetch('/api/settings/refresh', { method: 'POST' }).then(function () {
+    setTimeout(function () { load(); journal(); }, 5000);
+  }).catch(function () { src.textContent = 'Не удалось отправить запрос.'; });
+};
+document.getElementById('home').onclick = function () { location.href = '/'; };
+document.getElementById('settings').onclick = function () { location.href = '/config'; };
+
+load(); journal();
+setInterval(function () { if (!busy) { load(); journal(); } }, 15000);
+</script>
+</body>
+</html>
+)HTML";
+
 WebServerManager::WebServerManager(ConfigManager& configManager) 
   : config(configManager), server(80), dnsServer() {
 }
@@ -485,6 +705,9 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
+  server.on("/control", HTTP_GET, [this]() { handleControl(); });
+  server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
+  server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/write", HTTP_POST, [this]() { handleApiWrite(); });
@@ -672,6 +895,7 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
+    html += "<p><a class='btn' href='/control' style='background:#2e7d32'>Управление инвертором</a></p>";
     html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
     // Rollback must not hide behind /ota: the switch is on the main page.
     html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
@@ -905,6 +1129,66 @@ void WebServerManager::handleReboot() {
   server.send(200, "text/html; charset=utf-8", "<h3>Перезагрузка...</h3>");
   delay(1000);
   ESP.restart();
+}
+
+void WebServerManager::handleControl() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/html; charset=utf-8", CONTROL_HTML);
+}
+
+void WebServerManager::handleApiSettings() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  const String cached = SettingsCache::get();
+  const uint32_t age = SettingsCache::ageMs();
+  const bool available = (age != UINT32_MAX) && !cached.isEmpty();
+  const Config c = config.get();
+
+  String out;
+  out.reserve(cached.length() + 192);
+  out += "{\"available\":";
+  out += available ? "true" : "false";
+  out += ",\"age_sec\":";
+  out += available ? String((long)(age / 1000)) : String(-1);
+  out += ",\"read_only\":";
+  out += c.read_only ? "true" : "false";
+  out += ",\"local_lock\":";
+  out += c.local_lock ? "true" : "false";
+  out += ",\"writes_enabled\":";
+  out += WriteGuard::writesEnabled(c.read_only, c.local_lock) ? "true" : "false";
+  out += ",\"settings\":";
+  out += available ? cached : String("null");
+  out += "}";
+
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiSettingsRefresh() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  String err;
+  if (!enqueueReadSettings(err)) {
+    server.send(409, "application/json", "{\"queued\":false,\"error\":\"" + err + "\"}");
+    return;
+  }
+  server.send(202, "application/json", "{\"queued\":true}");
 }
 
 void WebServerManager::handleStatus() {

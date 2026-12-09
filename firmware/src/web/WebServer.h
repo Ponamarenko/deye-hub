@@ -25,6 +25,7 @@ private:
   
   // HTML template stored in flash
   static const char CONFIG_HTML[];
+  static const char CONTROL_HTML[];
   
   // Handlers
   void handleRoot();
@@ -34,6 +35,9 @@ private:
   void handleReboot();
   void handleNotFound();
   void handleStatus();
+  void handleControl();
+  void handleApiSettings();
+  void handleApiSettingsRefresh();
   void handleApiDiscover();
   void handleApiLive();
   void handleApiWrites();

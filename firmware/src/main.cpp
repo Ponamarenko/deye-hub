@@ -17,6 +17,7 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "protocol/TelemetryCache.h"
+#include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "net/IngestClient.h"
@@ -89,6 +90,8 @@ void publishAckNow(const String& cmdId, bool ok, const char* error,
                    uint16_t addr = 0, uint16_t value = 0);
 // Used by the web UI (/api/write); writes still pass the whitelist in DeyeProtocol.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
+// Used by the web UI (/api/settings/refresh): queue one settings read.
+bool enqueueReadSettings(String& err);
 void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
@@ -438,9 +441,10 @@ void pollerTask(void* pvParameters) {
       lastPoll = now;
     }
     
-    // Periodic settings read (every 60 seconds) - only if MQTT enabled
+    // Periodic settings read (every 60 seconds). The control page shows these
+    // values, so they are read even when MQTT is not configured.
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
-      if (transport.isConnected() && deyeProtocol && network.isMQTTConnected()) {
+      if (transport.isConnected() && deyeProtocol) {
         DynamicJsonDocument settings(1536);
         bool settingsOk = false;
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
@@ -448,7 +452,12 @@ void pollerTask(void* pvParameters) {
           xSemaphoreGive(transportMutex);
         }
         if (settingsOk) {
-          network.publishSettings(settings.as<JsonVariantConst>());
+          String settingsStr;
+          serializeJson(settings["settings"], settingsStr);
+          SettingsCache::set(settingsStr);
+          if (network.isMQTTConnected()) {
+            network.publishSettings(settings.as<JsonVariantConst>());
+          }
         }
       }
       lastSettingsRead = now;
@@ -572,7 +581,11 @@ bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const I
   switch (cmd.type) {
     case InverterCommand::CMD_READ_SETTINGS: {
       StaticJsonDocument<1024> settings;
-      return protocol->readSettings(settings);
+      if (!protocol->readSettings(settings)) return false;
+      String settingsStr;
+      serializeJson(settings["settings"], settingsStr);
+      SettingsCache::set(settingsStr);
+      return true;
     }
       
     case InverterCommand::CMD_SET_WORK_MODE:
@@ -644,6 +657,16 @@ bool otaApplyUpdate(String& error) {
   if (!otaClient.checkNow(error)) return false;
   const ota::Manifest& m = otaClient.getManifest();
   return otaClient.applyFromUrl(m.url, m.sha256, m.version, error);
+}
+
+bool enqueueReadSettings(String& err) {
+  InverterCommand cmd = {};
+  cmd.type = InverterCommand::CMD_READ_SETTINGS;
+  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
+    err = "command queue full";
+    return false;
+  }
+  return true;
 }
 
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
