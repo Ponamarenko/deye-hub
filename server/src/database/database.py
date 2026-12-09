@@ -2,19 +2,138 @@
 База данных TimescaleDB для хранения телеметрии
 """
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import (
+    create_engine,
+    Column,
+    String,
+    BigInteger,
+    Float,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    text,
+    select,
+)
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker, relationship
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 
 from src.config.config import Settings
 
 logger = logging.getLogger(__name__)
 Base = declarative_base()
+
+
+class Device(Base):
+    """Модель устройства"""
+    __tablename__ = "devices"
+    
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    transport_mode = Column(String, nullable=False)
+    ble_mac = Column(String)
+    solarman_ip = Column(String)
+    modbus_slave_id = Column(Integer, default=1)
+    
+    mqtt_config = Column(JSON)
+    config = Column(JSON)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    last_seen = Column(DateTime)
+    
+    # Связи
+    telemetry = relationship("Telemetry", back_populates="device")
+    settings = relationship("DeviceSettings", back_populates="device")
+
+
+class Telemetry(Base):
+    """Модель телеметрии (гипертаблица TimescaleDB)"""
+    __tablename__ = "telemetry"
+    
+    # TimescaleDB гипертаблица - составной первичный ключ
+    time = Column(DateTime(timezone=True), primary_key=True)
+    device_id = Column(String, ForeignKey("devices.id"), primary_key=True)
+    
+    # Данные телеметрии
+    inverter_sn = Column(BigInteger)
+    state = Column(String)
+    alarm = Column(String)
+    fault = Column(String)
+    
+    # PV данные
+    pv1_w = Column(Float)
+    pv1_v = Column(Float)
+    pv1_a = Column(Float)
+    pv2_w = Column(Float)
+    pv2_v = Column(Float)
+    pv2_a = Column(Float)
+    pv_today_kwh = Column(Float)
+    pv_total_kwh = Column(Float)
+    
+    # Батарея
+    battery_soc = Column(Float)
+    battery_voltage_v = Column(Float)
+    battery_current_a = Column(Float)
+    battery_power_w = Column(Float)
+    battery_temp_c = Column(Float)
+    battery_today_charge_kwh = Column(Float)
+    battery_today_discharge_kwh = Column(Float)
+    
+    # Сеть
+    grid_voltage_v = Column(Float)
+    grid_freq_hz = Column(Float)
+    grid_power_w = Column(Float)
+    grid_ct_power_w = Column(Float)
+    grid_relay = Column(Boolean)
+    grid_today_import_kwh = Column(Float)
+    grid_today_export_kwh = Column(Float)
+    
+    # Нагрузка
+    load_power_w = Column(Float)
+    load_inverter_w = Column(Float)
+    load_today_kwh = Column(Float)
+    
+    # Температуры
+    temp_dc_c = Column(Float)
+    temp_ac_c = Column(Float)
+    
+    # Связь с устройством
+    device = relationship("Device", back_populates="telemetry")
+
+
+class DeviceSettings(Base):
+    """Модель настроек устройства"""
+    __tablename__ = "device_settings"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    device_id = Column(String, ForeignKey("devices.id"), nullable=False)
+    
+    # Настройки
+    work_mode = Column(String)
+    energy_pattern = Column(String)
+    grid_charge = Column(Boolean)
+    generator_charge = Column(Boolean)
+    max_charge_a = Column(Float)
+    max_discharge_a = Column(Float)
+    grid_charge_a = Column(Float)
+    
+    # Time of Use
+    tou_enabled = Column(Boolean)
+    tou_slots = Column(JSON)
+    
+    # Метаданные
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Связь с устройством
+    device = relationship("Device", back_populates="settings")
 
 
 class TimescaleDB:
@@ -69,115 +188,23 @@ class TimescaleDB:
             finally:
                 await session.close()
     
-    def create_tables(self):
+    async def create_tables(self):
         """Создание таблиц"""
-        Base.metadata.create_all(self.engine)
-
-
-class Device(Base):
-    """Модель устройства"""
-    __tablename__ = "devices"
-    
-    id = sqlalchemy.Column(sqlalchemy.String, primary_key=True)
-    name = sqlalchemy.Column(sqlalchemy.String, nullable=False)
-    transport_mode = sqlalchemy.Column(sqlalchemy.String, nullable=False)
-    ble_mac = sqlalchemy.Column(sqlalchemy.String)
-    solarman_ip = sqlalchemy.Column(sqlalchemy.String)
-    modbus_slave_id = sqlalchemy.Column(sqlalchemy.Integer, default=1)
-    
-    mqtt_config = sqlalchemy.Column(sqlalchemy.JSON)
-    config = sqlalchemy.Column(sqlalchemy.JSON)
-    
-    created_at = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.utcnow)
-    updated_at = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    last_seen = sqlalchemy.Column(sqlalchemy.DateTime)
-    
-    # Связи
-    telemetry = relationship("Telemetry", back_populates="device")
-    settings = relationship("DeviceSettings", back_populates="device")
-
-
-class Telemetry(Base):
-    """Модель телеметрии (гипертаблица TimescaleDB)"""
-    __tablename__ = "telemetry"
-    
-    # TimescaleDB гипертаблица
-    time = sqlalchemy.Column(sqlalchemy.DateTime(timezone=True), primary_key=True)
-    device_id = sqlalchemy.Column(sqlalchemy.String, sqlalchemy.ForeignKey("devices.id"), primary_key=True)
-    
-    # Данные телеметрии
-    inverter_sn = sqlalchemy.Column(sqlalchemy.BigInteger)
-    state = sqlalchemy.Column(sqlalchemy.String)
-    alarm = sqlalchemy.Column(sqlalchemy.String)
-    fault = sqlalchemy.Column(sqlalchemy.String)
-    
-    # PV данные
-    pv1_w = sqlalchemy.Column(sqlalchemy.Float)
-    pv1_v = sqlalchemy.Column(sqlalchemy.Float)
-    pv1_a = sqlalchemy.Column(sqlalchemy.Float)
-    pv2_w = sqlalchemy.Column(sqlalchemy.Float)
-    pv2_v = sqlalchemy.Column(sqlalchemy.Float)
-    pv2_a = sqlalchemy.Column(sqlalchemy.Float)
-    pv_today_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    pv_total_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Батарея
-    battery_soc = sqlalchemy.Column(sqlalchemy.Float)
-    battery_voltage_v = sqlalchemy.Column(sqlalchemy.Float)
-    battery_current_a = sqlalchemy.Column(sqlalchemy.Float)
-    battery_power_w = sqlalchemy.Column(sqlalchemy.Float)
-    battery_temp_c = sqlalchemy.Column(sqlalchemy.Float)
-    battery_today_charge_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    battery_today_discharge_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Сеть
-    grid_voltage_v = sqlalchemy.Column(sqlalchemy.Float)
-    grid_freq_hz = sqlalchemy.Column(sqlalchemy.Float)
-    grid_power_w = sqlalchemy.Column(sqlalchemy.Float)
-    grid_ct_power_w = sqlalchemy.Column(sqlalchemy.Float)
-    grid_relay = sqlalchemy.Column(sqlalchemy.Boolean)
-    grid_today_import_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    grid_today_export_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Нагрузка
-    load_power_w = sqlalchemy.Column(sqlalchemy.Float)
-    load_inverter_w = sqlalchemy.Column(sqlalchemy.Float)
-    load_today_kwh = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Температуры
-    temp_dc_c = sqlalchemy.Column(sqlalchemy.Float)
-    temp_ac_c = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Связь с устройством
-    device = relationship("Device", back_populates="telemetry")
-
-
-class DeviceSettings(Base):
-    """Модель настроек устройства"""
-    __tablename__ = "device_settings"
-    
-    id = sqlalchemy.Column(sqlalchemy.Integer, primary_key=True, autoincrement=True)
-    device_id = sqlalchemy.Column(sqlalchemy.String, sqlalchemy.ForeignKey("devices.id"), nullable=False)
-    
-    # Настройки
-    work_mode = sqlalchemy.Column(sqlalchemy.String)
-    energy_pattern = sqlalchemy.Column(sqlalchemy.String)
-    grid_charge = sqlalchemy.Column(sqlalchemy.Boolean)
-    generator_charge = sqlalchemy.Column(sqlalchemy.Boolean)
-    max_charge_a = sqlalchemy.Column(sqlalchemy.Float)
-    max_discharge_a = sqlalchemy.Column(sqlalchemy.Float)
-    grid_charge_a = sqlalchemy.Column(sqlalchemy.Float)
-    
-    # Time of Use
-    tou_enabled = sqlalchemy.Column(sqlalchemy.Boolean)
-    tou_slots = sqlalchemy.Column(sqlalchemy.JSON)
-    
-    # Метаданные
-    created_at = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.utcnow)
-    updated_at = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
-    # Связь с устройством
-    device = relationship("Device", back_populates="settings")
+        if not self.engine:
+            raise RuntimeError("Database not connected")
+            
+        async with self.engine.begin() as conn:
+            # Создание таблиц через метадату
+            await conn.run_sync(Base.metadata.create_all)
+            
+            # Создание гипертаблицы для телеметрии
+            try:
+                await conn.execute(text("""
+                    SELECT create_hypertable('telemetry', 'time', if_not_exists => TRUE);
+                """))
+                logger.info("TimescaleDB hypertable created successfully")
+            except Exception as e:
+                logger.warning(f"Hypertable creation (may already exist): {e}")
 
 
 class Database:
@@ -191,6 +218,7 @@ class Database:
     async def connect(self):
         """Подключение к базе данных"""
         await self.timescaledb.connect()
+        await self.timescaledb.create_tables()
         self.connected = True
         
     async def disconnect(self):
@@ -207,66 +235,9 @@ class Database:
         async for session in self.timescaledb.get_session():
             yield session
     
-    async def create_tables(self):
-        """Создание таблиц"""
-        await self.timescaledb.create_tables()
-        
-        # Создание гипертаблицы для телеметрии
-        async with self.timescaledb.get_session() as session:
-            try:
-                await session.execute(text("""
-                    CREATE TABLE IF NOT EXISTS telemetry (
-                        time TIMESTAMPTZ NOT NULL,
-                        device_id TEXT NOT NULL,
-                        inverter_sn BIGINT,
-                        state TEXT,
-                        alarm TEXT,
-                        fault TEXT,
-                        pv1_w FLOAT,
-                        pv1_v FLOAT,
-                        pv1_a FLOAT,
-                        pv2_w FLOAT,
-                        pv2_v FLOAT,
-                        pv2_a FLOAT,
-                        pv_today_kwh FLOAT,
-                        pv_total_kwh FLOAT,
-                        battery_soc FLOAT,
-                        battery_voltage_v FLOAT,
-                        battery_current_a FLOAT,
-                        battery_power_w FLOAT,
-                        battery_temp_c FLOAT,
-                        battery_today_charge_kwh FLOAT,
-                        battery_today_discharge_kwh FLOAT,
-                        grid_voltage_v FLOAT,
-                        grid_freq_hz FLOAT,
-                        grid_power_w FLOAT,
-                        grid_ct_power_w FLOAT,
-                        grid_relay BOOLEAN,
-                        grid_today_import_kwh FLOAT,
-                        grid_today_export_kwh FLOAT,
-                        load_power_w FLOAT,
-                        load_inverter_w FLOAT,
-                        load_today_kwh FLOAT,
-                        temp_dc_c FLOAT,
-                        temp_ac_c FLOAT
-                    );
-                """))
-                
-                await session.execute(text("""
-                    SELECT create_hypertable('telemetry', 'time');
-                """))
-                
-                await session.commit()
-                logger.info("TimescaleDB tables created successfully")
-                
-            except Exception as e:
-                logger.error(f"Failed to create tables: {e}")
-                await session.rollback()
-                raise
-    
     async def save_telemetry(self, device_id: str, telemetry_data: dict):
         """Сохранение телеметрии"""
-        async with self.timescaledb.get_session() as session:
+        async for session in self.timescaledb.get_session():
             try:
                 telemetry = Telemetry(
                     time=datetime.utcnow(),
@@ -314,7 +285,7 @@ class Database:
     
     async def get_telemetry(self, device_id: str, start_time: datetime, end_time: datetime):
         """Получение телеметрии за период"""
-        async with self.timescaledb.get_session() as session:
+        async for session in self.timescaledb.get_session():
             try:
                 result = await session.execute(text("""
                     SELECT * FROM telemetry 
@@ -331,4 +302,58 @@ class Database:
                 
             except Exception as e:
                 logger.error(f"Failed to get telemetry: {e}")
+                raise
+
+    async def get_device(self, device_id: str) -> Optional[Device]:
+        """Получение устройства по ID"""
+        async for session in self.timescaledb.get_session():
+            try:
+                result = await session.execute(
+                    select(Device).where(Device.id == device_id)
+                )
+                return result.scalar_one_or_none()
+            except Exception as e:
+                logger.error(f"Failed to get device: {e}")
+                raise
+
+    async def upsert_device(self, device_data: dict) -> Device:
+        """Создание или обновление устройства"""
+        async for session in self.timescaledb.get_session():
+            try:
+                device_id = device_data.get("device_id")
+                result = await session.execute(
+                    select(Device).where(Device.id == device_id)
+                )
+                device = result.scalar_one_or_none()
+                
+                if device is None:
+                    device = Device(
+                        id=device_id,
+                        name=device_data.get("name", device_id),
+                        transport_mode=device_data.get("transport_mode", "unknown"),
+                        ble_mac=device_data.get("ble_mac"),
+                        solarman_ip=device_data.get("solarman_ip"),
+                        modbus_slave_id=device_data.get("modbus_slave_id", 1),
+                        mqtt_config=device_data.get("mqtt_config"),
+                        config=device_data.get("config"),
+                    )
+                    session.add(device)
+                else:
+                    device.name = device_data.get("name", device.name)
+                    device.transport_mode = device_data.get("transport_mode", device.transport_mode)
+                    device.ble_mac = device_data.get("ble_mac", device.ble_mac)
+                    device.solarman_ip = device_data.get("solarman_ip", device.solarman_ip)
+                    device.modbus_slave_id = device_data.get("modbus_slave_id", device.modbus_slave_id)
+                    device.mqtt_config = device_data.get("mqtt_config", device.mqtt_config)
+                    device.config = device_data.get("config", device.config)
+                    device.updated_at = datetime.utcnow()
+                
+                device.last_seen = datetime.utcnow()
+                await session.commit()
+                await session.refresh(device)
+                return device
+                
+            except Exception as e:
+                logger.error(f"Failed to upsert device: {e}")
+                await session.rollback()
                 raise
