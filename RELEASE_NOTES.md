@@ -1,3 +1,26 @@
+## v1.2.5-firmware
+
+### Откат нежелательных изменений v1.2.4
+- Таблица разделов снова с двумя OTA-слотами: `app0` 0x20000 (0x1D0000), `app1` 0x1F0000 (0x1D0000), `spiffs` 0x3C0000 (0x40000). Возвращён `firmware/partitions.csv` из v1.2.3.
+- Возвращены модули, удалённые в v1.2.4: `WriteGuard`, `IngestClient` (с буфером `/ingest.spool`), `LoggerDiscovery` (UDP 48899), `RuntimeStats`, `TelemetryCache`, NTP, блочный опрос.
+- Возвращена запись в инвертор: `/api/write`, `/api/writes`, `/api/rotate_token`, `read_only`, `local_lock`, очередь `InverterWriter`. По умолчанию запись выключена.
+- Возвращён разбор SN логгера из строки конфига (правка v1.2.3).
+- Веб-обновление: снова доступны `/ota` и `POST /update`, добавлены `/ota/status` и `POST /ota/switch` — загрузка с другого OTA-раздела (откат).
+- Режим флеша: DIO, 40 МГц (`platformio.ini` и `firmware/boards/esp32-s3-supermini-4mb.json`). 80 МГц вызывал цикл перезагрузок.
+- Сохранено из v1.2.4: стек задачи `InverterPoller` 24 КБ, `device_id` из MAC, версия из `version.h`.
+
+### Файлы релиза
+- `bootloader.bin`, `partitions.bin`, `firmware.bin`, `SHA256SUMS.txt`
+
+### Прошивка
+```
+python -m esptool --chip esp32s3 --port COMx erase-flash
+python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+```
+Если плата загружается из `app1`, перед USB-прошивкой выполните `python -m esptool --chip esp32s3 --port COMx erase-region 0xE000 0x2000` (сбрасывает выбор слота, настройки в LittleFS сохраняются) либо `erase-flash` (стирает всё).
+
+**НЕ проверено на плате этим релизом.**
+
 ## v1.2.4-firmware
 
 ### Изменения

@@ -1,6 +1,15 @@
 #include "WebServer.h"
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include "version.h"
-#include "protocol/DeyeProtocol.h"
+#include "../protocol/TelemetryCache.h"
+#include "../network/LoggerDiscovery.h"
+#include "../diag/RuntimeStats.h"
+#include "../protocol/WriteGuard.h"
+#include <esp_system.h>
+
+// Implemented in main.cpp: queues a register write for the writer task.
+bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -83,10 +92,12 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="text" id="inverter_ip" name="inverter_ip" placeholder="192.168.1.100">
           </div>
           <div>
-            <label for="inverter_sn">Серийный номер (SN) *</label>
-            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="12345678" min="0">
-            <div class="help">Указан на наклейке логгера, нужен для Solarman V5</div>
+            <label for="inverter_sn">SN логгера (не инвертора)</label>
+            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
+            <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
+          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети (UDP 48899)</button>
+          <div class="help" id="discoverMsg">Ищет логгеры по UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт — автопоиск ничего не найдёт, впишите IP вручную.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -121,6 +132,10 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <input type="checkbox" id="read_only" name="read_only" value="1" checked>
           <label for="read_only">Только чтение (запись в инвертор запрещена)</label>
         </div>
+        <div class="checkbox">
+          <input type="checkbox" id="local_lock" name="local_lock" value="1">
+          <label for="local_lock">Локальная блокировка записи (перекрывает любые команды)</label>
+        </div>
       </fieldset>
 
       <!-- MQTT/Server Section -->
@@ -145,8 +160,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
         <div>
           <label for="mqtt_client_id">Device ID / Client ID</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-xxxx (авто из MAC)">
-          <div class="help">Уникальный идентификатор. Генерируется автоматически из MAC-адреса WiFi (deye-xxxx). Можно переопределить вручную.</div>
+          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX (авто из MAC)">
+          <div class="help">Уникальный идентификатор: deye-XXXXXX — последние 6 hex-цифр MAC-адреса Wi-Fi. Оставьте пустым для автоопределения, можно переопределить вручную.</div>
         </div>
         <div>
           <label for="mqtt_username">Username</label>
@@ -156,6 +171,16 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <label for="mqtt_password">Password / API Key</label>
           <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="current-password">
         </div>
+        <div>
+          <label for="ingest_url">HTTP-приём данных (вместо MQTT)</label>
+          <input type="text" id="ingest_url" name="ingest_url" placeholder="https://server/api/v1/ingest">
+          <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
+        </div>
+        <div>
+          <label for="ingest_token">Токен устройства</label>
+          <input type="password" id="ingest_token" name="ingest_token" autocomplete="off">
+          <div class="help">Передаётся заголовком Authorization: Bearer</div>
+        </div>
       </fieldset>
 
       <!-- Polling Section -->
@@ -164,17 +189,47 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         <div class="row">
           <div>
             <label for="poll_interval">Интервал опроса (сек) *</label>
-            <input type="number" id="poll_interval" name="poll_interval_sec" required value="30" min="5" max="300">
+            <input type="number" id="poll_interval" name="poll_interval_sec" required value="5" min="5" max="300">
+          </div>
+          <div>
+            <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
+            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
+            <div class="help">Сколько ждать ответа на один блок регистров</div>
           </div>
         </div>
+      </fieldset>
+
+      <!-- Network Section -->
+      <fieldset class="section">
+        <legend>Сеть</legend>
         <div>
-          <label for="power_scale">Power Scale (LSW5)</label>
-          <select id="power_scale" name="power_scale">
-            <option value="0">Авто</option>
-            <option value="1">1x</option>
-            <option value="10">10x</option>
-          </select>
-          <div class="help">Масштаб мощности для LSW5: 0=автоопределение, 1=как есть, 10=делить на 10. Только в /status.</div>
+          <label for="hostname">Имя устройства (.local)</label>
+          <input type="text" id="hostname" name="hostname" placeholder="deye-XXXXXX">
+          <div class="help">Пусто — имя из Device ID. Открывается как http://имя.local/</div>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="ap_always_on" name="ap_always_on" value="1">
+          <label for="ap_always_on">Держать точку доступа DeyeHub-XXXXXX включённой рядом с Wi-Fi</label>
+        </div>
+        <div class="row">
+          <div>
+            <label for="static_ip">Статический IP</label>
+            <input type="text" id="static_ip" name="static_ip" placeholder="192.168.1.50 (пусто = DHCP)">
+          </div>
+          <div>
+            <label for="gateway">Шлюз</label>
+            <input type="text" id="gateway" name="gateway" placeholder="192.168.1.1">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="subnet">Маска</label>
+            <input type="text" id="subnet" name="subnet" placeholder="255.255.255.0">
+          </div>
+          <div>
+            <label for="dns1">DNS</label>
+            <input type="text" id="dns1" name="dns1" placeholder="192.168.1.1">
+          </div>
         </div>
       </fieldset>
 
@@ -198,6 +253,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 
     <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
     <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
+    <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
   </div>
 </div>
 
@@ -221,6 +277,23 @@ function updateFields() {
 
 transportSelect.addEventListener('change', updateFields);
 updateFields(); // Initial
+
+async function discoverLogger(){
+  const btn=document.getElementById('discoverBtn');
+  const msg=document.getElementById('discoverMsg');
+  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Широковещательный запрос UDP 48899, ждём до 5 секунд...';
+  try{
+    const r=await fetch('/api/discover'); const d=await r.json();
+    if(d.found){
+      document.getElementById('inverter_ip').value=d.ip;
+      if(d.sn) document.getElementById('inverter_sn').value=d.sn;
+      msg.textContent='Найден логгер '+d.ip+', SN '+d.sn+(d.mac?', MAC '+d.mac:'')+'. Проверьте и сохраните.';
+    } else {
+      msg.textContent='Логгер не ответил: '+(d.error||'нет ответа')+'. Проверьте, что плата и логгер в одной сети.';
+    }
+  }catch(e){ msg.textContent='Ошибка запроса: '+e; }
+  btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
+}
 
 // Form submission feedback
 document.getElementById('configForm').addEventListener('submit', function(e) {
@@ -262,9 +335,19 @@ void WebServerManager::begin(bool provisioningMode) {
     apSSID = "DeyeHub-" + String(chipId, HEX);
     apSSID.toUpperCase();
     
-    // Always run AP_STA so user can reach 192.168.4.1 to see WiFi status / IP
-    WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(apSSID.c_str(), apPassword.c_str());
+    // The setup AP is a fallback, not a permanent second network. Once the
+    // board is on the LAN it is switched off unless the user asks to keep it.
+    const bool apWanted = provisioningMode || !wifiConfigured || config.getApAlwaysOn();
+    if (apWanted) {
+      WiFi.mode(WIFI_AP_STA);
+      WiFi.softAP(apSSID.c_str(), apPassword.c_str());
+      Serial.printf("AP: %s (password: %s), IP %s\n",
+                    apSSID.c_str(), apPassword.c_str(),
+                    WiFi.softAPIP().toString().c_str());
+    } else {
+      WiFi.mode(WIFI_STA);
+      Serial.println("AP: disabled (station-only mode)");
+    }
     
     if (provisioningMode) {
       // Start captive portal DNS for first setup
@@ -273,12 +356,28 @@ void WebServerManager::begin(bool provisioningMode) {
       Serial.printf("Captive Portal started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
     } else {
       captivePortalActive = false;
-      Serial.printf("Status AP started: %s (password: %s)\n", apSSID.c_str(), apPassword.c_str());
     }
-    Serial.printf("AP IP: %s\n", WiFi.softAPIP().toString().c_str());
     
     // If WiFi configured, also connect to it
     if (wifiConfigured) {
+      // Static lease has to be set before WiFi.begin(); DHCP stays the default.
+      String staticIp = config.getStaticIp();
+      staticIp.trim();
+      if (!staticIp.isEmpty()) {
+        IPAddress ip, gw, mask, dns;
+        if (ip.fromString(staticIp)) {
+          if (!gw.fromString(config.getGateway())) gw = IPAddress(0, 0, 0, 0);
+          if (!mask.fromString(config.getSubnet())) mask = IPAddress(255, 255, 255, 0);
+          if (!dns.fromString(config.getDns1())) dns = gw;
+          WiFi.config(ip, gw, mask, dns);
+          Serial.printf("WiFi: static IP %s, gw %s\n", ip.toString().c_str(), gw.toString().c_str());
+        } else {
+          Serial.printf("WiFi: invalid static_ip '%s', using DHCP\n", staticIp.c_str());
+        }
+      }
+      String host = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
+      host.replace(" ", "-");
+      if (!host.isEmpty()) WiFi.setHostname(host.c_str());
       WiFi.begin(config.getWiFiSSIDSafe().c_str(), config.getWiFiPassword().c_str());
       Serial.printf("Connecting to WiFi: %s\n", config.getWiFiSSIDSafe().c_str());
     }
@@ -299,6 +398,17 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
+  server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
+  server.on("/api/write", HTTP_POST, [this]() { handleApiWrite(); });
+  server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
+  server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
+  server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
+  // /update is the same upload endpoint under the old name.
+  server.on("/update", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
+  server.on("/ota/status", HTTP_GET, [this]() { handleOtaStatus(); });
+  server.on("/ota/switch", HTTP_POST, [this]() { handleOtaSwitch(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -339,7 +449,7 @@ void WebServerManager::handleConfig() {
   }
 
   Config c = config.get();
-  StaticJsonDocument<1536> d;
+  StaticJsonDocument<2048> d;
   d["wifi_ssid"] = c.wifi_ssid;
   d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
@@ -351,14 +461,23 @@ void WebServerManager::handleConfig() {
   d["ble_mac"] = c.ble_mac;
   d["ble_keep_connected"] = c.ble_keep_connected;
   d["read_only"] = c.read_only;
+  d["local_lock"] = c.local_lock;
   d["mqtt_server"] = c.mqtt_server;
   d["mqtt_port"] = c.mqtt_port;
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
   d["mqtt_client_id"] = c.mqtt_client_id;
   d["mqtt_username"] = c.mqtt_username;
   d["mqtt_password"] = c.mqtt_password;
+  d["ingest_url"] = c.ingest_url;
+  d["ingest_token"] = c.ingest_token;
   d["poll_interval_sec"] = c.poll_interval_sec;
-  d["power_scale"] = c.power_scale;
+  d["transport_timeout_ms"] = c.transport_timeout_ms;
+  d["hostname"] = c.hostname;
+  d["ap_always_on"] = c.ap_always_on;
+  d["static_ip"] = c.static_ip;
+  d["gateway"] = c.gateway;
+  d["subnet"] = c.subnet;
+  d["dns1"] = c.dns1;
   d["web_username"] = c.web_username;
   d["web_password"] = c.web_password;
 
@@ -453,10 +572,11 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
+    html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
-  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW " + String(DEYE_HUB_VERSION) + "</p>";
+  html += "<p style='margin-top:16px;color:#666;font-size:.9em'>MQTT: " + String(config.getMqttServer().isEmpty() ? "не настроен" : "настроен") + " | FW " DEYE_HUB_VERSION "</p>";
   html += "</div></body></html>";
   return html;
 }
@@ -518,27 +638,78 @@ void WebServerManager::handleSave() {
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
     newCfg.read_only = server.hasArg("read_only");
+    newCfg.local_lock = server.hasArg("local_lock");
 
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
     if (server.hasArg("mqtt_use_tls")) newCfg.mqtt_use_tls = server.arg("mqtt_use_tls").toInt();
-    if (server.hasArg("mqtt_client_id")) newCfg.mqtt_client_id = server.arg("mqtt_client_id");
+    if (server.hasArg("mqtt_client_id")) {
+      String idArg = server.arg("mqtt_client_id");
+      idArg.trim();
+      // Пустое поле = сгенерировать заново из MAC-адреса
+      newCfg.mqtt_client_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
+    }
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
     if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
+    if (server.hasArg("ingest_url")) {
+      newCfg.ingest_url = server.arg("ingest_url");
+      newCfg.ingest_url.trim();
+    }
+    if (server.hasArg("ingest_token")) {
+      newCfg.ingest_token = server.arg("ingest_token");
+      newCfg.ingest_token.trim();
+    }
+    if (!newCfg.ingest_url.isEmpty() &&
+        !newCfg.ingest_url.startsWith("http://") &&
+        !newCfg.ingest_url.startsWith("https://")) {
+      server.send(400, "text/plain; charset=utf-8", "HTTP-приём: адрес должен начинаться с http:// или https://");
+      return;
+    }
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
-    if (server.hasArg("power_scale")) {
-      int ps = server.arg("power_scale").toInt();
-      if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = ps;
+    if (server.hasArg("transport_timeout_ms")) newCfg.transport_timeout_ms = server.arg("transport_timeout_ms").toInt();
+    if (server.hasArg("hostname")) {
+      newCfg.hostname = server.arg("hostname");
+      newCfg.hostname.trim();
+    }
+    newCfg.ap_always_on = server.hasArg("ap_always_on");
+    if (server.hasArg("static_ip")) {
+      newCfg.static_ip = server.arg("static_ip");
+      newCfg.static_ip.trim();
+    }
+    if (server.hasArg("gateway")) {
+      newCfg.gateway = server.arg("gateway");
+      newCfg.gateway.trim();
+    }
+    if (server.hasArg("subnet")) {
+      newCfg.subnet = server.arg("subnet");
+      newCfg.subnet.trim();
+    }
+    if (server.hasArg("dns1")) {
+      newCfg.dns1 = server.arg("dns1");
+      newCfg.dns1.trim();
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
 
-    // Проверка по ИТОГОВЫМ значениям
-    if (newCfg.transport_mode == TRANSPORT_WIFI_SOLARMAN &&
-        (newCfg.inverter_ip.isEmpty() || newCfg.inverter_sn == 0)) {
-      Serial.printf("handleSave: reject, solarman ip='%s' sn=%u\n", newCfg.inverter_ip.c_str(), newCfg.inverter_sn);
-      server.send(400, "text/plain; charset=utf-8", "Укажите IP и серийный номер логгера");
+    // Проверка по ИТОГОВЫМ значениям. SN может быть 0: прошивка возьмёт его
+    // из ответа логгера (или из автопоиска), IP обязателен.
+    if (newCfg.transport_mode == TRANSPORT_WIFI_SOLARMAN && newCfg.inverter_ip.isEmpty()) {
+      Serial.println("handleSave: reject, solarman IP is empty");
+      server.send(400, "text/plain; charset=utf-8", "Укажите IP логгера или найдите его кнопкой автопоиска");
       return;
+    }
+    if (newCfg.transport_timeout_ms < 500 || newCfg.transport_timeout_ms > 10000) {
+      server.send(400, "text/plain; charset=utf-8", "Таймаут запроса: 500..10000 мс");
+      return;
+    }
+    if (!newCfg.static_ip.isEmpty()) {
+      IPAddress ip, gw, mask;
+      if (!ip.fromString(newCfg.static_ip) ||
+          (!newCfg.gateway.isEmpty() && !gw.fromString(newCfg.gateway)) ||
+          (!newCfg.subnet.isEmpty() && !mask.fromString(newCfg.subnet))) {
+        server.send(400, "text/plain; charset=utf-8", "Проверьте статический IP, шлюз и маску");
+        return;
+      }
     }
   }
 
@@ -592,30 +763,415 @@ void WebServerManager::handleReboot() {
 }
 
 void WebServerManager::handleStatus() {
-  StaticJsonDocument<2048> doc;
-  
+  // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
+  StaticJsonDocument<3072> doc;
+  RuntimeStats::Snapshot st = RuntimeStats::get();
+  const esp_partition_t* running = esp_ota_get_running_partition();
+
   doc["device_id"] = config.getMqttClientId();
+  doc["fw_version"] = DEYE_HUB_VERSION;
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
+  doc["hostname"] = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
   doc["rssi"] = WiFi.RSSI();
   doc["transport"] = (TransportMode)config.getTransportMode();
+  doc["transport_name"] = st.transportName;
+  doc["transport_connected"] = st.transportConnected;
+  doc["transport_error"] = st.transportError;
+  doc["inverter_ip"] = config.getInverterIP();
+  doc["inverter_sn"] = config.getInverterSN();
+  doc["logger_sn"] = st.transportSn;   // serial really used in the V5 header
+  doc["poll_interval_sec"] = config.getPollIntervalSec();
+  doc["transport_timeout_ms"] = config.getTransportTimeoutMs();
+  doc["read_only"] = config.getReadOnly();
+  doc["local_lock"] = config.getLocalLock();
+  doc["writes_enabled"] = config.writesEnabled();
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
-  doc["fw_version"] = DEYE_HUB_VERSION;
-  doc["power_scale_config"] = config.getPowerScale();
-  
-  // Add poll blocks status if deyeProtocol is available
-  extern DeyeProtocol* deyeProtocol;
-  if (deyeProtocol) {
-    JsonArray pollArr = doc.createNestedArray("poll");
-    JsonArray blocksArr = pollArr.createNestedArray();
-    deyeProtocol->fillBlockStatus(blocksArr);
-  }
-  
-  // Serialize to String then send
+  doc["partition"] = running ? running->label : "?";
+  doc["ota_state"] = st.otaState;
+  doc["reboot_reason"] = st.rebootReason;
+
+  uint32_t age = TelemetryCache::ageMs();
+  doc["telemetry_available"] = age != UINT32_MAX;
+  doc["telemetry_age_sec"] = (age == UINT32_MAX) ? -1 : (int)(age / 1000);
+
+  JsonObject poll = doc.createNestedObject("poll");
+  poll["cycles"] = st.cycleCount;
+  poll["failures"] = st.failCount;
+  poll["last_ok"] = st.lastOk;
+  poll["last_partial"] = st.lastPartial;
+  poll["blocks_ok"] = st.blocksOk;
+  poll["blocks_total"] = st.blocksTotal;
+  poll["last_cycle_ms"] = st.lastCycleMs;
+  poll["max_cycle_ms"] = st.cycleMs;
+  poll["last_error"] = st.lastError;
+
+  JsonObject disc = doc.createNestedObject("discovery");
+  disc["found"] = st.discoveryFound;
+  disc["ip"] = st.discoveryIp;
+  disc["sn"] = st.discoverySn;
+  disc["error"] = st.discoveryError;
+
+  JsonObject ing = doc.createNestedObject("ingest");
+  ing["enabled"] = !config.getIngestUrl().isEmpty();
+  ing["sent"] = st.ingestSent;
+  ing["failed"] = st.ingestFailed;
+  ing["spool"] = st.ingestSpool;
+  ing["error"] = st.ingestError;
+
   String output;
-  serializeJson(doc, output);
+  serializeJsonPretty(doc, output);
+  server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", output);
+}
+
+void WebServerManager::handleApiDiscover() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  LoggerDiscovery::Result r = LoggerDiscovery::discover(5000);
+  RuntimeStats::noteDiscovery(r.found, r.ip, r.sn, r.error);
+
+  StaticJsonDocument<256> doc;
+  doc["found"] = r.found;
+  doc["ip"] = r.ip;
+  doc["sn"] = r.sn;
+  doc["mac"] = r.mac;
+  doc["replies"] = r.replies;
+  doc["error"] = r.error;
+
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiLive() {
+  String cached = TelemetryCache::get();
+  uint32_t age = TelemetryCache::ageMs();
+
+  String out;
+  out.reserve(cached.length() + 96);
+  out += "{\"age_ms\":";
+  out += (age == UINT32_MAX) ? String(-1) : String((long)age);
+  out += ",\"stale\":";
+  out += (age == UINT32_MAX || age > 30000) ? "true" : "false";
+  out += ",\"telemetry\":";
+  out += cached.isEmpty() ? String("null") : cached;
+  out += "}";
+
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiWrites() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", WriteGuard::journalJson());
+}
+
+void WebServerManager::handleApiWrite() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  if (!server.hasArg("addr") || !server.hasArg("value")) {
+    server.send(400, "application/json", "{\"error\":\"addr and value are required\"}");
+    return;
+  }
+
+  const uint16_t addr = (uint16_t)strtoul(server.arg("addr").c_str(), nullptr, 0);
+  const uint16_t value = (uint16_t)strtoul(server.arg("value").c_str(), nullptr, 0);
+
+  String err;
+  if (!enqueueWriteRegister(addr, value, err)) {
+    StaticJsonDocument<192> doc;
+    doc["queued"] = false;
+    doc["error"] = err;
+    String out;
+    serializeJson(doc, out);
+    server.send(409, "application/json", out);
+    return;
+  }
+
+  StaticJsonDocument<128> doc;
+  doc["queued"] = true;
+  doc["addr"] = addr;
+  doc["value"] = value;
+  String out;
+  serializeJson(doc, out);
+  server.send(202, "application/json", out);
+}
+
+void WebServerManager::handleApiRotateToken() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  char token[33];
+  snprintf(token, sizeof(token), "%08lX%08lX%08lX%08lX",
+           (unsigned long)esp_random(), (unsigned long)esp_random(),
+           (unsigned long)esp_random(), (unsigned long)esp_random());
+
+  Config c = config.get();
+  c.ingest_token = token;
+  if (!config.save(c)) {
+    server.send(500, "application/json", "{\"error\":\"config save failed\"}");
+    return;
+  }
+
+  StaticJsonDocument<128> doc;
+  doc["token"] = token;
+  doc["note"] = "обновите токен на сервере: старый перестанет приниматься после перезагрузки";
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleOtaStatus() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+  bool canSwitch = false;
+  if (next && next->address != (running ? running->address : 0)) {
+    esp_app_desc_t desc;
+    canSwitch = (esp_ota_get_partition_description(next, &desc) == ESP_OK);
+  }
+
+  StaticJsonDocument<384> doc;
+  doc["running_label"] = running ? running->label : "?";
+  doc["running_address"] = running ? running->address : 0;
+  doc["next_label"] = next ? next->label : "?";
+  doc["next_address"] = next ? next->address : 0;
+  doc["can_switch"] = canSwitch;
+  doc["fw_version"] = DEYE_HUB_VERSION;
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+// Boot from the other OTA slot. Used to roll back an image that still boots
+// but behaves badly. The slot must hold a readable image.
+void WebServerManager::handleOtaSwitch() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+  if (!next || (running && next->address == running->address)) {
+    server.send(400, "application/json; charset=utf-8", "{\"error\":\"нет другого раздела\"}");
+    return;
+  }
+
+  esp_app_desc_t desc;
+  if (esp_ota_get_partition_description(next, &desc) != ESP_OK) {
+    server.send(409, "application/json; charset=utf-8", "{\"error\":\"в другом разделе нет прошивки\"}");
+    return;
+  }
+
+  esp_err_t err = esp_ota_set_boot_partition(next);
+  if (err != ESP_OK) {
+    server.send(500, "application/json; charset=utf-8", "{\"error\":\"не удалось переключить раздел\"}");
+    return;
+  }
+
+  Serial.printf("OTA: boot partition switched to %s\n", next->label);
+  server.send(200, "application/json; charset=utf-8",
+              String("{\"ok\":true,\"switched_to\":\"") + next->label + "\"}");
+  delay(500);
+  ESP.restart();
+}
+
+void WebServerManager::handleOTA() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+
+  String html;
+  html.reserve(4600);
+  html += F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Deye Hub OTA</title><style>"
+            "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}"
+            ".card{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
+            "h1{margin:0 0 8px;font-size:1.4rem;color:#007cba}"
+            "code{background:#f3f3f3;padding:2px 5px;border-radius:4px}"
+            ".muted{color:#666;font-size:.9rem;line-height:1.5}"
+            "input[type=file]{width:100%;padding:10px;border:1px dashed #007cba;border-radius:8px;background:#fafcff;box-sizing:border-box;margin-top:14px}"
+            "button{width:100%;padding:12px;border:0;border-radius:8px;background:#007cba;color:#fff;font-size:1rem;font-weight:600;margin-top:14px;cursor:pointer}"
+            "button:disabled{background:#ccc;cursor:not-allowed}"
+            "progress{width:100%;height:22px;margin-top:14px;display:none}"
+            ".note{background:#fff6e5;color:#8a5a00;padding:10px;border-radius:8px;font-size:.88rem;margin-top:14px}"
+            ".err{color:#b00020;font-weight:600;margin-top:12px}"
+            "a{color:#007cba}</style></head><body><div class='card'>"
+            "<h1>Обновление прошивки</h1><p class='muted'>");
+  html += "Текущая версия: <b>" DEYE_HUB_VERSION "</b><br>";
+  html += "Активный раздел: <code>";
+  html += running ? running->label : "?";
+  html += "</code> &rarr; запись в <code>";
+  html += next ? next->label : "нет свободного слота";
+  html += "</code><br>Свободно во флеше: ";
+  html += String(ESP.getFreeSketchSpace() / 1024);
+  html += " KB<br><a href='/config'>&larr; Настройки</a></p>";
+  html += F("<div class='note'><b>Откат на другой раздел.</b> Если новая прошивка загружается, но работает плохо, "
+            "вернитесь на прежний слот: <code>app0</code> или <code>app1</code>. Настройки в LittleFS сохраняются.</div>"
+            "<div class='muted' id='slots'>Проверка разделов...</div>"
+            "<button type='button' id='sw' style='background:#8a5a00' disabled>Загрузиться с другого раздела</button>");
+  html += F("<script>"
+            "var sw=document.getElementById('sw'),sl=document.getElementById('slots');"
+            "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
+            "sl.textContent='Активный: '+d.running_label+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_label+' (0x'+d.next_address.toString(16)+')';"
+            "sw.disabled=!d.can_switch;}).catch(function(){sl.textContent='Не удалось прочитать разделы';});}"
+            "st();sw.addEventListener('click',function(){if(!confirm('Перезагрузиться с другого раздела?'))return;"
+            "sw.disabled=true;fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
+            "sl.textContent=d.ok?('Переключено на '+d.switched_to+'. Перезагрузка...'):('Ошибка: '+d.error);"
+            "if(!d.ok)sw.disabled=false;}).catch(function(){sl.textContent='Перезагрузка...';});});"
+            "</script>");
+  html += F("<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>"
+            "<progress id='p' value='0' max='100'></progress>"
+            "<button type='submit' id='btn'>Загрузить и прошить</button></form>"
+            "<div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>"
+            "<div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>"
+            "</div><script>"
+            "var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');"
+            "f.addEventListener('submit',function(e){e.preventDefault();"
+            "if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}"
+            "var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);"
+            "var xhr=new XMLHttpRequest();xhr.open('POST','/ota');"
+            "btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';"
+            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};"
+            "xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}"
+            "else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};"
+            "xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};"
+            "xhr.send(fd);});"
+            "</script></body></html>");
+  server.send(200, "text/html; charset=utf-8", html);
+}
+
+void WebServerManager::handleOTAUpload() {
+  HTTPUpload& upload = server.upload();
+
+  if (upload.status == UPLOAD_FILE_START) {
+    otaSuccess = false;
+    otaFailed = false;
+    otaError = "";
+    otaWritten = 0;
+
+    // Auth is checked here too: the upload callback runs before handleOTAResult().
+    if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+      otaFailed = true;
+      otaError = "Требуется авторизация";
+      Serial.println("OTA: rejected, no auth");
+      return;
+    }
+
+    Serial.printf("OTA: start '%s', %u bytes\n", upload.filename.c_str(), (unsigned)upload.totalSize);
+    if (!upload.filename.endsWith(".bin")) {
+      otaFailed = true;
+      otaError = "Нужен файл прошивки .bin";
+      return;
+    }
+    if (!esp_ota_get_next_update_partition(nullptr)) {
+      otaFailed = true;
+      otaError = "В таблице разделов нет свободного OTA-слота";
+      return;
+    }
+
+    uint32_t slotSize = ESP.getFreeSketchSpace();
+    if (upload.totalSize > 0 && upload.totalSize > slotSize) {
+      otaFailed = true;
+      otaError = "Файл больше слота OTA (" + String(slotSize / 1024) + " KB)";
+      Serial.printf("OTA: too big: %u > %u\n", (unsigned)upload.totalSize, (unsigned)slotSize);
+      return;
+    }
+    if (!Update.begin(slotSize, U_FLASH)) {
+      otaFailed = true;
+      otaError = String("Не удалось начать обновление: ") + Update.errorString();
+      Serial.printf("OTA: Update.begin failed: %s\n", Update.errorString());
+      return;
+    }
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_WRITE) {
+    if (otaFailed) return;
+    size_t written = Update.write(upload.buf, upload.currentSize);
+    if (written != upload.currentSize) {
+      otaFailed = true;
+      otaError = String("Ошибка записи во флеш: ") + Update.errorString();
+      Update.abort();
+      Serial.printf("OTA: write failed at %u: %s\n", (unsigned)otaWritten, Update.errorString());
+      return;
+    }
+    otaWritten += written;
+    if (otaWritten % (64 * 1024) < upload.currentSize) {
+      Serial.printf("OTA: %u KB\n", (unsigned)(otaWritten / 1024));
+    }
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_END) {
+    if (otaFailed) return;
+    if (!Update.end(true)) {
+      otaFailed = true;
+      otaError = String("Не удалось завершить обновление: ") + Update.errorString();
+      Serial.printf("OTA: Update.end failed: %s\n", Update.errorString());
+      return;
+    }
+    otaSuccess = true;
+    Serial.printf("OTA: finished, %u bytes written\n", (unsigned)otaWritten);
+    return;
+  }
+
+  if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaFailed = true;
+    otaError = "Загрузка прервана";
+    Serial.println("OTA: upload aborted");
+  }
+}
+
+void WebServerManager::handleOTAResult() {
+  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  if (otaSuccess && !otaFailed) {
+    server.send(200, "text/html; charset=utf-8",
+      "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+      "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
+      "<h3>Прошивка применена</h3><p>Устройство перезагружается и загрузится с нового слота. "
+      "Через 20-30 секунд откройте страницу снова.</p></body></html>");
+    server.client().flush();
+    delay(1200);
+    ESP.restart();
+    return;
+  }
+
+  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
+  server.send(400, "text/plain; charset=utf-8", msg);
 }
 
 void WebServerManager::handleNotFound() {

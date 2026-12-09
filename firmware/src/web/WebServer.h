@@ -16,6 +16,12 @@ private:
   bool configMode = false;
   String apSSID;
   String apPassword = "admin123";
+
+  // Web OTA state (written by the upload callback, read by the result handler)
+  bool otaSuccess = false;
+  bool otaFailed = false;
+  String otaError;
+  size_t otaWritten = 0;
   
   // HTML template stored in flash
   static const char CONFIG_HTML[];
@@ -28,6 +34,16 @@ private:
   void handleReboot();
   void handleNotFound();
   void handleStatus();
+  void handleApiDiscover();
+  void handleApiLive();
+  void handleApiWrites();
+  void handleApiWrite();
+  void handleApiRotateToken();
+  void handleOTA();
+  void handleOTAUpload();
+  void handleOTAResult();
+  void handleOtaStatus();
+  void handleOtaSwitch();
   
   String renderConfigPage();
   bool authenticate();

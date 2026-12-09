@@ -28,6 +28,8 @@ struct Config {
 
   // Read-only mode: block all writes to inverter
   bool read_only = true;
+  // Local hardware-independent lock: blocks writes even if read_only is off
+  bool local_lock = false;
 
   // MQTT / Server
   String mqtt_server;                    // host or IP
@@ -37,11 +39,21 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
-  // Polling
-  uint16_t poll_interval_sec = 30;       // 5..300
+  // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
+  String ingest_url;                     // e.g. https://host/api/v1/ingest
+  String ingest_token;                   // device token, sent as Bearer
 
-  // Power scale: 0=auto, 1=1x, 10=10x (for LSW5 coarse scale)
-  int power_scale = 0;
+  // Polling
+  uint16_t poll_interval_sec = 5;       // 5..300
+  uint16_t transport_timeout_ms = 1500; // per Modbus request, 500..10000
+
+  // Network
+  String hostname;                      // empty = device_id (.local name)
+  bool ap_always_on = false;            // keep DeyeHub-XXXX AP up next to the LAN
+  String static_ip;                     // empty = DHCP
+  String gateway;
+  String subnet;
+  String dns1;
 
   // Local web access (optional)
   String web_username = "admin";
@@ -50,16 +62,22 @@ struct Config {
 
 class ConfigManager {
 private:
-  StaticJsonDocument<1536> config;
+  StaticJsonDocument<2048> config;
   bool provisioningMode = false;
 
   void setDefaults();
   bool validateConfig();
-  String generateDeviceId();
 
 public:
-  void ensureDeviceId();
   ConfigManager();
+
+  // Device ID: "deye-XXXXXX" from the last 6 hex digits of the WiFi MAC.
+  // Generated after the radio is initialized (see ensureDeviceId).
+  String generateDeviceId();
+  // Replaces an empty or broken auto-generated ID ("deye-001", "deye-0000")
+  // with a real MAC-derived one and persists it.
+  String ensureDeviceId();
+  static bool isPlaceholderDeviceId(const String& id);
 
   bool load();
   bool save(const Config& cfg);
@@ -75,7 +93,20 @@ public:
   TransportMode getTransportMode() const { return TransportMode(config["transport_mode"] | TRANSPORT_BLE); }
   uint8_t getProtocolVersion() const { return config["protocol_version"] | 0; }
   String getInverterIP() const { return config["inverter_ip"] | ""; }
-  uint32_t getInverterSN() const { return config["inverter_sn"] | 0; }
+  // inverter_sn is stored as a string (see save()), so `| 0` always yielded 0:
+  // every V5 frame went out with SN = 0 and the LSW5 answered with garbage.
+  uint32_t getInverterSN() const {
+    JsonVariantConst v = config["inverter_sn"];
+    if (v.is<const char*>()) {
+      const char* s = v.as<const char*>();
+      if (!s || !*s) return 0;
+      char* end = nullptr;
+      unsigned long val = strtoul(s, &end, 10);
+      if (end == s || *end != '\0' || val == 0 || val > 4294967295UL) return 0;
+      return (uint32_t)val;
+    }
+    return v.as<uint32_t>();
+  }
   uint8_t getModbusSlaveId() const { return config["modbus_slave_id"] | 1; }
   uint16_t getRs485Baud() const { return config["rs485_baud"] | 9600; }
   bool getBleKeepConnected() const { return config["ble_keep_connected"] | false; }
@@ -85,17 +116,27 @@ public:
   String getMqttServer() const { return config["mqtt_server"] | ""; }
   uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }
   bool getMqttUseTls() const { return config["mqtt_use_tls"] | false; }
-  String getMqttClientId() const { return config["mqtt_client_id"] | "deye-001"; }
+  String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
+  String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getIngestToken() const { return config["ingest_token"] | ""; }
 
-  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 30; }
-  int getPowerScale() const { return config["power_scale"] | 0; }
+  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
+  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }
+  String getHostname() const { return config["hostname"] | ""; }
+  bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
+  String getStaticIp() const { return config["static_ip"] | ""; }
+  String getGateway() const { return config["gateway"] | ""; }
+  String getSubnet() const { return config["subnet"] | ""; }
+  String getDns1() const { return config["dns1"] | ""; }
 
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }
 
   bool getReadOnly() const { return config["read_only"] | true; }
+  bool getLocalLock() const { return config["local_lock"] | false; }
+  bool writesEnabled() const { return !getReadOnly() && !getLocalLock(); }
 
   bool isProvisioningMode() const { return provisioningMode; }
   void setProvisioningMode(bool mode) { provisioningMode = mode; }

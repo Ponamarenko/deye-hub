@@ -1,4 +1,14 @@
 #include "DeyeProtocol.h"
+#include "WriteGuard.h"
+
+static inline uint32_t u32lo(const uint16_t* r) {
+  return ((uint32_t)r[1] << 16) | r[0];
+}
+
+// Deye stores temperatures as (raw - 1000) * 0.1 degC.
+static inline float s16Celsius(uint16_t raw) {
+  return ((int32_t)raw - 1000) * 0.1f;
+}
 
 DeyeProtocol::DeyeProtocol(IModbusTransport* transport) : transport(transport) {
 }
@@ -6,17 +16,26 @@ DeyeProtocol::DeyeProtocol(IModbusTransport* transport) : transport(transport) {
 DeyeProtocol::~DeyeProtocol() {
 }
 
+bool DeyeProtocol::readBlock(uint16_t addr, uint16_t count, uint16_t* out) {
+  if (!transport) {
+    lastError = "No transport";
+    return false;
+  }
+  if (!transport->readHoldingRegisters(addr, count, out, count)) {
+    lastError = transport->getLastError();
+    return false;
+  }
+  return true;
+}
+
 bool DeyeProtocol::readU16(uint16_t addr, uint16_t& out) {
-  return transport->readHoldingRegisters(addr, 1, &out, 1);
+  return readBlock(addr, 1, &out);
 }
 
 bool DeyeProtocol::readU32(uint16_t addr, uint32_t& out) {
   uint16_t regs[2];
-  if (!transport->readHoldingRegisters(addr, 2, regs, 2)) {
-    return false;
-  }
-  // Low word first (little-endian)
-  out = ((uint32_t)regs[1] << 16) | regs[0];
+  if (!readBlock(addr, 2, regs)) return false;
+  out = u32lo(regs);
   return true;
 }
 
@@ -28,6 +47,10 @@ bool DeyeProtocol::readI16(uint16_t addr, int16_t& out) {
 }
 
 bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
+  if (!transport) {
+    lastError = "No transport";
+    return false;
+  }
   if (transport->getReadOnly()) {
     lastError = "WRITE BLOCKED (read_only)";
     Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
@@ -36,443 +59,342 @@ bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
   return transport->writeMultipleRegisters(addr, &value, 1);
 }
 
-bool DeyeProtocol::readBlock(uint16_t addr, uint16_t count, uint16_t* outBuffer, BlockStatus& status) {
-  status.last_ms = millis();
-  bool ok = transport->readHoldingRegisters(addr, count, outBuffer, count);
-  if (ok) {
-    status.ok = true;
-    status.last_error = nullptr;
-    status.age_s = 0;
-  } else {
-    status.ok = false;
-    status.fail++;
-    status.last_error = transport->getLastError();
-  }
-  return ok;
-}
-
 bool DeyeProtocol::identifyInverter() {
-  uint16_t deviceType;
-  if (!readU16(REG_DEVICE_TYPE, deviceType)) {
-    lastError = "Failed to read device type";
+  if (!transport) {
+    lastError = "No transport";
     return false;
   }
-  
-  uint32_t sn;
-  if (!readU32(REG_SERIAL_NUM, sn)) {
-    lastError = "Failed to read serial number";
+
+  // Identity by serial first: it is the one block every tested logger answers
+  // reliably, while 0x0000 may come back as a wider cached block or as junk
+  // while the logger SN is still unknown.
+  String serial;
+  uint16_t snRegs[5];
+  if (!readBlock(REG_SERIAL, 5, snRegs)) {
+    lastError = "Failed to read serial: " + lastError;
     return false;
   }
-  
-  inverterSN = sn;
-  Serial.printf("DeyeProtocol: Identified inverter SN=%u, Type=0x%04X\n", sn, deviceType);
+  {
+    // Device type is informational; a failure here must not abort the cycle.
+    uint16_t type = 0;
+    if (readBlock(REG_DEVICE_TYPE, 1, &type)) {
+      deviceType = type;
+    }
+    for (int i = 0; i < 5; i++) {
+      char hi = (char)(snRegs[i] >> 8);
+      char lo = (char)(snRegs[i] & 0xFF);
+      if (hi >= 0x20 && hi < 0x7F) serial += hi;
+      if (lo >= 0x20 && lo < 0x7F) serial += lo;
+    }
+    serial.trim();
+  }
+
+  serialNumber = serial;
+
+  bool numeric = serial.length() > 0;
+  for (size_t i = 0; i < serial.length(); i++) {
+    if (!isDigit(serial[i])) {
+      numeric = false;
+      break;
+    }
+  }
+  inverterSN = numeric ? (uint32_t)strtoul(serial.c_str(), nullptr, 10) : 0;
+  identified = true;
+
+  Serial.printf("DeyeProtocol: identified type=0x%04X serial='%s'\n",
+                deviceType, serialNumber.c_str());
   return true;
 }
 
-bool DeyeProtocol::readPVData(JsonObject& pv, BlockStatus& status) {
-  uint16_t regs[16];
-  
-  // PV1 block (0x0000-0x0007)
-  if (!readBlock(REG_PV1_POWER, 8, regs, status)) {
+bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
+  if (!transport) {
+    lastError = "No transport";
     return false;
   }
-  
-  // PV2 block (0x0008-0x000A)
-  if (!readBlock(REG_PV2_POWER, 3, regs + 8, status)) {
+  if (!identified && !identifyInverter()) {
     return false;
   }
-  
-  // All reads succeeded - populate JSON
-  pv["pv1_w"] = regs[0];
-  pv["pv1_v"] = regs[1] / 10.0;
-  pv["pv1_a"] = regs[2] / 10.0;
-  pv["today_kwh"] = ((uint32_t)regs[4] << 16 | regs[3]) / 100.0;
-  pv["total_kwh"] = ((uint32_t)regs[6] << 16 | regs[5]) / 100.0;
-  
-  pv["pv2_w"] = regs[8];
-  pv["pv2_v"] = regs[9] / 10.0;
-  pv["pv2_a"] = regs[10] / 10.0;
-  
-  return true;
-}
 
-bool DeyeProtocol::readBatteryData(JsonObject& bat, BlockStatus& status) {
-  uint16_t regs[16];
-  
-  if (!readBlock(REG_BAT_SOC, 9, regs, status)) {
+  // Fast blocks: state + live voltages/power. Small and cheap, read every cycle.
+  uint16_t status = 0;
+  uint16_t g[16];
+  uint16_t p[16];
+  uint16_t b[16];
+  bool okStatus = readBlock(REG_STATUS, 1, &status);
+  bool okGrid = readBlock(REG_GRID_VOLTAGE, 16, g);
+  bool okPower = readBlock(REG_GEN_POWER, 16, p);
+  bool okBat = readBlock(REG_BATTERY_TEMP, 16, b);
+
+  // Slow blocks: cumulative counters, temperatures, alarm masks, PV strings.
+  // They never change between two fast cycles, so caching them keeps each
+  // published snapshot complete without spending bus time every 5 seconds.
+  bool okEnergy = false, okTemps = false, okPvTotal = false, okAlarm = false;
+  if (includeSlow) {
+    okEnergy = readBlock(REG_ENERGY, 15, cachedEnergy);
+    if (okEnergy) haveEnergy = true;
+    okTemps = readBlock(REG_TEMPS, 2, cachedTemps);
+    if (okTemps) haveTemps = true;
+    okPvTotal = readBlock(REG_PV_TOTAL, 2, cachedPvTotal);
+    if (okPvTotal) havePvTotal = true;
+    okAlarm = readBlock(REG_ALARM, 12, cachedAlarms);
+    if (okAlarm) haveAlarms = true;
+  }
+
+  const uint16_t* en = haveEnergy ? cachedEnergy : nullptr;
+  const uint16_t* temps = haveTemps ? cachedTemps : nullptr;
+  const uint16_t* pvTotal = havePvTotal ? cachedPvTotal : nullptr;
+  const uint16_t* al = haveAlarms ? cachedAlarms : nullptr;
+
+  lastBlocksTotal = includeSlow ? 8 : 4;
+  lastBlocksOk = (uint8_t)okStatus + (uint8_t)okGrid + (uint8_t)okPower + (uint8_t)okBat +
+                 (uint8_t)okEnergy + (uint8_t)okTemps + (uint8_t)okPvTotal + (uint8_t)okAlarm;
+  lastPartial = lastBlocksOk < lastBlocksTotal;
+
+  if (lastBlocksOk == 0) {
+    lastError = transport->getLastError();
     return false;
   }
-  
-  bat["soc"] = regs[0];
-  bat["voltage_v"] = regs[1] / 10.0;
-  bat["current_a"] = (int16_t)regs[2] / 10.0;
-  bat["power_w"] = (int16_t)regs[3];
-  bat["temp_c"] = regs[4] / 10.0;
-  bat["today_charge_kwh"] = ((uint32_t)regs[6] << 16 | regs[5]) / 100.0;
-  bat["today_discharge_kwh"] = ((uint32_t)regs[8] << 16 | regs[7]) / 100.0;
-  
-  return true;
-}
 
-bool DeyeProtocol::readGridData(JsonObject& grid, BlockStatus& status) {
-  uint16_t regs[16];
-  
-  if (!readBlock(REG_GRID_VOLTAGE, 9, regs, status)) {
-    return false;
-  }
-  
-  grid["voltage_v"] = regs[0] / 10.0;
-  grid["freq_hz"] = regs[1] / 100.0;
-  grid["power_w"] = (int16_t)regs[2];
-  grid["ct_power_w"] = (int16_t)regs[3];
-  grid["relay"] = (regs[4] != 0);
-  grid["today_import_kwh"] = ((uint32_t)regs[6] << 16 | regs[5]) / 100.0;
-  grid["today_export_kwh"] = ((uint32_t)regs[8] << 16 | regs[7]) / 100.0;
-  
-  return true;
-}
+  JsonObject root = out.to<JsonObject>();
+  root["ts"] = (uint32_t)time(nullptr);
+  root["inverter_sn"] = inverterSN;
+  root["serial"] = serialNumber;
+  root["device_type"] = deviceType;
+  root["partial"] = lastPartial;
+  root["blocks_ok"] = lastBlocksOk;
+  root["blocks_total"] = lastBlocksTotal;
 
-bool DeyeProtocol::readLoadData(JsonObject& load, BlockStatus& status) {
-  uint16_t regs[4];
-  
-  if (!readBlock(REG_LOAD_POWER, 4, regs, status)) {
-    return false;
+  static const char* states[] = {"standby", "self_test", "normal", "alarm", "fault"};
+  if (okStatus) {
+    root["state_code"] = status;
+    root["state"] = (status <= 4) ? states[status] : "unknown";
   }
-  
-  load["power_w"] = regs[0];
-  load["inverter_w"] = regs[1];
-  load["today_kwh"] = ((uint32_t)regs[3] << 16 | regs[2]) / 100.0;
-  
-  return true;
-}
 
-bool DeyeProtocol::readTempData(JsonObject& temp, BlockStatus& status) {
-  uint16_t regs[2];
-  
-  if (!readBlock(REG_TEMP_DC, 2, regs, status)) {
-    return false;
+  // --- Power scaling detection: Grid + Inverter ~= Load (same raw units) ---
+  int32_t gridRaw = 0, ctRaw = 0, inverterW = 0, loadRaw = 0, batteryW = 0, batteryRawA = 0;
+  float batteryV = 0.0f;
+  if (okPower) {
+    gridRaw = (int16_t)p[3];    // 0x00A9
+    ctRaw = (int16_t)p[6];      // 0x00AC
+    inverterW = (int16_t)p[9];  // 0x00AF
+    loadRaw = (int16_t)p[12];   // 0x00B2
   }
-  
-  temp["dc_c"] = regs[0] / 10.0;
-  temp["ac_c"] = regs[1] / 10.0;
-  
-  return true;
-}
+  if (okBat) {
+    batteryW = (int16_t)b[8];     // 0x00BE
+    batteryRawA = (int16_t)b[9];  // 0x00BF
+    batteryV = b[1] * 0.01f;      // 0x00B7
+  }
 
-bool DeyeProtocol::readSettingsData(JsonObject& settings) {
-  uint16_t regs[16];
-  
-  // Work mode
-  if (!readU16(REG_WORK_MODE, regs[0])) {
-    lastError = "Failed to read work mode";
-    return false;
+  if (!scalingDetected && okPower && okBat && abs(inverterW) >= 500 && abs(loadRaw) >= 200) {
+    float ratio = fabsf((float)(gridRaw + inverterW) / (float)loadRaw);
+    coarseDivisor = (ratio > 3.0f && ratio < 30.0f) ? 10 : 1;
+    if (batteryV > 10.0f && fabsf((float)batteryW) > 100.0f && abs(batteryRawA) > 1) {
+      float implied = (float)batteryW / batteryV;          // A
+      float measured = (float)batteryRawA * 0.01f;         // A at 0.01 A/LSB
+      float r = fabsf(implied / measured);
+      currentDivisor = (r > 4.0f) ? 10 : 1;
+    }
+    scalingDetected = true;
+    Serial.printf("DeyeProtocol: scaling detected, power x%d, current x%d\n",
+                  coarseDivisor, currentDivisor);
   }
-  
-  const char* modes[] = {
-    "using_pv", "using_battery", "using_grid", "save_battery",
-    "load_first", "zero_export_to_ct", "unknown"
-  };
-  settings["work_mode"] = (regs[0] < 6) ? modes[regs[0]] : modes[6];
-  
-  // Grid charge
-  if (!readU16(REG_GRID_CHARGE, regs[1])) {
-    lastError = "Failed to read grid charge";
-    return false;
-  }
-  settings["grid_charge"] = (regs[1] != 0);
-  
-  // Current limits
-  if (!readU16(REG_MAX_CHARGE_A, regs[2]) ||
-      !readU16(REG_MAX_DISCHARGE_A, regs[3]) ||
-      !readU16(REG_GRID_CHARGE_A, regs[4])) {
-    lastError = "Failed to read current limits";
-    return false;
-  }
-  settings["max_charge_a"] = regs[2];
-  settings["max_discharge_a"] = regs[3];
-  settings["grid_charge_a"] = regs[4];
-  
-  // TODO: Read TOU settings from 0x0600+
-  settings["tou_enabled"] = false;
-  
-  return true;
-}
 
-// Copy successful block data to cached last value, or mark as stale
-void DeyeProtocol::copyOrNull(JsonObject& dst, JsonObjectConst src, BlockStatus& status) {
-  uint32_t now = millis() / 1000;
-  status.age_s = hasLastPV || hasLastBattery || hasLastGrid || hasLastLoad || hasLastTemp 
-                 ? now - (status.last_ms / 1000) 
-                 : 0;
-  
-  if (status.ok) {
-    // Copy all keys from src to dst
-    for (auto kv : src) {
-      dst[kv.key().c_str()] = kv.value();
+  // --- PV ---
+  if (okBat || al || pvTotal) {
+    JsonObject pv = root.createNestedObject("pv");
+    if (okBat) {
+      pv["pv1_w"] = (int16_t)b[4];   // 0x00BA
+      pv["pv2_w"] = (int16_t)b[5];   // 0x00BB
     }
-  } else if (status.age_s > 180) {  // older than 3 minutes
-    // Leave dst empty (null in JSON)
-  } else {
-    // Use cached last values if available
-    // We'll handle this at a higher level
+    if (al) {
+      pv["pv1_v"] = al[8] * 0.1f;    // 0x006D
+      pv["pv1_a"] = al[9] * 0.1f;    // 0x006E
+      pv["pv2_v"] = al[10] * 0.1f;   // 0x006F
+      pv["pv2_a"] = al[11] * 0.1f;   // 0x0070
+      pv["today_kwh"] = al[7] * 0.1f;  // 0x006C
+    }
+    if (pvTotal) {
+      pv["total_kwh"] = u32lo(pvTotal) * 0.1f;  // 0x0060..0x0061
+    }
   }
-}
 
-int DeyeProtocol::determineCoarseScale(uint16_t pv1Power, uint16_t pv2Power, uint16_t loadPower, uint16_t gridPower) {
-  // Heuristic: if values look like they're 10x too large, scale is 10
-  // Typical residential: PV 1000-10000W, Load 100-5000W
-  // If we see values like 50000+, probably scale=10
-  uint32_t maxVal = pv1Power;
-  if (pv2Power > maxVal) maxVal = pv2Power;
-  if (loadPower > maxVal) maxVal = loadPower;
-  if (gridPower > maxVal) maxVal = gridPower;
-  
-  if (maxVal > 20000) return 10;
-  return 1;
-}
+  // --- Battery ---
+  if (okBat || en) {
+    static const char* batStates[] = {"charge", "standby", "discharge"};
+    JsonObject bat = root.createNestedObject("battery");
+    if (okBat) {
+      bat["soc"] = b[2];                                     // 0x00B8
+      bat["voltage_v"] = batteryV;
+      bat["current_a"] = (float)batteryRawA * (currentDivisor == 10 ? 0.1f : 0.01f);
+      bat["power_w"] = batteryW;                             // - charge, + discharge
+      bat["temp_c"] = s16Celsius(b[0]);                      // 0x00B6
+      bat["status"] = (b[7] <= 2) ? batStates[b[7]] : "unknown";  // 0x00BD
+    }
+    if (en) {
+      bat["today_charge_kwh"] = en[0] * 0.1f;
+      bat["today_discharge_kwh"] = en[1] * 0.1f;
+      bat["total_charge_kwh"] = u32lo(&en[2]) * 0.1f;
+      bat["total_discharge_kwh"] = u32lo(&en[4]) * 0.1f;
+    }
+  }
 
-void DeyeProtocol::applyScale(JsonObject& obj, const char* key, float value) {
-  if (powerScale == 10) {
-    obj[key] = value / 10.0;
-  } else if (powerScale == 1) {
-    obj[key] = value;
-  } else {
-    // Auto mode - should not reach here if called after scale determination
-    obj[key] = value;
+  // --- Grid ---
+  if (okGrid || okPower || en || okBat) {
+    JsonObject grid = root.createNestedObject("grid");
+    if (okGrid) grid["voltage_v"] = g[0] * 0.1f;             // 0x0096
+    if (en) {
+      grid["freq_hz"] = en[9] * 0.01f;                       // 0x004F
+      grid["today_import_kwh"] = en[6] * 0.1f;               // 0x004C
+      grid["today_export_kwh"] = en[7] * 0.1f;               // 0x004D
+      grid["total_import_kwh"] = (((uint32_t)en[10] << 16) | en[8]) * 0.1f;  // 0x004E + 0x0050
+      grid["total_export_kwh"] = u32lo(&en[11]) * 0.1f;      // 0x0051..0x0052
+    }
+    if (okPower) {
+      grid["power_w"] = gridRaw * coarseDivisor;
+      grid["ct_power_w"] = ctRaw * coarseDivisor;
+    }
+    if (okBat) grid["relay"] = (b[12] & 0x01) != 0;          // 0x00C2
   }
-}
 
-bool DeyeProtocol::readTelemetry(JsonDocument& out) {
-  if (!isIdentified()) {
-    if (!identifyInverter()) {
-      return false;
+  // --- Load ---
+  if (okGrid || okPower || en) {
+    JsonObject load = root.createNestedObject("load");
+    if (okGrid) load["voltage_v"] = g[6] * 0.1f;             // 0x009C
+    if (okPower) {
+      load["power_w"] = loadRaw * coarseDivisor;
+      load["inverter_w"] = inverterW;
+      load["gen_w"] = p[0];                                  // 0x00A6
+    }
+    if (en) load["today_kwh"] = en[14] * 0.1f;               // 0x0054
+  }
+
+  // --- Temperatures ---
+  if (temps) {
+    JsonObject temp = root.createNestedObject("temp");
+    temp["dc_c"] = s16Celsius(temps[0]);    // 0x005A
+    temp["ac_c"] = s16Celsius(temps[1]);    // 0x005B
+  }
+
+  // --- Alarms / faults ---
+  if (al) {
+    uint32_t alarmMask = ((uint32_t)al[1] << 16) | al[0];  // 0x0065..0x0066
+    uint64_t faultMask = ((uint64_t)al[5] << 48) | ((uint64_t)al[4] << 32) |
+                         ((uint32_t)al[3] << 16) | al[2];    // 0x0067..0x006A
+
+    char maskBuf[32];
+    if (alarmMask == 0) {
+      root["alarm"] = "OK";
+    } else {
+      snprintf(maskBuf, sizeof(maskBuf), "0x%08lX", (unsigned long)alarmMask);
+      root["alarm"] = maskBuf;
+    }
+    if (faultMask == 0) {
+      root["fault"] = "OK";
+    } else {
+      snprintf(maskBuf, sizeof(maskBuf), "0x%08lX%08lX",
+               (unsigned long)(faultMask >> 32), (unsigned long)(faultMask & 0xFFFFFFFFULL));
+      root["fault"] = maskBuf;
     }
   }
-  
-  StaticJsonDocument<4096> doc;
-  
-  doc["ts"] = time(nullptr);
-  doc["inverter_sn"] = inverterSN;
-  doc["state"] = "normal";
-  doc["alarm"] = "OK";
-  doc["fault"] = "OK";
-  
-  // Track which blocks we read successfully this cycle
-  bool allBlocksOk = true;
-  
-  // PV block
-  JsonObject pv = doc.createNestedObject("pv");
-  if (readPVData(pv, blockPV)) {
-    // Cache successful read
-    lastPV = pv;
-    hasLastPV = true;
-  } else {
-    allBlocksOk = false;
-  }
-  
-  // Battery block
-  JsonObject bat = doc.createNestedObject("battery");
-  if (readBatteryData(bat, blockBattery)) {
-    lastBattery = bat;
-    hasLastBattery = true;
-  } else {
-    allBlocksOk = false;
-  }
-  
-  // Grid block
-  JsonObject grid = doc.createNestedObject("grid");
-  if (readGridData(grid, blockGrid)) {
-    lastGrid = grid;
-    hasLastGrid = true;
-  } else {
-    allBlocksOk = false;
-  }
-  
-  // Load block
-  JsonObject load = doc.createNestedObject("load");
-  if (readLoadData(load, blockLoad)) {
-    lastLoad = load;
-    hasLastLoad = true;
-  } else {
-    allBlocksOk = false;
-  }
-  
-  // Temp block
-  JsonObject temp = doc.createNestedObject("temp");
-  if (readTempData(temp, blockTemp)) {
-    lastTemp = temp;
-    hasLastTemp = true;
-  } else {
-    allBlocksOk = false;
-  }
-  
-  // Update block ages
-  uint32_t now = millis() / 1000;
-  for (BlockStatus* bs : blocks) {
-    if (bs->ok) {
-      bs->age_s = 0;
-    } else if (bs->last_ms > 0) {
-      bs->age_s = now - (bs->last_ms / 1000);
-    }
-  }
-  
-  // Handle failed blocks - use cached data or null
-  if (!blockPV.ok && hasLastPV) {
-    if (blockPV.age_s <= 180) {
-      // Copy cached data
-      for (auto kv : lastPV) {
-        pv[kv.key().c_str()] = kv.value();
-      }
-    }
-    // else leave as null (empty object)
-  }
-  if (!blockBattery.ok && hasLastBattery) {
-    if (blockBattery.age_s <= 180) {
-      for (auto kv : lastBattery) {
-        bat[kv.key().c_str()] = kv.value();
-      }
-    }
-  }
-  if (!blockGrid.ok && hasLastGrid) {
-    if (blockGrid.age_s <= 180) {
-      for (auto kv : lastGrid) {
-        grid[kv.key().c_str()] = kv.value();
-      }
-    }
-  }
-  if (!blockLoad.ok && hasLastLoad) {
-    if (blockLoad.age_s <= 180) {
-      for (auto kv : lastLoad) {
-        load[kv.key().c_str()] = kv.value();
-      }
-    }
-  }
-  if (!blockTemp.ok && hasLastTemp) {
-    if (blockTemp.age_s <= 180) {
-      for (auto kv : lastTemp) {
-        temp[kv.key().c_str()] = kv.value();
-      }
-    }
-  }
-  
-  // Auto-determine coarse scale if enabled (powerScale == 0) AND all blocks ok
-  if (powerScale == 0 && allBlocksOk) {
-    int newScale = determineCoarseScale(
-      blockPV.ok ? pv["pv1_w"] | 0 : 0,
-      blockPV.ok ? pv["pv2_w"] | 0 : 0,
-      blockLoad.ok ? load["power_w"] | 0 : 0,
-      blockGrid.ok ? grid["power_w"] | 0 : 0
-    );
-    if (newScale != lastAutoScale) {
-      lastAutoScale = newScale;
-      powerScale = newScale;
-      Serial.printf("DeyeProtocol: Power scale auto-detected: %d\n", powerScale);
-    }
-  }
-  
-  // Apply power scale if needed
-  if (powerScale == 10) {
-    // Scale down power values
-    if (pv.containsKey("pv1_w")) pv["pv1_w"] = pv["pv1_w"].as<float>() / 10.0;
-    if (pv.containsKey("pv2_w")) pv["pv2_w"] = pv["pv2_w"].as<float>() / 10.0;
-    if (bat.containsKey("power_w")) bat["power_w"] = bat["power_w"].as<float>() / 10.0;
-    if (grid.containsKey("power_w")) grid["power_w"] = grid["power_w"].as<float>() / 10.0;
-    if (grid.containsKey("ct_power_w")) grid["ct_power_w"] = grid["ct_power_w"].as<float>() / 10.0;
-    if (load.containsKey("power_w")) load["power_w"] = load["power_w"].as<float>() / 10.0;
-    if (load.containsKey("inverter_w")) load["inverter_w"] = load["inverter_w"].as<float>() / 10.0;
-  }
-  
-  // Add blocks status array
-  JsonArray blocksArr = doc.createNestedArray("blocks");
-  for (BlockStatus* bs : blocks) {
-    JsonObject b = blocksArr.createNestedObject();
-    b["name"] = bs->name;
-    b["addr"] = bs->addr;
-    b["ok"] = bs->ok;
-    b["fail"] = bs->fail;
-    b["age_s"] = bs->age_s;
-    if (bs->last_error) b["last_error"] = bs->last_error;
-  }
-  
-  out.set(doc);
+  root["coarse_scale"] = coarseDivisor;
+
   return true;
 }
 
 bool DeyeProtocol::readSettings(JsonDocument& out) {
-  if (!isIdentified()) {
-    if (!identifyInverter()) {
-      return false;
-    }
+  if (!transport) {
+    lastError = "No transport";
+    return false;
   }
-  
-  StaticJsonDocument<1024> doc;
-  
-  JsonObject settings = doc.createNestedObject("settings");
-  if (!readSettingsData(settings)) return false;
-  
-  out.set(doc);
+  if (!identified && !identifyInverter()) {
+    return false;
+  }
+
+  // Settings live in 0x00CE..0x00F8; read in 16-register chunks.
+  uint16_t s[43];
+  if (!readBlock(REG_SETTINGS, 16, s)) return false;
+  if (!readBlock(REG_SETTINGS + 16, 16, s + 16)) return false;
+  if (!readBlock(REG_SETTINGS + 32, 11, s + 32)) return false;
+
+  auto at = [](uint16_t addr) -> uint16_t { return addr - REG_SETTINGS; };
+
+  JsonObject settings = out.to<JsonObject>().createNestedObject("settings");
+  settings["work_mode_code"] = s[at(0x00F4)];
+  static const char* modes[] = {"selling_first", "zero_export_to_load", "zero_export_to_ct"};
+  uint16_t mode = s[at(0x00F4)];
+  settings["work_mode"] = (mode <= 2) ? modes[mode] : "unknown";
+  settings["energy_pattern"] = (s[at(0x00F3)] == 0) ? "battery_first" : "load_first";
+  settings["grid_charge"] = s[at(0x00E8)] != 0;
+  settings["generator_charge"] = s[at(0x00E7)] != 0;
+  settings["max_charge_a"] = s[at(0x00D2)];
+  settings["max_discharge_a"] = s[at(0x00D3)];
+  settings["grid_charge_a"] = s[at(0x00E6)];
+  settings["grid_charge_start_soc"] = s[at(0x00E5)];
+  settings["shutdown_soc"] = s[at(0x00D9)];
+  settings["restart_soc"] = s[at(0x00DA)];
+  settings["zero_export_w"] = s[at(0x00CE)];
+  settings["max_sell_w"] = s[at(0x00F5)];
+  settings["tou_enabled"] = (s[at(0x00F8)] & 0x0001) != 0;
+  settings["read_only"] = transport->getReadOnly();
   return true;
 }
 
 bool DeyeProtocol::writeRegisterWithVerify(uint16_t addr, uint16_t value, uint32_t verifyTimeoutMs) {
-  if (!writeU16(addr, value)) {
-    lastError = transport->getLastError();
+  // Whitelist first, then rate limit: neither the server nor the web UI can
+  // bypass this, and a rejected write never reaches the transport.
+  String guardError;
+  if (!WriteGuard::check(addr, value, guardError)) {
+    lastError = guardError;
+    WriteGuard::record(addr, value, false, guardError.c_str());
     return false;
   }
-  
-  // Read-back verification with retries
+  if (!WriteGuard::allowRate(guardError)) {
+    lastError = guardError;
+    WriteGuard::record(addr, value, false, guardError.c_str());
+    return false;
+  }
+
+  if (!writeU16(addr, value)) {
+    lastError = transport ? transport->getLastError() : "No transport";
+    WriteGuard::record(addr, value, false, lastError.c_str());
+    return false;
+  }
+
   uint32_t start = millis();
-  uint32_t delayMs = 2000; // Start with 2 second delay
-  
+  uint32_t delayMs = 2000;  // Deye caches writes for 2-5 s
+
   while (millis() - start < verifyTimeoutMs) {
     vTaskDelay(pdMS_TO_TICKS(delayMs));
-    
+
     uint16_t readBack;
-    if (readU16(addr, readBack)) {
-      if (readBack == value) {
-        return true; // Verified
-      }
-      // Value not yet updated, continue waiting
+    if (readU16(addr, readBack) && readBack == value) {
+      WriteGuard::record(addr, value, true, "");
+      return true;
     }
-    
-    // Exponential backoff up to 5 seconds
     delayMs = min(delayMs * 2, (uint32_t)5000);
   }
-  
+
   lastError = "Write verification timeout (register not updated)";
+  WriteGuard::record(addr, value, false, lastError.c_str());
   return false;
 }
 
 bool DeyeProtocol::setWorkMode(uint16_t mode) {
-  return writeRegisterWithVerify(REG_WORK_MODE, mode);
+  return writeRegisterWithVerify(0x00F4, mode);
 }
 
 bool DeyeProtocol::setGridCharge(bool enable) {
-  return writeRegisterWithVerify(REG_GRID_CHARGE, enable ? 1 : 0);
+  return writeRegisterWithVerify(0x00E8, enable ? 1 : 0);
 }
 
 bool DeyeProtocol::setMaxChargeCurrent(uint16_t amps) {
-  return writeRegisterWithVerify(REG_MAX_CHARGE_A, amps);
+  return writeRegisterWithVerify(0x00D2, amps);
 }
 
 bool DeyeProtocol::setMaxDischargeCurrent(uint16_t amps) {
-  return writeRegisterWithVerify(REG_MAX_DISCHARGE_A, amps);
+  return writeRegisterWithVerify(0x00D3, amps);
 }
 
 bool DeyeProtocol::setGridChargeCurrent(uint16_t amps) {
-  return writeRegisterWithVerify(REG_GRID_CHARGE_A, amps);
-}
-
-void DeyeProtocol::fillBlockStatus(JsonArray& arr) {
-  uint32_t now = millis() / 1000;
-  for (BlockStatus* bs : blocks) {
-    JsonObject b = arr.createNestedObject();
-    b["name"] = bs->name;
-    b["addr"] = bs->addr;
-    b["ok"] = bs->ok;
-    b["fail"] = bs->fail;
-    b["last_ms"] = bs->last_ms;
-    b["age_s"] = bs->last_ms > 0 ? now - (bs->last_ms / 1000) : 0;
-    if (bs->last_error) b["last_error"] = bs->last_error;
-  }
+  return writeRegisterWithVerify(0x00E6, amps);
 }

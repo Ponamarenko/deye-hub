@@ -21,17 +21,10 @@ private:
   unsigned long lastReconnectAttempt = 0;
   unsigned long lastMqttReconnectAttempt = 0;
   unsigned long lastMqttDisabledLog = 0;
-  
-  // Offline buffer
-  struct OfflineRecord {
-    uint32_t timestamp;
-    char topic[64];
-    char payload[512];
-    bool retain;
-  };
-  
-  static constexpr size_t MAX_OFFLINE_RECORDS = 240; // ~2 hours at 30s interval
-  static constexpr size_t MAX_OFFLINE_FILE_SIZE = MAX_OFFLINE_RECORDS * sizeof(OfflineRecord);
+  bool timeSyncStarted = false;
+  bool mdnsStarted = false;
+
+  void startMDNS();
   
   // Callbacks
   void (*telemetryCallback)(const JsonDocument&) = nullptr;
@@ -41,12 +34,8 @@ private:
   void connectWiFi();
   void connectMQTT();
   void loadCACert();
+  void startTimeSync();
   void handleMQTTMessage(char* topic, byte* payload, unsigned int length);
-  void drainOfflineBuffer();
-  bool writeOfflineRecord(const char* type, JsonVariantConst data, bool retain);
-  bool readOfflineRecord(OfflineRecord& record, size_t index);
-  void removeOfflineRecord(size_t index);
-  size_t getOfflineRecordCount();
 
 public:
   NetworkManager(ConfigManager& configManager);
@@ -62,6 +51,10 @@ public:
   bool publishTelemetry(JsonVariantConst telemetry);
   bool publishSettings(JsonVariantConst settings);
   bool publishStatus(const String& status, JsonVariantConst extra = JsonVariantConst());
+
+  // Command acknowledgement on deye/{device_id}/cmd_ack.
+  bool publishAck(const String& cmdId, bool ok, const char* error,
+                  JsonVariantConst extra = JsonVariantConst());
   
   // Command handling
   void onCommand(void (*callback)(const String&, const JsonDocument&));
