@@ -1,4 +1,7 @@
 #include "BleWibleTransport.h"
+#include <ctype.h>
+
+BleWibleTransport* BleWibleTransport::activeInstance = nullptr;
 
 BleWibleTransport::BleWibleTransport(const String& mac, const String& name, bool keepConnected)
   : targetMac(mac), targetName(name), keepConnected(keepConnected) {
@@ -18,9 +21,12 @@ bool BleWibleTransport::connect() {
   }
   
   lastError = "";
-  responseBuffer = "";
+  portENTER_CRITICAL(&responseMux);
+  responseLength = 0;
+  responseBuffer[0] = '\0';
   expectedResponseLen = 0;
   responseComplete = false;
+  portEXIT_CRITICAL(&responseMux);
   
   Serial.printf("BLE: Connecting to %s (%s)\n", targetName.c_str(), targetMac.c_str());
   
@@ -49,9 +55,13 @@ bool BleWibleTransport::connect() {
     return false;
   }
   
-  // Subscribe to notifications
+  activeInstance = this;
   if (notifyChar) {
-    notifyChar->subscribe(true, notifyCallback);
+    if (!notifyChar->subscribe(true, notifyCallback)) {
+      lastError = "Failed to subscribe to BLE notifications";
+      disconnect();
+      return false;
+    }
     Serial.println("BLE: Subscribed to notifications");
   }
   
@@ -98,87 +108,132 @@ bool BleWibleTransport::discoverServices() {
 }
 
 void BleWibleTransport::notifyCallback(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool isNotify) {
-  // This is a static callback, we need to handle response buffering
-  // The actual instance handling is done via waitForResponse
-  // For now, just append to a global buffer - in real implementation
-  // you'd use a static pointer to the instance
+  (void)chr; (void)isNotify;
+  BleWibleTransport* self = activeInstance;
+  if (!self || !data || len == 0) return;
+  bool signal = false;
+  portENTER_CRITICAL(&self->responseMux);
+  if (!self->responseComplete) {
+    for (size_t i = 0; i < len; ++i) {
+      if (self->responseLength + 1 >= RESPONSE_BUFFER_SIZE) {
+        self->lastError = "BLE response buffer overflow";
+        self->responseComplete = true;
+        signal = true;
+        break;
+      }
+      self->responseBuffer[self->responseLength++] = (char)data[i];
+    }
+    self->responseBuffer[self->responseLength] = '\0';
+    if (!self->responseComplete) {
+      const char* marker = strstr(self->responseBuffer, "+ok=");
+      if (self->expectedResponseLen > 0 && marker) {
+        const size_t hexStart = (size_t)(marker - self->responseBuffer) + 4;
+        size_t hexCount = 0;
+        while (hexStart + hexCount < self->responseLength &&
+               isxdigit((unsigned char)self->responseBuffer[hexStart + hexCount])) ++hexCount;
+        const size_t required = self->expectedResponseLen * 2;
+        const bool exceptionFrame = hexCount >= 4 &&
+          (self->responseBuffer[hexStart + 2] == '8' || self->responseBuffer[hexStart + 2] == '9');
+        if (hexCount >= required || (exceptionFrame && hexCount >= 10)) {
+          self->responseComplete = true;
+          signal = true;
+        }
+      } else if (self->expectedResponseLen == 0) {
+        for (size_t i = 0; i < self->responseLength; ++i) {
+          if (self->responseBuffer[i] == '\n') {
+            self->responseComplete = true;
+            signal = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  portEXIT_CRITICAL(&self->responseMux);
+  if (signal && self->responseSemaphore) xSemaphoreGive(self->responseSemaphore);
 }
 
-bool BleWibleTransport::sendATCommand(const String& cmd, String& response, uint32_t timeoutMs) {
-  if (!writeChar) {
-    lastError = "Write characteristic not available";
+bool BleWibleTransport::sendATCommand(const String& cmd, String& response, uint32_t timeoutMs, size_t expectedBinaryResponseLen) {
+  if (!writeChar || !responseSemaphore) {
+    lastError = "BLE characteristics/semaphore not available";
     return false;
   }
-  
   String fullCmd = cmd + "\n";
-  responseBuffer = "";
-  expectedResponseLen = 0;
+  while (xSemaphoreTake(responseSemaphore, 0) == pdTRUE) {}
+  portENTER_CRITICAL(&responseMux);
+  responseLength = 0;
+  responseBuffer[0] = '\0';
+  expectedResponseLen = expectedBinaryResponseLen;
   responseComplete = false;
-  
-  // Send command
+  portEXIT_CRITICAL(&responseMux);
   if (!writeChar->writeValue((uint8_t*)fullCmd.c_str(), fullCmd.length(), false)) {
     lastError = "Failed to write AT command";
     return false;
   }
-  
-  // Wait for response
   if (!waitForResponse(timeoutMs)) {
-    lastError = "Timeout waiting for AT response";
+    lastError = "Timeout waiting for fragmented BLE response";
     return false;
   }
-  
-  response = responseBuffer;
+  portENTER_CRITICAL(&responseMux);
+  response = String(responseBuffer);
+  portEXIT_CRITICAL(&responseMux);
   return true;
 }
 
 bool BleWibleTransport::waitForResponse(uint32_t timeoutMs) {
-  // In a real implementation, this would use the semaphore
-  // For now, simple polling
-  uint32_t start = millis();
-  while (millis() - start < timeoutMs) {
-    if (responseComplete) {
-      return true;
-    }
-    delay(10);
-  }
-  return false;
+  if (!responseSemaphore) return false;
+  return xSemaphoreTake(responseSemaphore, pdMS_TO_TICKS(timeoutMs)) == pdTRUE;
 }
 
 bool BleWibleTransport::sendModbusFrame(const uint8_t* frame, size_t frameLen, uint8_t* response, size_t& responseLen) {
-  // Convert frame to hex string
-  String hexFrame = "";
+  String hexFrame;
   hexFrame.reserve(frameLen * 2);
-  for (size_t i = 0; i < frameLen; i++) {
-    char buf[3];
-    sprintf(buf, "%02X", frame[i]);
-    hexFrame += buf;
+  for (size_t i = 0; i < frameLen; ++i) {
+    char byteText[3];
+    snprintf(byteText, sizeof(byteText), "%02X", frame[i]);
+    hexFrame += byteText;
   }
-  
-  String cmd = "AT+INVDATA=" + String(frameLen) + "," + hexFrame;
-  String respStr;
-  
-  if (!sendATCommand(cmd, respStr, timeoutMs)) {
+  const String cmd = "AT+INVDATA=" + String(frameLen) + "," + hexFrame;
+  size_t expectedBytes = 0;
+  if (frameLen >= 6 && frame[1] == 0x03) {
+    const uint16_t count = ((uint16_t)frame[4] << 8) | frame[5];
+    expectedBytes = 5 + (size_t)count * 2;
+  } else if (frameLen >= 6 && frame[1] == 0x10) {
+    expectedBytes = 8;
+  } else {
+    lastError = "Unsupported Modbus request frame";
     return false;
   }
-  
-  // Parse response: +ok=<HEX_REPLY>
-  if (!respStr.startsWith("+ok=")) {
-    lastError = "Invalid response format: " + respStr;
+  String responseText;
+  if (!sendATCommand(cmd, responseText, timeoutMs, expectedBytes)) return false;
+  const int marker = responseText.indexOf("+ok=");
+  if (marker < 0) {
+    lastError = "Invalid WiBLE response prefix";
     return false;
   }
-  
-  String hexResp = respStr.substring(4); // Skip "+ok="
-  hexResp.trim();
-  
-  // Convert hex to bytes
-  responseLen = hexResp.length() / 2;
-  if (responseLen > 256) responseLen = 256;
-  
-  for (size_t i = 0; i < responseLen; i++) {
-    String byteStr = hexResp.substring(i * 2, i * 2 + 2);
-    response[i] = (uint8_t)strtol(byteStr.c_str(), nullptr, 16);
+  String hexReply = responseText.substring(marker + 4);
+  hexReply.trim();
+  size_t hexLength = 0;
+  while (hexLength < hexReply.length() && isxdigit((unsigned char)hexReply[hexLength])) ++hexLength;
+  if (hexLength < 10 || (hexLength & 1) != 0) {
+    lastError = "Invalid or incomplete Modbus hex payload";
+    return false;
   }
-  
+  responseLen = hexLength / 2;
+  if (responseLen > 256 || (responseLen != expectedBytes && responseLen != 5)) {
+    lastError = "Unexpected Modbus payload length: " + String(responseLen);
+    return false;
+  }
+  for (size_t i = 0; i < responseLen; ++i) {
+    char byteText[3] = {hexReply[i * 2], hexReply[i * 2 + 1], 0};
+    char* end = nullptr;
+    const long value = strtol(byteText, &end, 16);
+    if (!end || *end != '\0') {
+      lastError = "Non-hex character in Modbus payload";
+      return false;
+    }
+    response[i] = (uint8_t)value;
+  }
   return true;
 }
 
@@ -225,7 +280,15 @@ bool BleWibleTransport::readHoldingRegisters(uint16_t startAddr, uint16_t count,
   }
   
   if (response[1] & 0x80) {
-    // Exception response
+    if (responseLen != 5 || response[1] != 0x83) {
+      lastError = "Malformed Modbus exception response";
+      return false;
+    }
+    const uint16_t recv = (uint16_t)response[3] | ((uint16_t)response[4] << 8);
+    if (calculateCRC16(response, 3) != recv) {
+      lastError = "BLE exception CRC mismatch";
+      return false;
+    }
     lastError = "Modbus exception: " + String(response[2]);
     return false;
   }
@@ -236,6 +299,15 @@ bool BleWibleTransport::readHoldingRegisters(uint16_t startAddr, uint16_t count,
   }
   
   uint8_t byteCount = response[2];
+  if (responseLen != (size_t)(3 + byteCount + 2)) {
+    lastError = "BLE Modbus response length mismatch";
+    return false;
+  }
+  const uint16_t recv = (uint16_t)response[responseLen - 2] | ((uint16_t)response[responseLen - 1] << 8);
+  if (calculateCRC16(response, responseLen - 2) != recv) {
+    lastError = "BLE Modbus response CRC mismatch";
+    return false;
+  }
   if (byteCount != count * 2) {
     lastError = "Unexpected byte count: " + String(byteCount);
     return false;
@@ -295,8 +367,13 @@ bool BleWibleTransport::writeMultipleRegisters(uint16_t startAddr, const uint16_
   }
   
   // Parse write response
-  if (responseLen < 6) {
-    lastError = "Write response too short";
+  if (responseLen != 8) {
+    lastError = "Write response length mismatch";
+    return false;
+  }
+  const uint16_t recv = (uint16_t)response[responseLen - 2] | ((uint16_t)response[responseLen - 1] << 8);
+  if (calculateCRC16(response, responseLen - 2) != recv) {
+    lastError = "BLE write response CRC mismatch";
     return false;
   }
   
@@ -318,6 +395,7 @@ bool BleWibleTransport::writeMultipleRegisters(uint16_t startAddr, const uint16_
 }
 
 void BleWibleTransport::disconnect() {
+  if (activeInstance == this) activeInstance = nullptr;
   if (client && client->isConnected()) {
     if (!keepConnected) {
       client->disconnect();
@@ -335,6 +413,10 @@ void BleWibleTransport::disconnect() {
   writeChar = nullptr;
   notifyChar = nullptr;
   connected = false;
+  portENTER_CRITICAL(&responseMux);
+  responseComplete = true;
+  portEXIT_CRITICAL(&responseMux);
+  if (responseSemaphore) xSemaphoreGive(responseSemaphore);
 }
 
 uint16_t BleWibleTransport::calculateCRC16(const uint8_t* data, size_t len) {
