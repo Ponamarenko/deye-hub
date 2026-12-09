@@ -1,126 +1,122 @@
-"""
-Deye Hub Server - FastAPI приложение для мониторинга инверторов Deye
-"""
+"""FastAPI-приложение Deye Hub."""
 
-import asyncio
 import logging
-import uvicorn
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+import uvicorn
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.api.admin import admin_router
+from src.api.ingest import ingest_router
 from src.api.telemetry import telemetry_router
-from src.api.settings import settings_router
-from src.api.devices import devices_router
-from src.database.database import Database
-from src.mqtt.mqtt_client import MQTTClient
-from src.config.config import Settings
+from src.config import Settings, get_settings
+from src.database import Repository
+from src.security import admin_key_ok, hash_token
 
-# Настройка логирования
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# Глобальные переменные
-db = None
-mqtt_client = None
+OPEN_PATHS = {"/health", "/api/v1/ingest", "/", "/docs", "/openapi.json", "/redoc"}
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Запуск при старте
-    logger.info("Starting Deye Hub Server...")
-    
-    # Инициализация базы данных
-    global db
-    db = Database()
-    await db.connect()
-    await db.create_tables()
-    
-    # Инициализация MQTT
-    global mqtt_client
-    mqtt_client = MQTTClient()
-    await mqtt_client.connect()
-    
-    logger.info("Server started successfully")
-    
-    yield
-    
-    # Остановка при завершении
-    logger.info("Shutting down Deye Hub Server...")
-    if mqtt_client:
-        await mqtt_client.disconnect()
-    if db:
-        await db.disconnect()
 
-# Создание FastAPI приложения
-app = FastAPI(
-    title="Deye Hub API",
-    description="API для мониторинга и управления инверторами Deye",
-    version="1.0.0",
-    lifespan=lifespan
-)
+def create_app(settings: Settings | None = None, repo: Repository | None = None) -> FastAPI:
+    cfg = settings or get_settings()
 
-# Настройка CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # В продакшене настроить конкретные домены
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        cfg.check()
+        app.state.settings = cfg
+        app.state.repo = repo
 
-# Подключение роутеров
-app.include_router(telemetry_router, prefix="/api/v1", tags=["telemetry"])
-app.include_router(settings_router, prefix="/api/v1", tags=["settings"])
-app.include_router(devices_router, prefix="/api/v1", tags=["devices"])
+        if app.state.repo is None and cfg.database_url:
+            app.state.repo = Repository(cfg.database_url)
+            await app.state.repo.connect()
+            logger.info("database connected")
 
-# Статические файлы
-app.mount("/static", StaticFiles(directory="src/web/static"), name="static")
+        logger.info("server started")
+        yield
 
-# Основные эндпоинты
-@app.get("/")
-async def root():
-    return {"message": "Deye Hub API", "version": "1.0.0"}
+        if app.state.repo is not None and repo is None:
+            await app.state.repo.close()
+        logger.info("server stopped")
 
-@app.get("/health")
-async def health_check():
-    return {
-        "status": "healthy",
-        "database": db and db.is_connected(),
-        "mqtt": mqtt_client and mqtt_client.is_connected()
-    }
+    app = FastAPI(title="Deye Hub API", version="1.0.0", lifespan=lifespan)
+    app.state.settings = cfg
+    app.state.repo = repo
 
-@app.websocket("/ws/{device_id}")
-async def websocket_endpoint(websocket, device_id: str):
-    """
-    WebSocket для реальных обновлений телеметрии
-    """
-    try:
+    origins = cfg.origins()
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials="*" not in origins,
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-Admin-Key", "X-Device-Id"],
+        )
+
+    @app.middleware("http")
+    async def require_auth(request: Request, call_next):
+        path = request.url.path
+        if not path.startswith("/api") and not path.startswith("/ws"):
+            return await call_next(request)
+        if path in OPEN_PATHS or path.startswith("/api/admin"):
+            return await call_next(request)
+
+        state = request.app.state
+        if admin_key_ok(request.headers.get("x-admin-key"), state.settings.admin_api_key):
+            return await call_next(request)
+
+        auth = request.headers.get("authorization", "")
+        if state.repo is not None and auth.lower().startswith("bearer "):
+            token = auth.split(None, 1)[1].strip()
+            device = await state.repo.find_device_by_token_hash(hash_token(token))
+            if device and not device.get("disabled"):
+                return await call_next(request)
+
+        return JSONResponse(status_code=401, content={"detail": "authentication required"})
+
+    app.include_router(ingest_router, prefix="/api/v1", tags=["ingest"])
+    app.include_router(admin_router, prefix="/api", tags=["admin"])
+    app.include_router(telemetry_router, prefix="/api/v1", tags=["telemetry"])
+
+    static_dir = Path(__file__).resolve().parent / "web" / "static"
+    if static_dir.is_dir():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @app.get("/")
+    async def root():
+        return {"message": "Deye Hub API", "version": "1.0.0"}
+
+    @app.get("/health")
+    async def health():
+        connected = getattr(app.state.repo, "pool", None) is not None
+        return {"status": "healthy", "database": connected}
+
+    @app.websocket("/ws/{device_id}")
+    async def websocket_endpoint(websocket: WebSocket, device_id: str):
+        state = websocket.app.state
+        if not admin_key_ok(websocket.headers.get("x-admin-key"), state.settings.admin_api_key):
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
-        
-        # Подписка на MQTT топики для устройства
-        await mqtt_client.subscribe_device_telemetry(device_id, websocket)
-        
-        # Ожидание сообщений
-        while True:
-            message = await websocket.receive_text()
-            # Обработка сообщений от клиента при необходимости
-            
-    except Exception as e:
-        logger.error(f"WebSocket error for device {device_id}: {e}")
-    finally:
-        await mqtt_client.unsubscribe_device_telemetry(device_id)
+        try:
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            logger.info("websocket closed: %s", device_id)
+
+    return app
+
+
+app = create_app()
 
 if __name__ == "__main__":
-    settings = Settings()
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=settings.debug,
-        log_level="info"
-    )
+    settings = get_settings()
+    uvicorn.run("src.main:app", host=settings.host, port=settings.port)

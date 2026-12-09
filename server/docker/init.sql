@@ -1,37 +1,23 @@
--- Инициализация TimescaleDB для Deye Hub
-
--- Создание расширения TimescaleDB
+-- Первичная инициализация TimescaleDB. Таблицы создаёт миграция приложения,
+-- но этот файл выполняется при первом старте контейнера.
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
--- Настройка гипертаблицы для телеметрии
--- Таблица создается в приложении, здесь только базовая структура
+CREATE TABLE IF NOT EXISTS devices (
+    device_id   TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen   TIMESTAMPTZ,
+    fw          TEXT,
+    disabled    BOOLEAN NOT NULL DEFAULT FALSE
+);
 
--- Создание пользователя и базы данных (если нужно)
--- Это уже делается в docker-compose.yml через переменные окружения
-
--- Настройка retention policy (опционально)
--- SELECT add_retention_policy('telemetry', INTERVAL '7 days');
-
--- Настройка compression (опционально)
--- SELECT add_compression_policy('telemetry');
-
--- Создание view для удобства работы с данными
-CREATE OR REPLACE VIEW v_latest_telemetry AS
-SELECT DISTINCT ON (device_id) *
-FROM telemetry
-ORDER BY device_id, time DESC;
-
--- Создание view для статистики
-CREATE OR REPLACE VIEW v_telemetry_stats AS
-SELECT 
-    device_id,
-    COUNT(*) as data_points,
-    MIN(time) as first_timestamp,
-    MAX(time) as last_timestamp,
-    AVG(pv1_w) as avg_pv1_power,
-    AVG(pv2_w) as avg_pv2_power,
-    AVG(battery_soc) as avg_battery_soc,
-    AVG(grid_power_w) as avg_grid_power,
-    AVG(load_power_w) as avg_load_power
-FROM telemetry
-GROUP BY device_id;
+CREATE TABLE IF NOT EXISTS ingest_log (
+    id          BIGSERIAL PRIMARY KEY,
+    device_id   TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+    boot_id     TEXT NOT NULL,
+    seq         BIGINT NOT NULL,
+    kind        TEXT NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (device_id, boot_id, seq)
+);

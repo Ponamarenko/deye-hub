@@ -234,3 +234,37 @@ X-Device-Id: {device_id}
 - `GET /api/writes` — последние 16 записей (ts, addr, value, ok, error).
 - `POST /api/rotate_token` — генерирует новый `ingest_token` и сохраняет в конфиг;
   не забудьте обновить токен на сервере.
+
+### Пример проверки сервера вручную (curl)
+
+```bash
+TOKEN="<токен устройства из /api/admin/devices>"
+
+curl -sS -X POST "https://deye.example.com/api/v1/ingest" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Device-Id: deye-1A2B3C" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "device_id": "deye-1A2B3C",
+    "fw": "1.2.5",
+    "boot_id": "9F3C21A7",
+    "seq": 128,
+    "ts": 1765180800,
+    "ts_quality": "ntp",
+    "kind": "telemetry",
+    "uptime_ms": 734512,
+    "telemetry": {
+      "inverter_sn": 2507245705,
+      "pv": {"pv1_w": 1200.0, "today_kwh": 3.2},
+      "battery": {"soc": 81.0},
+      "grid": {"power_w": -120.0},
+      "load": {"power_w": 300.0}
+    }
+  }'
+```
+
+- `{"ok":true,"dup":false}` — запись принята.
+- `{"ok":true,"dup":true}` — повтор по `(device_id, boot_id, seq)`.
+- 401 — нет или неверный токен; 403 — чужой `X-Device-Id`; 413 — тело больше 64 КБ; 422 — битый JSON или поля.
+
+Полная инструкция по развёртыванию: [DEPLOY.md](DEPLOY.md).

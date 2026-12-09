@@ -165,3 +165,8 @@ docs/api/
 docker-compose.override.yml
 # Reverse-engineering dumps (vendor binaries, not for publishing)
 reverse/
+
+# Server secrets
+server/docker/mosquitto.passwd
+server/docker/ssl/
+server/docker/letsencrypt/

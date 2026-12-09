@@ -2,29 +2,19 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Установка зависимостей
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
-    g++ \
-    postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
-# Копирование requirements
 COPY requirements.txt .
-
-# Установка Python зависимостей
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Копирование кода приложения
 COPY src/ ./src/
-COPY config/ ./config/
+COPY database/ ./database/
 
-# Создание директорий для данных
-RUN mkdir -p /app/data /app/logs
-
-# Переменные окружения
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 
-# Запуск приложения
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+EXPOSE 8000
+
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
