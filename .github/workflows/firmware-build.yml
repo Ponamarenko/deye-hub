@@ -1,0 +1,42 @@
+name: ESP32-S3 firmware build
+
+on:
+  push:
+    branches:
+      - main
+      - "firmware/**"
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware-build.yml"
+  pull_request:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+      - name: Build ESP32-S3 firmware
+        working-directory: firmware
+        run: pio run -e esp32-s3-supermini
+      - name: Upload firmware build artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deye-hub-esp32-s3-${{ github.sha }}
+          path: firmware/.pio/build/esp32-s3-supermini/firmware.bin
+          if-no-files-found: error
+          retention-days: 14
