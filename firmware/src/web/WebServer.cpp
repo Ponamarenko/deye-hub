@@ -339,11 +339,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       <div class="tab-pane hidden" id="pane-service">
       <fieldset class="section">
         <legend>Служебные страницы</legend>
-        <button type="button" class="btn-secondary" onclick="location.href='/control'">Управление инвертором</button>
         <button type="button" class="btn-secondary" onclick="location.href='/status'">Состояние устройства (/status)</button>
         <button type="button" class="btn-secondary" onclick="location.href='/api/live'">Живые данные (/api/live)</button>
-        <button type="button" class="btn-secondary" onclick="location.href='/api/writes'">Журнал записей (/api/writes)</button>
-        <button type="button" class="btn-secondary" onclick="location.href='/api/settings'">Настройки (JSON)</button>
         <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
         <button type="button" class="btn-secondary" onclick="location.href='/ota/status'">Раздел прошивки (/ota/status)</button>
         <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
@@ -730,12 +727,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
-  server.on("/control", HTTP_GET, [this]() { handleControl(); });
-  server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
-  server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
-  server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
-  server.on("/api/write", HTTP_POST, [this]() { handleApiWrite(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
