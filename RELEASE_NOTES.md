@@ -68,3 +68,9 @@ python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
 - Исправлены типы: `battery_power_w`, `battery_current_a`, `pv1_w`, `pv2_w` — знаковые (int16); ток батареи — масштаб авто 0.01/0.1.
 - Удалён дубликат записи 0x0118; исправлено число регистров (55) и статистика.
 - Исправлены decode-функции и примеры (parse_telemetry.py, README).
+
+## Docs: modbus-registers — дополнительные исправления
+- Удалён дубликат строки 0x0118 в `README.md` (теперь один раз, как в JSON/CSV/MODBUS_MAP).
+- Исправлен CSV: поле `address_dec` "78,80" для `total_import_kwh` заключено в кавычки; все поля с запятыми корректно квотированы (CSV теперь парсится).
+- Уточнён `total_import_kwh` (0x004E + 0x0050, несмежные регистры, пропускает 0x004F) в SCALING.md.
+- `parse_telemetry.py`: знаковые int16 для power-регистров и battery_current; battery_current — знаковое значение.

@@ -27,7 +27,7 @@
 | 0x00AC | ct_power_w | int16 | model-dependent | `raw * scale` | W |
 | 0x004C | today_import_kwh | U16 | 0.1 | `raw * 0.1` | kWh |
 | 0x004D | today_export_kwh | U16 | 0.1 | `raw * 0.1` | kWh |
-| 0x004E-0x0050 | total_import_kwh | U32 | 0.1 | `(regs[1]<<16 | regs[0]) * 0.1` | kWh |
+| 0x004E, 0x0050 | total_import_kwh | U32 | 0.1 | `(reg_0x0050 << 16) | reg_0x004E) * 0.1` (skips 0x004F freq) | kWh |
 | 0x0051-0x0052 | total_export_kwh | U32 | 0.1 | `(regs[1]<<16 | regs[0]) * 0.1` | kWh |
 | 0x009C | load_voltage_v | U16 | 0.1 | `raw * 0.1` | V |
 | 0x00AF | inverter_w | int16 | 1 | `raw` | W |
@@ -82,7 +82,7 @@ def read_u32(client, addr):
     return (r.registers[1] << 16) | r.registers[0]
 ```
 
-Addresses: 0x0060-0x0061, 0x0048-0x0049, 0x004A-0x004B, 0x004E-0x0050, 0x0051-0x0052
+Addresses: 0x0060-0x0061, 0x0048-0x0049, 0x004A-0x004B, 0x004E+0x0050 (non-consecutive, skips 0x004F), 0x0051-0x0052
 
 ### U64 (4 registers, low-word first)
 ```python

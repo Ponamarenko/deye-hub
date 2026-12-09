@@ -15,15 +15,15 @@ TELEMETRY_REGISTERS = {
     "pv1_current": (0x006E, 1, 0.1, "A"),
     "pv2_voltage": (0x006F, 1, 0.1, "V"),
     "pv2_current": (0x0070, 1, 0.1, "A"),
-    "pv1_power": (0x00BA, 1, 1, "W"),
-    "pv2_power": (0x00BB, 1, 1, "W"),
+    "pv1_power": (0x00BA, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16
+    "pv2_power": (0x00BB, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16
     "pv_today": (0x006C, 1, 0.1, "kWh"),
     "pv_total": (0x0060, 2, 0.1, "kWh"),  # U32
     
     # Battery
     "battery_voltage": (0x00B7, 1, 0.01, "V"),
-    "battery_current": (0x00BF, 1, 0.01, "A"),
-    "battery_power": (0x00BE, 1, 1, "W"),
+    "battery_current": (0x00BF, 1, 0.01, "A", lambda x: (x if x < 32768 else x - 65536) * 0.01),  # int16, signed; scale auto 0.01/0.1 (default 0.01)
+    "battery_power": (0x00BE, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16
     "battery_soc": (0x00B8, 1, 1, "%"),
     "battery_temp": (0x00B6, 1, 0.1, "°C", lambda x: (x - 1000) * 0.1),
     "battery_charge_today": (0x0046, 1, 0.1, "kWh"),
@@ -32,8 +32,8 @@ TELEMETRY_REGISTERS = {
     # Grid
     "grid_voltage": (0x0096, 1, 0.1, "V"),
     "grid_frequency": (0x004F, 1, 0.01, "Hz"),
-    "grid_power": (0x00A9, 1, 1, "W"),  # scale model-dependent
-    "grid_ct_power": (0x00AC, 1, 1, "W"),
+    "grid_power": (0x00A9, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16; scale model-dependent (1 or 10)
+    "grid_ct_power": (0x00AC, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16; scale model-dependent
     "grid_import_today": (0x004C, 1, 0.1, "kWh"),
     "grid_export_today": (0x004D, 1, 0.1, "kWh"),
     "grid_import_total": (0x004E, 3, 0.1, "kWh"),  # U32 (low word at 0x004E, high at 0x0050)
@@ -41,8 +41,8 @@ TELEMETRY_REGISTERS = {
     
     # Load
     "load_voltage": (0x009C, 1, 0.1, "V"),
-    "load_inverter_power": (0x00AF, 1, 1, "W"),
-    "load_power": (0x00B2, 1, 1, "W"),
+    "load_inverter_power": (0x00AF, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16
+    "load_power": (0x00B2, 1, 1, "W", lambda x: x if x < 32768 else x - 65536),  # int16; scale model-dependent
     "load_today": (0x0054, 1, 0.1, "kWh"),
     
     # Temperatures

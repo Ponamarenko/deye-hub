@@ -90,7 +90,6 @@
 | 0x00F4 | 244 | work_mode | work_mode | U16 (0/1/2) | 1 |  | R/W | Work Mode | 0=Sell, 1=Load, 2=CT |
 | 0x00F5 | 245 | max_sell_w | max_sell_power | U16 | 1 | W | R/W | Work Mode | Лимит продажи (0..30000) |
 | 0x0125 | 293 | grid_peak_shaving_power | grid_peak_shaving_power | U16 | 1 | W | W | Work Mode | Лимит пикового сглаживания (0..30000) |
-| 0x0118 | 280 | grid_peak_shaving | grid_peak_shaving | U16 (0/1) | 1 |  | W | Work Mode | Вкл. пиковое сглаживание (только запись) |
 
 ## 🔧 Scaling Formulas
 
