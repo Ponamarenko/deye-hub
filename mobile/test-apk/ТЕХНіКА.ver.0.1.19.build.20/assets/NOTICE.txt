@@ -1,0 +1,75 @@
+ТЕХНіКА 0.1.19
+Copyright (c) 2026 Олександр Грудка · канал ТЕХНіКА.
+
+Adapted main LCD geometry/art from Deye · LCD ТЕХНіКА, source checkpoint 0.9.20.
+https://github.com/hrudkaav/deye-lcd-tehnika
+Ice palette adapted from Home Assistant LCD Alpha 0.8.50, Git blob d60643b9ff95690980c9e75cf90ea0e32c11e223.
+Changes: standalone read-only renderer, no settings editor, history or HA calls. CC BY-NC-SA 4.0.
+
+Read profile numeric subset and expanded read-only entity definitions: https://github.com/davidrapan/ha-solarman
+Snapshot 84982c5be1cda2c9642d87dd37e2bffd4aef6b83. MIT.
+V5 framing: https://github.com/jmccrohan/pysolarmanv5. MIT.
+
+=== lcd-LICENSE ===
+Deye · LCD ТЕХНіКА
+Copyright (c) 2026 канал «ТЕХНіКА» (https://www.youtube.com/@TEXHiKA2024)
+
+This work is licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License
+(CC BY-NC-SA 4.0).
+
+You are free to:
+  - Share — copy and redistribute the material in any medium or format;
+  - Adapt — remix, transform, and build upon the material.
+
+Under the following terms:
+  - Attribution — you must give appropriate credit to «ТЕХНіКА», provide a
+    link to the license and to this repository, and indicate if changes
+    were made.
+  - NonCommercial — you may not use the material for commercial purposes.
+  - ShareAlike — if you remix, transform, or build upon the material, you
+    must distribute your contributions under the same license.
+
+This is a human-readable summary. The full legal text of the license:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+Ця робота поширюється за ліцензією Creative Commons «Зазначення авторства —
+Некомерційна — Поширення на тих самих умовах» 4.0 Міжнародна (CC BY-NC-SA 4.0).
+Повний текст: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.uk
+
+
+=== profiles-LICENSE ===
+MIT License
+
+Copyright © 2024 David Rapan <david@rapan.cz> and Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+=== transport-LICENSE ===
+Copyright (c) 2021 Jonathan McCrohan <jmccrohan@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
