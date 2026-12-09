@@ -8,13 +8,13 @@
 | 0x006E | pv1_a | U16 | 0.1 | `raw * 0.1` | A |
 | 0x006F | pv2_v | U16 | 0.1 | `raw * 0.1` | V |
 | 0x0070 | pv2_a | U16 | 0.1 | `raw * 0.1` | A |
-| 0x00BA | pv1_w | U16 | 1 | `raw` | W |
-| 0x00BB | pv2_w | U16 | 1 | `raw` | W |
+| 0x00BA | pv1_w | int16 | 1 | `raw` | W |
+| 0x00BB | pv2_w | int16 | 1 | `raw` | W |
 | 0x006C | pv_today_kwh | U16 | 0.1 | `raw * 0.1` | kWh |
 | 0x0060-0x0061 | pv_total_kwh | U32 | 0.1 | `(regs[1]<<16 | regs[0]) * 0.1` | kWh |
 | 0x00B7 | battery_voltage_v | U16 | 0.01 | `raw * 0.01` | V |
-| 0x00BF | battery_current_a | U16 | 0.01 | `raw * 0.01` | A |
-| 0x00BE | battery_power_w | U16 | 1 | `raw` (sign from battery_status) | W |
+| 0x00BF | battery_current_a | int16 | 0.01/0.1 (auto) | `raw * scale` | A |
+| 0x00BE | battery_power_w | int16 | 1 | `raw` | W |
 | 0x00B8 | battery_soc | U16 | 1 | `raw` | % |
 | 0x00B6 | battery_temp_c | U16 | 0.1 | `(raw - 1000) * 0.1` | °C |
 | 0x0046 | today_charge_kwh | U16 | 0.1 | `raw * 0.1` | kWh |
