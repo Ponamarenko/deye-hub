@@ -8,6 +8,7 @@
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
+#include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
 
@@ -156,7 +157,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <div>
             <label for="ble_mac">MAC адрес BLE логгера</label>
             <input type="text" id="ble_mac" name="ble_mac" placeholder="A4:C1:38:XX:XX:XX">
-            <div class="help">Оставьте пустым для автопоиска по имени AP_*</div>
+            <button type="button" class="btn-secondary" id="bleDiscoverBtn" onclick="discoverBleLogger()">Найти BLE логгер</button>
+            <div class="help" id="bleDiscoverMsg">Сканирует BLE до 5 секунд. При успехе заполнит MAC и имя.</div>
           </div>
           <div class="checkbox">
             <input type="checkbox" id="ble_keep" name="ble_keep_connected" value="1">
@@ -406,6 +408,22 @@ async function discoverLogger(){
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
   btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
+}
+
+async function discoverBleLogger(){
+  const btn=document.getElementById('bleDiscoverBtn');
+  const msg=document.getElementById('bleDiscoverMsg');
+  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
+  try{
+    const r=await fetch('/api/ble/discover'); const d=await r.json();
+    if(d.found){
+      document.getElementById('ble_mac').value=d.mac;
+      msg.textContent='Найден BLE логгер '+d.mac+(d.name?', имя '+d.name:'')+'. Проверьте и сохраните.';
+    } else {
+      msg.textContent='BLE логгер не найден: '+(d.error||'нет ответа')+'. Включите логгер и попробуйте снова.';
+    }
+  }catch(e){ msg.textContent='Ошибка запроса: '+e; }
+  btn.disabled=false; btn.textContent='Найти BLE логгер';
 }
 
 // Form submission feedback
@@ -729,6 +747,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
@@ -1301,6 +1320,29 @@ void WebServerManager::handleApiDiscover() {
   doc["mac"] = r.mac;
   doc["replies"] = r.replies;
   doc["error"] = r.error;
+
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiBleDiscover() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  String mac, name;
+  bool found = BleWibleTransport::discover(mac, name, 5000);
+
+  StaticJsonDocument<256> doc;
+  doc["found"] = found;
+  doc["mac"] = mac;
+  doc["name"] = name;
+  doc["error"] = found ? "" : "no BLE logger found";
 
   String out;
   serializeJson(doc, out);
