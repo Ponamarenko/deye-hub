@@ -25,15 +25,19 @@ private:
   static constexpr const char* WRITE_UUID_2 = "0000fec7-0000-1000-8000-00805f9b34fb";
   static constexpr const char* NOTIFY_UUID_2 = "0000fed6-0000-1000-8000-00805f9b34fb";
   
-  // Response buffer for fragmented notifications
-  String responseBuffer;
-  size_t expectedResponseLen = 0;
+  // Bounded response assembly. BLE notifications may split one AT/Modbus reply.
+  static constexpr size_t RESPONSE_BUFFER_SIZE = 768;
+  char responseBuffer[RESPONSE_BUFFER_SIZE] = {};
+  volatile size_t responseLength = 0;
+  volatile size_t expectedResponseLen = 0; // Modbus bytes expected inside +ok=<HEX>
   SemaphoreHandle_t responseSemaphore = nullptr;
-  bool responseComplete = false;
+  volatile bool responseComplete = false;
+  portMUX_TYPE responseMux = portMUX_INITIALIZER_UNLOCKED;
+  static BleWibleTransport* activeInstance;
   
   // Internal methods
   bool discoverServices();
-  bool sendATCommand(const String& cmd, String& response, uint32_t timeoutMs = 5000);
+  bool sendATCommand(const String& cmd, String& response, uint32_t timeoutMs = 5000, size_t expectedBinaryResponseLen = 0);
   bool sendModbusFrame(const uint8_t* frame, size_t frameLen, uint8_t* response, size_t& responseLen);
   static void notifyCallback(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool isNotify);
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
