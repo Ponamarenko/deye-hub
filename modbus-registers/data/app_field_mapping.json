@@ -102,7 +102,7 @@
   "pv1_power": {
     "address_hex": "0x00BA",
     "address_dec": 186,
-    "type": "U16",
+    "type": "int16",
     "scale": 1,
     "unit": "W",
     "access": "R",
@@ -112,7 +112,7 @@
   "pv2_power": {
     "address_hex": "0x00BB",
     "address_dec": 187,
-    "type": "U16",
+    "type": "int16",
     "scale": 1,
     "unit": "W",
     "access": "R",
@@ -152,17 +152,17 @@
   "battery_current": {
     "address_hex": "0x00BF",
     "address_dec": 191,
-    "type": "U16",
-    "scale": 0.01,
+    "type": "int16",
+    "scale": "0.01/0.1 (auto)",
     "unit": "A",
     "access": "R",
     "category": "Battery",
-    "description": "Ток батареи (знак по battery_status)"
+    "description": "Ток батареи (знаковый, масштаб авто)"
   },
   "battery_power": {
     "address_hex": "0x00BE",
     "address_dec": 190,
-    "type": "U16",
+    "type": "int16",
     "scale": 1,
     "unit": "W",
     "access": "R",

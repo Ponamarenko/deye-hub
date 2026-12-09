@@ -208,11 +208,11 @@
       "name_fw": "battery_current_a",
       "name_app": "battery_current",
       "type": "int16",
-      "scale": "0.01 or 0.1 (auto)",
+      "scale": "0.01/0.1 (auto)",
       "unit": "A",
       "access": "R",
       "category": "Battery",
-      "description": "Ток батареи (знак по battery_status)"
+      "description": "Ток батареи (знаковый, масштаб авто)"
     },
     {
       "address_hex": "0x00BE",

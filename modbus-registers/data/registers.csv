@@ -15,7 +15,7 @@ address_hex,address_dec,name_fw,name_app,type,scale,unit,access,category,descrip
 0x006C,108,pv_today_kwh,pv_today,U16,0.1,kWh,R,PV,Генерация за сегодня
 0x0060-0x0061,96-97,pv_total_kwh,pv_total,U32,0.1,kWh,R,PV,Общая генерация (hi<<16 | lo)
 0x00B7,183,battery_voltage_v,battery_voltage,U16,0.01,V,R,Battery,Напряжение батареи
-0x00BF,191,battery_current_a,battery_current,int16,0.01 or 0.1 (auto),A,R,Battery,Ток батареи (знак по battery_status)
+0x00BF,191,battery_current_a,battery_current,int16,0.01/0.1 (auto),A,R,Battery,"Ток батареи (знаковый, масштаб авто)"
 0x00BE,190,battery_power_w,battery_power,int16,1,W,R,Battery,"Мощность батареи (− заряд, + разряд)"
 0x00B8,184,battery_soc,soc,U16,1,%,R,Battery,Заряд (State of Charge)
 0x00B6,182,battery_temp_c,battery_temp,U16,0.1,°C,R,Battery,Температура батареи: (raw-1000)*0.1
