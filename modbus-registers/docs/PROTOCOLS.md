@@ -7,7 +7,8 @@
 - **Function Codes**:
   - `0x03` — Read Holding Registers (all telemetry + settings)
   - `0x10` — Write Multiple Registers (whitelisted settings only)
-- **Byte Order**: Big-endian
+- **Byte Order**: Big-endian (within a 16-bit word)
+- **Word Order (U32/U64)**: Low-word first (register N = low, N+1 = high)
 - **Register addressing**: 0-based (0x0000 = register 0)
 
 ### Read Request (FC 0x03)
@@ -103,7 +104,7 @@ End:     0x0D 0x0A
 1. **Write returns 0x02** — Address not in WriteGuard whitelist
 2. **Read returns 0x00 values** — Inverter not responding / wrong Unit ID
 3. **Scale wrong** — Check model-specific scale for power registers
-4. **U32/U64 word order** — Firmware uses hi-word first (big-endian words)
+4. **U32/U64 word order** — Firmware uses low-word first
 
 ## Security Notes
 

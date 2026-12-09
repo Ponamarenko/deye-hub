@@ -6,13 +6,13 @@
 - Android app `ua.tehnika.monitor` (ТЕХНІКА) — logical field names mapping
 
 ## 📋 Quick Stats
-- **Total registers**: 62
-- **Read-only (FC 0x03)**: 46
-- **Read/Write (FC 0x10)**: 16
+- **Total registers**: 55
+- **Read-only (FC 0x03)**: 39
+- **Writable (FC 0x10)**: 16 (R/W 14, W-only 2)
 - **Protocol**: Modbus TCP (port 8899/502) / SolarMan V5
 - **Unit ID**: 1 (default)
 - **Byte order**: Big-endian
-- **Word order (U32/U64)**: Hi-word first (register N = high, N+1 = low)
+- **Word order (U32/U64)**: Low-word first (register N = low, N+1 = high)
 
 ## 📁 Repository Structure
 ```
@@ -37,8 +37,8 @@
 |---|---|---|---|---|---|---|---|---|---|
 | 0x0000 | 0 | device_type | - | U16 | 1 |  | R | Device Info | Тип устройства |
 | 0x0003-0x0007 | 3-7 | serial | inverter_sn | 5xU16 ASCII | 1 |  | R | Device Info | Серийный номер (10 символов) |
-| 0x003B | 59 | status | state | U16 (0..4) | 1 |  | R | Status | 0=Off, 1=On, 2=Fault, 3=Warning, 4=Standby |
-| 0x00BD | 189 | battery_status | battery_state | U16 (0/1/2) | 1 |  | R | Status | 0=Standby, 1=Charge, 2=Discharge |
+| 0x003B | 59 | status | state | U16 (0..4) | 1 |  | R | Status | 0=standby, 1=self_test, 2=normal, 3=alarm, 4=fault |
+| 0x00BD | 189 | battery_status | battery_state | U16 (0/1/2) | 1 |  | R | Status | 0=charge, 1=standby, 2=discharge |
 | 0x00C2 | 194 | grid_relay | grid_connected | Bit 0 | 1 |  | R | Status | Реле сети (0=отключено, 1=подключено) |
 | 0x00F8 | 248 | tou_enabled | time_of_use | Bit 0 | 1 |  | R/W | Status | Time of Use включен |
 | 0x0118 | 280 | grid_peak_shaving | grid_peak_shaving | U16 (0/1) | 1 |  | W | Status | Вкл. пиковое сглаживание (только запись) |
@@ -46,13 +46,13 @@
 | 0x006E | 110 | pv1_a | pv1_current | U16 | 0.1 | A | R | PV | Ток PV1 |
 | 0x006F | 111 | pv2_v | pv2_voltage | U16 | 0.1 | V | R | PV | Напряжение PV2 |
 | 0x0070 | 112 | pv2_a | pv2_current | U16 | 0.1 | A | R | PV | Ток PV2 |
-| 0x00BA | 186 | pv1_w | pv1_power | U16 | 1 | W | R | PV | Мощность PV1 |
-| 0x00BB | 187 | pv2_w | pv2_power | U16 | 1 | W | R | PV | Мощность PV2 |
+| 0x00BA | 186 | pv1_w | pv1_power | int16 | 1 | W | R | PV | Мощность PV1 |
+| 0x00BB | 187 | pv2_w | pv2_power | int16 | 1 | W | R | PV | Мощность PV2 |
 | 0x006C | 108 | pv_today_kwh | pv_today | U16 | 0.1 | kWh | R | PV | Генерация за сегодня |
 | 0x0060-0x0061 | 96-97 | pv_total_kwh | pv_total | U32 | 0.1 | kWh | R | PV | Общая генерация (hi<<16 \| lo) |
 | 0x00B7 | 183 | battery_voltage_v | battery_voltage | U16 | 0.01 | V | R | Battery | Напряжение батареи |
-| 0x00BF | 191 | battery_current_a | battery_current | U16 | 0.01 | A | R | Battery | Ток батареи (знак по battery_status) |
-| 0x00BE | 190 | battery_power_w | battery_power | U16 | 1 | W | R | Battery | Мощность батареи (− заряд, + разряд) |
+| 0x00BF | 191 | battery_current_a | battery_current | int16 | 0.01/0.1 (auto) | A | R | Battery | Ток батареи (знаковый, масштаб авто) |
+| 0x00BE | 190 | battery_power_w | battery_power | int16 | 1 | W | R | Battery | Мощность батареи (− заряд, + разряд) |
 | 0x00B8 | 184 | battery_soc | soc | U16 | 1 | % | R | Battery | Заряд (State of Charge) |
 | 0x00B6 | 182 | battery_temp_c | battery_temp | U16 | 0.1 | °C | R | Battery | Температура батареи: (raw-1000)*0.1 |
 | 0x0046 | 70 | today_charge_kwh | battery_charge_today | U16 | 0.1 | kWh | R | Battery | Заряд за сегодня |
@@ -158,7 +158,7 @@ pv1_v = result.registers[0] * 0.1
 
 # Read U32 total PV energy (0x0060-0x0061)
 result = client.read_holding_registers(address=0x0060, count=2, slave=1)
-pv_total = ((result.registers[0] << 16) | result.registers[1]) * 0.1
+pv_total = ((result.registers[1] << 16) | result.registers[0]) * 0.1
 
 # Write max charge current (0x00D2) - 50A
 client.write_register(address=0x00D2, value=50, slave=1)

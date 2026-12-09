@@ -17,7 +17,7 @@
     "unit": "",
     "access": "R",
     "category": "Status",
-    "description": "0=Off, 1=On, 2=Fault, 3=Warning, 4=Standby"
+    "description": "0=standby, 1=self_test, 2=normal, 3=alarm, 4=fault"
   },
   "battery_state": {
     "address_hex": "0x00BD",
@@ -27,7 +27,7 @@
     "unit": "",
     "access": "R",
     "category": "Status",
-    "description": "0=Standby, 1=Charge, 2=Discharge"
+    "description": "0=charge, 1=standby, 2=discharge"
   },
   "grid_connected": {
     "address_hex": "0x00C2",

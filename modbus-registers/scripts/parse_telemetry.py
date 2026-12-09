@@ -36,7 +36,7 @@ TELEMETRY_REGISTERS = {
     "grid_ct_power": (0x00AC, 1, 1, "W"),
     "grid_import_today": (0x004C, 1, 0.1, "kWh"),
     "grid_export_today": (0x004D, 1, 0.1, "kWh"),
-    "grid_import_total": (0x004E, 2, 0.1, "kWh"),  # U32
+    "grid_import_total": (0x004E, 3, 0.1, "kWh"),  # U32 (low word at 0x004E, high at 0x0050)
     "grid_export_total": (0x0051, 2, 0.1, "kWh"),  # U32
     
     # Load
@@ -59,8 +59,8 @@ TELEMETRY_REGISTERS = {
     "fault_mask": (0x0067, 4, 1, ""),  # U64
 }
 
-STATUS_MAP = {0: "Off", 1: "On", 2: "Fault", 3: "Warning", 4: "Standby"}
-BATTERY_STATUS_MAP = {0: "Standby", 1: "Charging", 2: "Discharging"}
+STATUS_MAP = {0: "standby", 1: "self_test", 2: "normal", 3: "alarm", 4: "fault"}
+BATTERY_STATUS_MAP = {0: "charge", 1: "standby", 2: "discharge"}
 
 def read_register(client: ModbusTcpClient, addr: int, count: int, slave: int = 1) -> Optional[list]:
     """Read holding registers with error handling."""
@@ -74,12 +74,12 @@ def read_register(client: ModbusTcpClient, addr: int, count: int, slave: int = 1
         return None
 
 def decode_u32(regs: list) -> int:
-    """Decode U32 from 2 registers (hi-word first)."""
-    return (regs[0] << 16) | regs[1]
+    """Decode U32 from 2 registers (low-word first)."""
+    return (regs[1] << 16) | regs[0]
 
 def decode_u64(regs: list) -> int:
-    """Decode U64 from 4 registers (hi-word first)."""
-    return (regs[0] << 48) | (regs[1] << 32) | (regs[2] << 16) | regs[3]
+    """Decode U64 from 4 registers (low-word first)."""
+    return (regs[3] << 48) | (regs[2] << 32) | (regs[1] << 16) | regs[0]
 
 def parse_telemetry(host: str, port: int = 8899, unit_id: int = 1) -> Dict[str, Any]:
     client = ModbusTcpClient(host, port=port, timeout=5)
@@ -107,6 +107,9 @@ def parse_telemetry(host: str, port: int = 8899, unit_id: int = 1) -> Dict[str, 
             elif count == 2:
                 raw = decode_u32(regs)
                 value = raw * scale if scale != 1 else raw
+            elif count == 3:
+                raw = (regs[2] << 16) | regs[0]
+                value = raw * scale if scale != 1 else raw
             elif count == 4:
                 raw = decode_u64(regs)
                 value = raw
@@ -123,12 +126,7 @@ def parse_telemetry(host: str, port: int = 8899, unit_id: int = 1) -> Dict[str, 
             
             data[name] = {"value": value, "unit": unit, "raw": regs}
         
-        # Apply battery current sign based on battery_status
-        if data.get("battery_status", {}).get("value") == "Charging":
-            data["battery_current"]["value"] = -abs(data["battery_current"]["value"])
-        elif data.get("battery_status", {}).get("value") == "Discharging":
-            data["battery_current"]["value"] = abs(data["battery_current"]["value"])
-        
+        # Battery current is signed in the raw register (scale auto 0.01/0.1).
         return data
     
     finally:

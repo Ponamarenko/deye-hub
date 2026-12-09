@@ -61,3 +61,10 @@ python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flas
 ```bash
 python -m esptool --chip esp32s3 --port COMx write-flash 0x20000 firmware.bin
 ```
+
+## Docs: modbus-registers — исправление карты регистров
+- Исправлен порядок слов для U32/U64: low-word first (как в прошивке, `u32lo`).
+- Исправлены коды состояния: `status` (0x003B) и `battery_status` (0x00BD).
+- Исправлены типы: `battery_power_w`, `battery_current_a`, `pv1_w`, `pv2_w` — знаковые (int16); ток батареи — масштаб авто 0.01/0.1.
+- Удалён дубликат записи 0x0118; исправлено число регистров (55) и статистика.
+- Исправлены decode-функции и примеры (parse_telemetry.py, README).

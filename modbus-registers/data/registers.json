@@ -5,9 +5,9 @@
     "function_codes": ["0x03 (read)", "0x10 (write)"],
     "unit_id": 1,
     "byte_order": "big-endian",
-    "word_order": "big-endian (hi-word first for U32/U64)",
+    "word_order": "low-word first (register N = low, N+1 = high) for U32/U64",
     "generated_at": "2026-12-09T10:30:00",
-    "total_registers": 62
+    "total_registers": 55
   },
   "registers": [
     {
@@ -44,7 +44,7 @@
       "unit": "",
       "access": "R",
       "category": "Status",
-      "description": "0=Off, 1=On, 2=Fault, 3=Warning, 4=Standby"
+      "description": "0=standby, 1=self_test, 2=normal, 3=alarm, 4=fault"
     },
     {
       "address_hex": "0x00BD",
@@ -56,7 +56,7 @@
       "unit": "",
       "access": "R",
       "category": "Status",
-      "description": "0=Standby, 1=Charge, 2=Discharge"
+      "description": "0=charge, 1=standby, 2=discharge"
     },
     {
       "address_hex": "0x00C2",
@@ -147,7 +147,7 @@
       "address_dec": 186,
       "name_fw": "pv1_w",
       "name_app": "pv1_power",
-      "type": "U16",
+      "type": "int16",
       "scale": 1,
       "unit": "W",
       "access": "R",
@@ -159,7 +159,7 @@
       "address_dec": 187,
       "name_fw": "pv2_w",
       "name_app": "pv2_power",
-      "type": "U16",
+      "type": "int16",
       "scale": 1,
       "unit": "W",
       "access": "R",
@@ -207,8 +207,8 @@
       "address_dec": 191,
       "name_fw": "battery_current_a",
       "name_app": "battery_current",
-      "type": "U16",
-      "scale": 0.01,
+      "type": "int16",
+      "scale": "0.01 or 0.1 (auto)",
       "unit": "A",
       "access": "R",
       "category": "Battery",
@@ -219,7 +219,7 @@
       "address_dec": 190,
       "name_fw": "battery_power_w",
       "name_app": "battery_power",
-      "type": "U16",
+      "type": "int16",
       "scale": 1,
       "unit": "W",
       "access": "R",
@@ -669,18 +669,6 @@
       "access": "W",
       "category": "Work Mode",
       "description": "Лимит пикового сглаживания (0..30000)"
-    },
-    {
-      "address_hex": "0x0118",
-      "address_dec": 280,
-      "name_fw": "grid_peak_shaving",
-      "name_app": "grid_peak_shaving",
-      "type": "U16 (0/1)",
-      "scale": 1,
-      "unit": "",
-      "access": "W",
-      "category": "Work Mode",
-      "description": "Вкл. пиковое сглаживание (только запись)"
     }
   ]
 }
