@@ -1,15 +1,14 @@
 name: ESP32-S3 OTA release
 
 on:
-  push:
-    tags:
-      - "v*-firmware"
+  create:
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.ref_type == 'branch' && startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,7 +31,9 @@ jobs:
       - name: Publish OTA firmware
         uses: softprops/action-gh-release@v2
         with:
-          name: "Deye Hub ${{ github.ref_name }}"
+          name: "Deye Hub v1.4.0"
+          tag_name: v1.4.0-firmware
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
             release/firmware.bin
