@@ -17,6 +17,26 @@ bool otaApplyUpdate(String& error);
 String fallbackApStatusJson();
 void fallbackApRecover();
 
+namespace {
+
+// Names for the two firmware slots. The user sees these instead of app0/app1.
+const char* slotName(const esp_partition_t* part) {
+  if (!part) return "Пусто";
+  esp_app_desc_t desc;
+  if (esp_ota_get_partition_description(part, &desc) != ESP_OK) return "Пусто";
+  if (part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) return "Основной";
+  if (part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) return "Аварийный";
+  return "Основной";
+}
+
+// "Основной (app0)": the short name plus the raw label for logs and support.
+String slotText(const esp_partition_t* part) {
+  if (!part) return String("Пусто");
+  return String(slotName(part)) + " (" + part->label + ")";
+}
+
+}  // namespace
+
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
 <html lang="ru">
@@ -598,18 +618,42 @@ async function scan(){
 
   // LAN page: show IP/status and link to protected full config
   String html;
-  html.reserve(2500);
+  html.reserve(4200);
   html += "<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
           "<title>Deye Hub</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}"
           ".card{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
           "code{background:#f3f3f3;padding:2px 5px;border-radius:4px} .ok{color:#1a7a42} .bad{color:#b33}"
-          "a.btn{display:inline-block;margin-top:16px;padding:12px 16px;background:#007cba;color:#fff;text-decoration:none;border-radius:8px;font-weight:600}</style></head><body><div class='card'>"
+          "a.btn{display:inline-block;margin-top:16px;padding:12px 16px;background:#007cba;color:#fff;text-decoration:none;border-radius:8px;font-weight:600}"
+          "button.sw{display:block;width:100%;margin-top:10px;padding:12px 16px;background:#8a5a00;color:#fff;border:0;border-radius:8px;font-size:1rem;font-weight:600;cursor:pointer}"
+          "button.sw:disabled{background:#ccc;cursor:not-allowed}"
+          ".slotbox{margin-top:18px;padding-top:14px;border-top:1px solid #eee;font-size:.92em;color:#444}"
+          ".slotbox .hint{color:#666;font-size:.88em;margin:6px 0 0}</style></head><body><div class='card'>"
           "<h1 style='margin:0 0 12px;color:#007cba'>Deye Hub</h1>";
   if (connected) {
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
     html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
+    // Rollback must not hide behind /ota: the switch is on the main page.
+    html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
+            "<button type='button' class='sw' id='sw' disabled>Переключить раздел</button>"
+            "<p class='hint' id='msg'>Основной — <code>app0</code>, Аварийный — <code>app1</code>. "
+            "Настройки в LittleFS сохраняются.</p></div>"
+            "<script>"
+            "var sw=document.getElementById('sw'),sl=document.getElementById('sl'),msg=document.getElementById('msg');"
+            "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
+            "sl.textContent=d.running_name+' ('+d.running_label+')';"
+            "sw.disabled=!d.can_switch;"
+            "msg.textContent=d.can_switch?('Можно переключить на: '+d.next_name+' ('+d.next_label+')')"
+            ":'В другом разделе нет прошивки, переключать некуда.';"
+            "}).catch(function(){sl.textContent='не удалось прочитать';});}"
+            "st();sw.addEventListener('click',function(){"
+            "if(!confirm('Переключить раздел и перезагрузиться?'))return;"
+            "sw.disabled=true;msg.textContent='Переключение...';"
+            "fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
+            "msg.textContent=d.ok?('Переключено на '+d.switched_to_name+'. Перезагрузка...'):('Ошибка: '+d.error);"
+            "if(!d.ok)sw.disabled=false;}).catch(function(){msg.textContent='Перезагрузка...';});});"
+            "</script>";
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
@@ -851,6 +895,7 @@ void WebServerManager::handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
+  doc["partition_name"] = slotName(running);
   doc["ota_state"] = st.otaState;
   doc["reboot_reason"] = st.rebootReason;
 
@@ -1014,10 +1059,12 @@ void WebServerManager::handleOtaStatus() {
     canSwitch = (esp_ota_get_partition_description(next, &desc) == ESP_OK);
   }
 
-  StaticJsonDocument<384> doc;
+  StaticJsonDocument<512> doc;
   doc["running_label"] = running ? running->label : "?";
+  doc["running_name"] = slotName(running);
   doc["running_address"] = running ? running->address : 0;
   doc["next_label"] = next ? next->label : "?";
+  doc["next_name"] = slotName(next);
   doc["next_address"] = next ? next->address : 0;
   doc["can_switch"] = canSwitch;
   doc["fw_version"] = DEYE_HUB_VERSION;
@@ -1054,9 +1101,10 @@ void WebServerManager::handleOtaSwitch() {
     return;
   }
 
-  Serial.printf("OTA: boot partition switched to %s\n", next->label);
+  Serial.printf("OTA: boot partition switched to %s (%s)\n", slotName(next), next->label);
   server.send(200, "application/json; charset=utf-8",
-              String("{\"ok\":true,\"switched_to\":\"") + next->label + "\"}");
+              String("{\"ok\":true,\"switched_to\":\"") + next->label +
+                  "\",\"switched_to_name\":\"" + slotName(next) + "\"}");
   delay(500);
   ESP.restart();
 }
@@ -1089,21 +1137,22 @@ void WebServerManager::handleOTA() {
             "a{color:#007cba}</style></head><body><div class='card'>"
             "<h1>Обновление прошивки</h1><p class='muted'>");
   html += "Текущая версия: <b>" DEYE_HUB_VERSION "</b><br>";
-  html += "Активный раздел: <code>";
-  html += running ? running->label : "?";
-  html += "</code> &rarr; запись в <code>";
-  html += next ? next->label : "нет свободного слота";
-  html += "</code><br>Свободно во флеше: ";
+  html += "Активный раздел: <b>";
+  html += slotText(running);
+  html += "</b> &rarr; запись в <b>";
+  html += next ? slotText(next) : String("нет свободного слота");
+  html += "</b><br>Свободно во флеше: ";
   html += String(ESP.getFreeSketchSpace() / 1024);
   html += " KB<br><a href='/config'>&larr; Настройки</a></p>";
   html += F("<div class='note'><b>Откат на другой раздел.</b> Если новая прошивка загружается, но работает плохо, "
-            "вернитесь на прежний слот: <code>app0</code> или <code>app1</code>. Настройки в LittleFS сохраняются.</div>"
+            "вернитесь на прежний слот: <b>Основной</b> (<code>app0</code>) или <b>Аварийный</b> (<code>app1</code>). "
+            "Слот без прошивки показан как <b>Пусто</b>. Настройки в LittleFS сохраняются.</div>"
             "<div class='muted' id='slots'>Проверка разделов...</div>"
-            "<button type='button' id='sw' style='background:#8a5a00' disabled>Загрузиться с другого раздела</button>");
+            "<button type='button' id='sw' style='background:#8a5a00' disabled>Переключить раздел</button>");
   html += F("<script>"
             "var sw=document.getElementById('sw'),sl=document.getElementById('slots');"
             "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
-            "sl.textContent='Активный: '+d.running_label+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_label+' (0x'+d.next_address.toString(16)+')';"
+            "sl.textContent='Активный: '+d.running_name+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_name+' (0x'+d.next_address.toString(16)+')';"
             "sw.disabled=!d.can_switch;}).catch(function(){sl.textContent='Не удалось прочитать разделы';});}"
             "st();sw.addEventListener('click',function(){if(!confirm('Перезагрузиться с другого раздела?'))return;"
             "sw.disabled=true;fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
