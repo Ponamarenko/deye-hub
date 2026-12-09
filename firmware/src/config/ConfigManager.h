@@ -16,6 +16,7 @@ struct Config {
   String wifi_password;
 
   // Inverter transport
+  String inverter_profile = "deye_single_phase_hybrid_legacy_candidate";
   TransportMode transport_mode = TRANSPORT_WIFI_SOLARMAN;
   uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
   String inverter_ip;                    // for Solarman V5
@@ -105,6 +106,7 @@ public:
   String getWiFiPassword() const { return config["wifi_password"] | ""; }
   TransportMode getTransportMode() const { return TransportMode(config["transport_mode"] | TRANSPORT_BLE); }
   uint8_t getProtocolVersion() const { return config["protocol_version"] | 0; }
+  String getInverterProfile() const { return config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate"; }
   String getInverterIP() const { return config["inverter_ip"] | ""; }
   // inverter_sn is stored as a string (see save()), so `| 0` always yielded 0:
   // every V5 frame went out with SN = 0 and the LSW5 answered with garbage.

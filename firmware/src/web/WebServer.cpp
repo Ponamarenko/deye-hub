@@ -139,6 +139,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </select>
         </div>
 
+        <div>
+          <label for="inverter_profile">Модель инвертора / таблица регистров</label>
+          <select id="inverter_profile" name="inverter_profile">
+            <option value="deye_single_phase_hybrid_legacy_candidate">Deye SG01/SG02/SG03LP1 — прежняя таблица (legacy)</option>
+            <option value="deye_sg02lp1_family_candidate">Deye SG02LP1, включая SUN-12K-SG02LP1-EU-AM3 — семейная таблица, только чтение</option>
+            <option value="identity_only">Другая / неизвестная модель — только идентификация</option>
+          </select>
+          <div class="help">Профиль определяет адреса регистров. Для SG02LP1 читается только семейная карта; спорные AM3-регистры и запись отключены.</div>
+        </div>
         <div id="solarman_fields" class="hidden">
           <div>
             <label for="inverter_ip">IP адрес инвертора *</label>
@@ -820,6 +829,7 @@ void WebServerManager::handleConfig() {
   d["wifi_ssid"] = c.wifi_ssid;
   d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
+  d["inverter_profile"] = c.inverter_profile;
   d["protocol_version"] = c.protocol_version;
   d["inverter_ip"] = c.inverter_ip;
   d["inverter_sn"] = c.inverter_sn;
@@ -1017,6 +1027,11 @@ void WebServerManager::handleSave() {
       if (tm >= 0 && tm <= 2) newCfg.transport_mode = (TransportMode)tm;
     }
     if (server.hasArg("protocol_version")) newCfg.protocol_version = server.arg("protocol_version").toInt();
+    if (server.hasArg("inverter_profile")) {
+      String profile=server.arg("inverter_profile");
+      if(profile=="deye_single_phase_hybrid_legacy_candidate"||profile=="deye_sg02lp1_family_candidate"||profile=="identity_only") newCfg.inverter_profile=profile;
+      else { server.send(400,"text/plain; charset=utf-8","Неизвестный профиль инвертора"); return; }
+    }
     if (server.hasArg("inverter_ip")) {
       newCfg.inverter_ip = server.arg("inverter_ip");
       newCfg.inverter_ip.trim();

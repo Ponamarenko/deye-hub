@@ -16,6 +16,9 @@ private:
   uint16_t deviceType = 0;
   bool identified = false;
   String lastError;
+  String registerProfile = "deye_single_phase_hybrid_legacy_candidate";
+  bool readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow);
+  bool readIdentityOnly(JsonDocument& out);
 
   // Power/battery-current scale detector (hysteresis, NVS-backed).
   scale::ScaleDetector scaleDetector;
@@ -66,6 +69,8 @@ public:
 
   // The poller binds the transport once it is created (after WiFi is up).
   void setTransport(IModbusTransport* t) { transport = t; identified = false; }
+  void setRegisterProfile(const String& id) { registerProfile = id; identified = false; haveEnergy = haveTemps = havePvTotal = haveAlarms = false; scaleDetector.resetStreaks(); }
+  String getRegisterProfile() const { return registerProfile; }
   bool identify() { return identifyInverter(); }
   bool identifyPublic() { return identifyInverter(); }
 
