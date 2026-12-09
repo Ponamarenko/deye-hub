@@ -122,7 +122,11 @@ uint32_t Rs485Transport::calculateInterCharTimeout(uint16_t byteCount) {
 bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters) {
   if (!connected && !connect()) return false;
   
-  if (count > maxRegisters) {
+  if (count == 0 || !outBuffer) {
+    lastError = "Invalid register read buffer/count";
+    return false;
+  }
+  if (count > maxRegisters || count > 125) {
     lastError = "Count exceeds max registers";
     return false;
   }
@@ -214,6 +218,10 @@ bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* 
   
   if (!connected && !connect()) return false;
   
+  if (count == 0 || !values) {
+    lastError = "Invalid register write buffer/count";
+    return false;
+  }
   if (count > 16) {
     lastError = "Too many registers to write";
     return false;
