@@ -1,0 +1,522 @@
+{
+  "inverter_sn": {
+    "address_hex": "0x0003-0x0007",
+    "address_dec": "3-7",
+    "type": "5xU16 ASCII",
+    "scale": 1,
+    "unit": "",
+    "access": "R",
+    "category": "Device Info",
+    "description": "Серийный номер (10 символов)"
+  },
+  "state": {
+    "address_hex": "0x003B",
+    "address_dec": 59,
+    "type": "U16 (0..4)",
+    "scale": 1,
+    "unit": "",
+    "access": "R",
+    "category": "Status",
+    "description": "0=Off, 1=On, 2=Fault, 3=Warning, 4=Standby"
+  },
+  "battery_state": {
+    "address_hex": "0x00BD",
+    "address_dec": 189,
+    "type": "U16 (0/1/2)",
+    "scale": 1,
+    "unit": "",
+    "access": "R",
+    "category": "Status",
+    "description": "0=Standby, 1=Charge, 2=Discharge"
+  },
+  "grid_connected": {
+    "address_hex": "0x00C2",
+    "address_dec": 194,
+    "type": "Bit 0",
+    "scale": 1,
+    "unit": "",
+    "access": "R",
+    "category": "Status",
+    "description": "Реле сети (0=отключено, 1=подключено)"
+  },
+  "time_of_use": {
+    "address_hex": "0x00F8",
+    "address_dec": 248,
+    "type": "Bit 0",
+    "scale": 1,
+    "unit": "",
+    "access": "R/W",
+    "category": "Status",
+    "description": "Time of Use включен"
+  },
+  "grid_peak_shaving": {
+    "address_hex": "0x0118",
+    "address_dec": 280,
+    "type": "U16 (0/1)",
+    "scale": 1,
+    "unit": "",
+    "access": "W",
+    "category": "Status",
+    "description": "Вкл. пиковое сглаживание (только запись)"
+  },
+  "pv1_voltage": {
+    "address_hex": "0x006D",
+    "address_dec": 109,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "V",
+    "access": "R",
+    "category": "PV",
+    "description": "Напряжение PV1"
+  },
+  "pv1_current": {
+    "address_hex": "0x006E",
+    "address_dec": 110,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "A",
+    "access": "R",
+    "category": "PV",
+    "description": "Ток PV1"
+  },
+  "pv2_voltage": {
+    "address_hex": "0x006F",
+    "address_dec": 111,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "V",
+    "access": "R",
+    "category": "PV",
+    "description": "Напряжение PV2"
+  },
+  "pv2_current": {
+    "address_hex": "0x0070",
+    "address_dec": 112,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "A",
+    "access": "R",
+    "category": "PV",
+    "description": "Ток PV2"
+  },
+  "pv1_power": {
+    "address_hex": "0x00BA",
+    "address_dec": 186,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R",
+    "category": "PV",
+    "description": "Мощность PV1"
+  },
+  "pv2_power": {
+    "address_hex": "0x00BB",
+    "address_dec": 187,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R",
+    "category": "PV",
+    "description": "Мощность PV2"
+  },
+  "pv_today": {
+    "address_hex": "0x006C",
+    "address_dec": 108,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "PV",
+    "description": "Генерация за сегодня"
+  },
+  "pv_total": {
+    "address_hex": "0x0060-0x0061",
+    "address_dec": "96-97",
+    "type": "U32",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "PV",
+    "description": "Общая генерация (hi<<16 | lo)"
+  },
+  "battery_voltage": {
+    "address_hex": "0x00B7",
+    "address_dec": 183,
+    "type": "U16",
+    "scale": 0.01,
+    "unit": "V",
+    "access": "R",
+    "category": "Battery",
+    "description": "Напряжение батареи"
+  },
+  "battery_current": {
+    "address_hex": "0x00BF",
+    "address_dec": 191,
+    "type": "U16",
+    "scale": 0.01,
+    "unit": "A",
+    "access": "R",
+    "category": "Battery",
+    "description": "Ток батареи (знак по battery_status)"
+  },
+  "battery_power": {
+    "address_hex": "0x00BE",
+    "address_dec": 190,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R",
+    "category": "Battery",
+    "description": "Мощность батареи (− заряд, + разряд)"
+  },
+  "soc": {
+    "address_hex": "0x00B8",
+    "address_dec": 184,
+    "type": "U16",
+    "scale": 1,
+    "unit": "%",
+    "access": "R",
+    "category": "Battery",
+    "description": "Заряд (State of Charge)"
+  },
+  "battery_temp": {
+    "address_hex": "0x00B6",
+    "address_dec": 182,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "°C",
+    "access": "R",
+    "category": "Battery",
+    "description": "Температура батареи: (raw-1000)*0.1"
+  },
+  "battery_charge_today": {
+    "address_hex": "0x0046",
+    "address_dec": 70,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Battery",
+    "description": "Заряд за сегодня"
+  },
+  "battery_discharge_today": {
+    "address_hex": "0x0047",
+    "address_dec": 71,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Battery",
+    "description": "Разряд за сегодня"
+  },
+  "grid_voltage": {
+    "address_hex": "0x0096",
+    "address_dec": 150,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "V",
+    "access": "R",
+    "category": "Grid",
+    "description": "Напряжение сети"
+  },
+  "grid_frequency": {
+    "address_hex": "0x004F",
+    "address_dec": 79,
+    "type": "U16",
+    "scale": 0.01,
+    "unit": "Hz",
+    "access": "R",
+    "category": "Grid",
+    "description": "Частота сети"
+  },
+  "grid_power": {
+    "address_hex": "0x00A9",
+    "address_dec": 169,
+    "type": "int16",
+    "scale": "scale",
+    "unit": "W",
+    "access": "R",
+    "category": "Grid",
+    "description": "Мощность сети (+ импорт, − экспорт)"
+  },
+  "grid_ct_power": {
+    "address_hex": "0x00AC",
+    "address_dec": 172,
+    "type": "int16",
+    "scale": "scale",
+    "unit": "W",
+    "access": "R",
+    "category": "Grid",
+    "description": "Мощность по CT датчику"
+  },
+  "grid_import_today": {
+    "address_hex": "0x004C",
+    "address_dec": 76,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Grid",
+    "description": "Импорт за сегодня"
+  },
+  "grid_export_today": {
+    "address_hex": "0x004D",
+    "address_dec": 77,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Grid",
+    "description": "Экспорт за сегодня"
+  },
+  "grid_import_total": {
+    "address_hex": "0x004E-0x0050",
+    "address_dec": "78,80",
+    "type": "U32",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Grid",
+    "description": "Общий импорт"
+  },
+  "grid_export_total": {
+    "address_hex": "0x0051-0x0052",
+    "address_dec": "81-82",
+    "type": "U32",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Grid",
+    "description": "Общий экспорт"
+  },
+  "load_voltage": {
+    "address_hex": "0x009C",
+    "address_dec": 156,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "V",
+    "access": "R",
+    "category": "Load",
+    "description": "Напряжение нагрузки"
+  },
+  "load_inverter_power": {
+    "address_hex": "0x00AF",
+    "address_dec": 175,
+    "type": "int16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R",
+    "category": "Load",
+    "description": "Мощность от инвертора на нагрузку"
+  },
+  "load_power": {
+    "address_hex": "0x00B2",
+    "address_dec": 178,
+    "type": "int16",
+    "scale": "scale",
+    "unit": "W",
+    "access": "R",
+    "category": "Load",
+    "description": "Общая мощность нагрузки"
+  },
+  "load_today": {
+    "address_hex": "0x0054",
+    "address_dec": 84,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "kWh",
+    "access": "R",
+    "category": "Load",
+    "description": "Потребление за сегодня"
+  },
+  "temp_dc": {
+    "address_hex": "0x005A",
+    "address_dec": 90,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "°C",
+    "access": "R",
+    "category": "Temperature",
+    "description": "Температура DC: (raw-1000)*0.1"
+  },
+  "temp_ac": {
+    "address_hex": "0x005B",
+    "address_dec": 91,
+    "type": "U16",
+    "scale": 0.1,
+    "unit": "°C",
+    "access": "R",
+    "category": "Temperature",
+    "description": "Температура AC: (raw-1000)*0.1"
+  },
+  "generator_power": {
+    "address_hex": "0x00A6",
+    "address_dec": 166,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R",
+    "category": "Generator",
+    "description": "Мощность генератора"
+  },
+  "alarm": {
+    "address_hex": "0x0065-0x0066",
+    "address_dec": "101-102",
+    "type": "U32",
+    "scale": 1,
+    "unit": "bitmask",
+    "access": "R",
+    "category": "Alarms",
+    "description": "Маска алармов"
+  },
+  "fault": {
+    "address_hex": "0x0067-0x006A",
+    "address_dec": "103-106",
+    "type": "U64",
+    "scale": 1,
+    "unit": "bitmask",
+    "access": "R",
+    "category": "Alarms",
+    "description": "Маска неисправностей"
+  },
+  "zero_export_power": {
+    "address_hex": "0x00CE",
+    "address_dec": 206,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R/W",
+    "category": "Settings",
+    "description": "Лимит нулевого экспорта (0..1000)"
+  },
+  "battery_max_charging_current": {
+    "address_hex": "0x00D2",
+    "address_dec": 210,
+    "type": "U16",
+    "scale": 1,
+    "unit": "A",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "Макс. ток заряда (0..240)"
+  },
+  "battery_max_discharging_current": {
+    "address_hex": "0x00D3",
+    "address_dec": 211,
+    "type": "U16",
+    "scale": 1,
+    "unit": "A",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "Макс. ток разряда (0..240)"
+  },
+  "battery_shutdown": {
+    "address_hex": "0x00D9",
+    "address_dec": 217,
+    "type": "U16",
+    "scale": 1,
+    "unit": "%",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "SOC отключения (0..100)"
+  },
+  "battery_restart": {
+    "address_hex": "0x00DA",
+    "address_dec": 218,
+    "type": "U16",
+    "scale": 1,
+    "unit": "%",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "SOC перезапуска (0..100)"
+  },
+  "battery_low": {
+    "address_hex": "0x00DB",
+    "address_dec": 219,
+    "type": "U16",
+    "scale": 1,
+    "unit": "%",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "SOC низкого заряда (0..100)"
+  },
+  "grid_charge_start_soc": {
+    "address_hex": "0x00E5",
+    "address_dec": 229,
+    "type": "U16",
+    "scale": 1,
+    "unit": "%",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "SOC старта заряда от сети (0..100)"
+  },
+  "grid_charge_current": {
+    "address_hex": "0x00E6",
+    "address_dec": 230,
+    "type": "U16",
+    "scale": 1,
+    "unit": "A",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "Ток заряда от сети (0..240)"
+  },
+  "generator_charge": {
+    "address_hex": "0x00E7",
+    "address_dec": 231,
+    "type": "U16 (0/1)",
+    "scale": 1,
+    "unit": "",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "Заряд от генератора"
+  },
+  "grid_charge": {
+    "address_hex": "0x00E8",
+    "address_dec": 232,
+    "type": "U16 (0/1)",
+    "scale": 1,
+    "unit": "",
+    "access": "R/W",
+    "category": "Battery Settings",
+    "description": "Заряд от сети"
+  },
+  "energy_pattern": {
+    "address_hex": "0x00F3",
+    "address_dec": 243,
+    "type": "U16 (0/1)",
+    "scale": 1,
+    "unit": "",
+    "access": "R/W",
+    "category": "Work Mode",
+    "description": "0=Batt First, 1=Load First"
+  },
+  "work_mode": {
+    "address_hex": "0x00F4",
+    "address_dec": 244,
+    "type": "U16 (0/1/2)",
+    "scale": 1,
+    "unit": "",
+    "access": "R/W",
+    "category": "Work Mode",
+    "description": "0=Sell, 1=Load, 2=CT"
+  },
+  "max_sell_power": {
+    "address_hex": "0x00F5",
+    "address_dec": 245,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "R/W",
+    "category": "Work Mode",
+    "description": "Лимит продажи (0..30000)"
+  },
+  "grid_peak_shaving_power": {
+    "address_hex": "0x0125",
+    "address_dec": 293,
+    "type": "U16",
+    "scale": 1,
+    "unit": "W",
+    "access": "W",
+    "category": "Work Mode",
+    "description": "Лимит пикового сглаживания (0..30000)"
+  }
+}
