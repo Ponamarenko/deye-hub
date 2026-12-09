@@ -364,6 +364,29 @@ uint16_t BleWibleTransport::calculateCRC16(const uint8_t* data, size_t len) {
   }
   return crc;
 }
+int BleWibleTransport::scanDevices(std::vector<BleDevice>& out, uint32_t timeoutMs) {
+  out.clear();
+  if (!NimBLEDevice::getInitialized()) {
+    NimBLEDevice::init("DeyeHub");
+  }
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (!scan) return 0;
+  scan->setActiveScan(true);
+  scan->setInterval(100);
+  scan->setWindow(99);
+  NimBLEScanResults results = scan->start(timeoutMs / 1000, false);
+  for (int i = 0; i < (int)results.getCount(); i++) {
+    NimBLEAdvertisedDevice dev = results.getDevice(i);
+    BleDevice d;
+    d.mac = dev.getAddress().toString().c_str();
+    d.name = dev.getName().c_str();
+    d.rssi = dev.getRSSI();
+    out.push_back(d);
+  }
+  scan->clearResults();
+  return (int)out.size();
+}
+
 bool BleWibleTransport::discover(String& outMac, String& outName, uint32_t timeoutMs) {
   if (!NimBLEDevice::getInitialized()) {
     NimBLEDevice::init("DeyeHub");

@@ -2,6 +2,7 @@
 
 #include "IModbusTransport.h"
 #include <NimBLEDevice.h>
+#include <vector>
 
 class BleWibleTransport : public IModbusTransport {
 private:
@@ -62,6 +63,15 @@ public:
   bool getReadOnly() const override { return readOnly; }
   
   void setKeepConnected(bool keep) { keepConnected = keep; }
+
+  struct BleDevice {
+    String mac;
+    String name;
+    int rssi = 0;
+  };
+
+  // Scan for nearby BLE devices (all). Returns count found.
+  static int scanDevices(std::vector<BleDevice>& out, uint32_t timeoutMs = 5000);
 
   // Scan for nearby Deye WiBLE loggers. Returns true and fills mac/name on success.
   static bool discover(String& outMac, String& outName, uint32_t timeoutMs = 5000);

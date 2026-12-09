@@ -415,12 +415,18 @@ async function discoverBleLogger(){
   const msg=document.getElementById('bleDiscoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
   try{
-    const r=await fetch('/api/ble/discover'); const d=await r.json();
-    if(d.found){
-      document.getElementById('ble_mac').value=d.mac;
-      msg.textContent='Найден BLE логгер '+d.mac+(d.name?', имя '+d.name:'')+'. Проверьте и сохраните.';
+    const r=await fetch('/api/ble/scan'); const list=await r.json();
+    if(Array.isArray(list) && list.length){
+      const choice = prompt('Найдены BLE устройства:\n'+list.map((x,i)=> (i+1)+'. '+(x.name||'(без имени)')+'  '+x.mac+'  ('+x.rssi+' dBm)').join('\n')+'\n\nВведите номер нужного:', '1');
+      const idx = parseInt(choice,10)-1;
+      if(!isNaN(idx) && idx>=0 && idx<list.length){
+        document.getElementById('ble_mac').value=list[idx].mac;
+        msg.textContent='Выбран BLE логгер '+list[idx].mac+(list[idx].name?', имя '+list[idx].name:'')+'. Проверьте и сохраните.';
+      } else {
+        msg.textContent='Выбор отменён.';
+      }
     } else {
-      msg.textContent='BLE логгер не найден: '+(d.error||'нет ответа')+'. Включите логгер и попробуйте снова.';
+      msg.textContent='BLE устройства не найдены. Включите логгер и попробуйте снова.';
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
   btn.disabled=false; btn.textContent='Найти BLE логгер';
@@ -748,6 +754,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
+  server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
@@ -1344,6 +1351,31 @@ void WebServerManager::handleApiBleDiscover() {
   doc["name"] = name;
   doc["error"] = found ? "" : "no BLE logger found";
 
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiBleScan() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  std::vector<BleWibleTransport::BleDevice> devices;
+  BleWibleTransport::scanDevices(devices, 5000);
+
+  DynamicJsonDocument doc(4096);
+  JsonArray arr = doc.to<JsonArray>();
+  for (auto& d : devices) {
+    JsonObject o = arr.createNestedObject();
+    o["mac"] = d.mac;
+    o["name"] = d.name;
+    o["rssi"] = d.rssi;
+  }
   String out;
   serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");

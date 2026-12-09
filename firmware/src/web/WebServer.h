@@ -40,6 +40,7 @@ private:
   void handleApiSettingsRefresh();
   void handleApiDiscover();
   void handleApiBleDiscover();
+  void handleApiBleScan();
   void handleApiLive();
   void handleApiRegisters();
   void handleApiWrites();
