@@ -368,3 +368,20 @@ async def search_devices(
     except Exception as e:
         logger.error(f"Error searching devices: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@devices_router.get("/devices/{device_id}/commands/{cmd_id}")
+async def get_command_status(
+    device_id: str,
+    cmd_id: str,
+    db: Database = Depends(lambda: Database())
+):
+    try:
+        cmd = await db.get_command(cmd_id)
+        if not cmd or cmd.get("device_id") != device_id:
+            raise HTTPException(status_code=404, detail="Command not found")
+        return cmd
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting command {cmd_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

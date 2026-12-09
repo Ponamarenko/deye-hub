@@ -78,6 +78,7 @@ void ConfigManager::setDefaults() {
   config["ble_mac"] = "";
   config["ble_name"] = "AP_";
   config["read_only"] = true;
+  config["power_scale"] = 0;
   config["local_lock"] = false;
   config["mqtt_server"] = "";
   config["mqtt_port"] = 1883;
@@ -87,10 +88,15 @@ void ConfigManager::setDefaults() {
   config["mqtt_password"] = "";
   config["ingest_url"] = "";
   config["ingest_token"] = "";
+  config["ota_manifest_url"] = "";
+  config["link_secret"] = "";
+  config["link_require_sig"] = false;
+  config["mqtt_allow_insecure"] = false;
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 1500;
   config["hostname"] = "";
   config["ap_always_on"] = false;
+  config["fallback_ap"] = true;
   config["static_ip"] = "";
   config["gateway"] = "";
   config["subnet"] = "";
@@ -176,6 +182,7 @@ bool ConfigManager::load() {
   if (config["ble_mac"].isNull()) config["ble_mac"] = "";
   if (config["ble_name"].isNull()) config["ble_name"] = "AP_";
   if (config["read_only"].isNull()) config["read_only"] = true;
+  if (config["power_scale"].isNull()) config["power_scale"] = 0;
   if (config["local_lock"].isNull()) config["local_lock"] = false;
   if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
   if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
@@ -190,11 +197,16 @@ bool ConfigManager::load() {
   if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
   if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
   if (config["ingest_url"].isNull()) config["ingest_url"] = "";
+  if (config["ota_manifest_url"].isNull()) config["ota_manifest_url"] = "";
+  if (config["link_secret"].isNull()) config["link_secret"] = "";
+  if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
+  if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
+  if (config["fallback_ap"].isNull()) config["fallback_ap"] = true;
   if (config["static_ip"].isNull()) config["static_ip"] = "";
   if (config["gateway"].isNull()) config["gateway"] = "";
   if (config["subnet"].isNull()) config["subnet"] = "";
@@ -238,7 +250,7 @@ bool ConfigManager::save(const Config& cfg) {
     return false;
   }
 
-  StaticJsonDocument<2048> doc;
+  StaticJsonDocument<3072> doc;
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
@@ -253,6 +265,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["ble_mac"] = cfg.ble_mac;
   doc["ble_name"] = cfg.ble_name;
   doc["read_only"] = cfg.read_only;
+  doc["power_scale"] = cfg.power_scale;
   doc["local_lock"] = cfg.local_lock;
   doc["mqtt_server"] = cfg.mqtt_server;
   doc["mqtt_port"] = cfg.mqtt_port;
@@ -262,10 +275,15 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_password"] = cfg.mqtt_password;
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
+  doc["ota_manifest_url"] = cfg.ota_manifest_url;
+  doc["link_secret"] = cfg.link_secret;
+  doc["link_require_sig"] = cfg.link_require_sig;
+  doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["hostname"] = cfg.hostname;
   doc["ap_always_on"] = cfg.ap_always_on;
+  doc["fallback_ap"] = cfg.fallback_ap;
   doc["static_ip"] = cfg.static_ip;
   doc["gateway"] = cfg.gateway;
   doc["subnet"] = cfg.subnet;
@@ -337,6 +355,7 @@ Config ConfigManager::get() const {
   cfg.ble_mac = config["ble_mac"] | "";
   cfg.ble_name = config["ble_name"] | "AP_";
   cfg.read_only = config["read_only"] | true;
+  cfg.power_scale = config["power_scale"] | 0;
   cfg.local_lock = config["local_lock"] | false;
   cfg.mqtt_server = config["mqtt_server"] | "";
   cfg.mqtt_port = config["mqtt_port"] | 1883;
@@ -346,10 +365,15 @@ Config ConfigManager::get() const {
   cfg.mqtt_password = config["mqtt_password"] | "";
   cfg.ingest_url = config["ingest_url"] | "";
   cfg.ingest_token = config["ingest_token"] | "";
+  cfg.ota_manifest_url = config["ota_manifest_url"] | "";
+  cfg.link_secret = config["link_secret"] | "";
+  cfg.link_require_sig = config["link_require_sig"] | false;
+  cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
   cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
   cfg.hostname = config["hostname"] | "";
   cfg.ap_always_on = config["ap_always_on"] | false;
+  cfg.fallback_ap = config["fallback_ap"] | true;
   cfg.static_ip = config["static_ip"] | "";
   cfg.gateway = config["gateway"] | "";
   cfg.subnet = config["subnet"] | "";

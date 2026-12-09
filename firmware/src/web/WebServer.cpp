@@ -3,13 +3,48 @@
 #include <esp_ota_ops.h>
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
+#include "../protocol/SettingsCache.h"
 #include "../network/LoggerDiscovery.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
+#include "../protocol/RegisterMap.h"
+#include "../transport/BleWibleTransport.h"
+#include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
+
+// Implemented in main.cpp.
+extern DeyeProtocol* deyeProtocol;
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
+// Implemented in main.cpp: queues a settings read for the writer task.
+bool enqueueReadSettings(String& err);
+// Implemented in main.cpp: OTA check and apply for the local API.
+bool otaCheckNow(String& message, String& error);
+bool otaApplyUpdate(String& error);
+// Implemented in main.cpp: backup access point.
+String fallbackApStatusJson();
+void fallbackApRecover();
+
+namespace {
+
+// Names for the two firmware slots. The user sees these instead of app0/app1.
+const char* slotName(const esp_partition_t* part) {
+  if (!part) return "Пусто";
+  esp_app_desc_t desc;
+  if (esp_ota_get_partition_description(part, &desc) != ESP_OK) return "Пусто";
+  if (part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) return "Основной";
+  if (part->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) return "Аварийный";
+  return "Основной";
+}
+
+// "Основной (app0)": the short name plus the raw label for logs and support.
+String slotText(const esp_partition_t* part) {
+  if (!part) return String("Пусто");
+  return String(slotName(part)) + " (" + part->label + ")";
+}
+
+}  // namespace
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -41,6 +76,12 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
            border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
   button:active { background: #005a9e; }
   button:disabled { background: #ccc; cursor: not-allowed; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .tab { width: auto; flex: 1 1 auto; padding: 10px 12px; border-radius: 8px;
+         border: 1px solid #dde3ea; background: #eef2f6; color: #333; margin: 0;
+         font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+  .tab.active { background: #007cba; color: white; border-color: #007cba; }
+  .tab:active { background: #005a9e; color: white; }
   .btn-secondary { background: #6c757d; margin-top: 12px; }
   .checkbox { display: flex; align-items: center; gap: 8px; }
   .checkbox input { width: auto; }
@@ -60,7 +101,16 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
     
     <div id="status"></div>
     
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="wifi" onclick="showTab('wifi')">Wi-Fi</button>
+      <button type="button" class="tab" data-tab="inverter" onclick="showTab('inverter')">Инвертор</button>
+      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Сервер</button>
+      <button type="button" class="tab" data-tab="network" onclick="showTab('network')">Сеть</button>
+      <button type="button" class="tab" data-tab="service" onclick="showTab('service')">Служебное</button>
+    </div>
+
     <form id="configForm" method="POST" action="/save">
+      <div class="tab-pane" id="pane-wifi">
       <!-- WiFi Section -->
       <fieldset class="section">
         <legend>WiFi (ESP32 подключается к этой сети)</legend>
@@ -74,6 +124,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
       </fieldset>
 
+      </div>
+
+      <div class="tab-pane hidden" id="pane-inverter">
       <!-- Inverter Section -->
       <fieldset class="section">
         <legend>Инвертор</legend>
@@ -104,7 +157,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <div>
             <label for="ble_mac">MAC адрес BLE логгера</label>
             <input type="text" id="ble_mac" name="ble_mac" placeholder="A4:C1:38:XX:XX:XX">
-            <div class="help">Оставьте пустым для автопоиска по имени AP_*</div>
+            <button type="button" class="btn-secondary" id="bleDiscoverBtn" onclick="discoverBleLogger()">Найти BLE логгер</button>
+            <div class="help" id="bleDiscoverMsg">Сканирует BLE до 5 секунд. При успехе заполнит MAC и имя.</div>
           </div>
           <div class="checkbox">
             <input type="checkbox" id="ble_keep" name="ble_keep_connected" value="1">
@@ -136,11 +190,51 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <input type="checkbox" id="local_lock" name="local_lock" value="1">
           <label for="local_lock">Локальная блокировка записи (перекрывает любые команды)</label>
         </div>
+        <div>
+          <label for="power_scale">Масштаб мощности (0 = авто)</label>
+          <select id="power_scale" name="power_scale">
+            <option value="0">Авто</option>
+            <option value="1">×1 (1 Вт)</option>
+            <option value="10">×10 (10 Вт)</option>
+          </select>
+          <div class="help">Только если автоопределение ошиблось. Ручное значение главнее авто.</div>
+        </div>
       </fieldset>
 
+      <!-- Polling Section -->
+      <fieldset class="section">
+        <legend>Настройки опроса</legend>
+        <div class="row">
+          <div>
+            <label for="poll_interval">Интервал опроса (сек) *</label>
+            <input type="number" id="poll_interval" name="poll_interval_sec" required value="5" min="5" max="300">
+          </div>
+          <div>
+            <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
+            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
+            <div class="help">Сколько ждать ответа на один блок регистров</div>
+          </div>
+        </div>
+      </fieldset>
+      </div>
+
+      <div class="tab-pane hidden" id="pane-server">
       <!-- MQTT/Server Section -->
       <fieldset class="section">
         <legend>MQTT Сервер (куда слать данные)</legend>
+        <div>
+          <label for="link_secret">Секрет подписи команд (HMAC)</label>
+          <input type="password" id="link_secret" name="link_secret" autocomplete="off">
+          <div class="help">Сервер подписывает команды этим секретом (HMAC-SHA256). Пусто — команды принимаются без подписи.</div>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="link_require_sig" name="link_require_sig" value="1">
+          <label for="link_require_sig">Требовать подписанные команды (если секрет пуст, все команды отклоняются)</label>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure" value="1">
+          <label for="mqtt_allow_insecure">TLS без проверки сертификата (только для тестов)</label>
+        </div>
         <div>
           <label for="mqtt_server">Адрес сервера</label>
           <input type="text" id="mqtt_server" name="mqtt_server" placeholder="mqtt.example.com">
@@ -177,28 +271,20 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
         </div>
         <div>
+          <label for="ota_manifest_url">URL манифеста OTA (автообновление)</label>
+          <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
+          <div class="help">Манифест проверяется раз в 6 часов. Пусто — только ручная загрузка через /ota.</div>
+        </div>
+        <div>
           <label for="ingest_token">Токен устройства</label>
           <input type="password" id="ingest_token" name="ingest_token" autocomplete="off">
           <div class="help">Передаётся заголовком Authorization: Bearer</div>
         </div>
       </fieldset>
 
-      <!-- Polling Section -->
-      <fieldset class="section">
-        <legend>Настройки опроса</legend>
-        <div class="row">
-          <div>
-            <label for="poll_interval">Интервал опроса (сек) *</label>
-            <input type="number" id="poll_interval" name="poll_interval_sec" required value="5" min="5" max="300">
-          </div>
-          <div>
-            <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
-            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
-            <div class="help">Сколько ждать ответа на один блок регистров</div>
-          </div>
-        </div>
-      </fieldset>
+      </div>
 
+      <div class="tab-pane hidden" id="pane-network">
       <!-- Network Section -->
       <fieldset class="section">
         <legend>Сеть</legend>
@@ -210,6 +296,10 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         <div class="checkbox">
           <input type="checkbox" id="ap_always_on" name="ap_always_on" value="1">
           <label for="ap_always_on">Держать точку доступа DeyeHub-XXXXXX включённой рядом с Wi-Fi</label>
+        </div>
+        <div class="checkbox">
+          <input type="checkbox" id="fallback_ap" name="fallback_ap" value="1" checked>
+          <label for="fallback_ap">Запасная точка доступа при потере Wi-Fi (5 минут или 5 неудач подряд)</label>
         </div>
         <div class="row">
           <div>
@@ -247,13 +337,22 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
         </div>
       </fieldset>
+      </div>
+
+      <div class="tab-pane hidden" id="pane-service">
+      <fieldset class="section">
+        <legend>Служебные страницы</legend>
+        <button type="button" class="btn-secondary" onclick="location.href='/status'">Состояние устройства (/status)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/api/live'">Живые данные (/api/live)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/ota/status'">Раздел прошивки (/ota/status)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
+        <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
+      </fieldset>
+      </div>
 
       <button type="submit" id="submitBtn">Сохранить и перезагрузить</button>
     </form>
-
-    <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
-    <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
-    <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
   </div>
 </div>
 
@@ -278,21 +377,65 @@ function updateFields() {
 transportSelect.addEventListener('change', updateFields);
 updateFields(); // Initial
 
+// Router-style tabs: one group of fields is visible at a time. All fields stay
+// inside the form, so the save button works from any tab.
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.tab === name);
+  });
+  document.querySelectorAll('.tab-pane').forEach(function(p) {
+    p.classList.toggle('hidden', p.id !== 'pane-' + name);
+  });
+  if (history.replaceState) history.replaceState(null, '', '#' + name);
+}
+(function () {
+  const wanted = (location.hash || '').replace('#', '');
+  if (document.getElementById('pane-' + wanted)) showTab(wanted);
+})();
+
 async function discoverLogger(){
   const btn=document.getElementById('discoverBtn');
   const msg=document.getElementById('discoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Широковещательный запрос UDP 48899, ждём до 5 секунд...';
   try{
-    const r=await fetch('/api/discover'); const d=await r.json();
-    if(d.found){
-      document.getElementById('inverter_ip').value=d.ip;
-      if(d.sn) document.getElementById('inverter_sn').value=d.sn;
-      msg.textContent='Найден логгер '+d.ip+', SN '+d.sn+(d.mac?', MAC '+d.mac:'')+'. Проверьте и сохраните.';
+    const r=await fetch('/api/discover/all'); const list=await r.json();
+    if(Array.isArray(list) && list.length){
+      const choice = prompt('Найдены логгеры:\n'+list.map((x,i)=> (i+1)+'. '+x.ip+'  SN '+x.sn+(x.mac?'  MAC '+x.mac:'')).join('\n')+'\n\nВведите номер нужного:', '1');
+      const idx = parseInt(choice,10)-1;
+      if(!isNaN(idx) && idx>=0 && idx<list.length){
+        document.getElementById('inverter_ip').value=list[idx].ip;
+        if(list[idx].sn) document.getElementById('inverter_sn').value=list[idx].sn;
+        msg.textContent='Выбран логгер '+list[idx].ip+', SN '+list[idx].sn+(list[idx].mac?', MAC '+list[idx].mac:'')+'. Проверьте и сохраните.';
+      } else {
+        msg.textContent='Выбор отменён.';
+      }
     } else {
-      msg.textContent='Логгер не ответил: '+(d.error||'нет ответа')+'. Проверьте, что плата и логгер в одной сети.';
+      msg.textContent='Логгер не ответил: проверьте, что плата и логгер в одной сети.';
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
   btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
+}
+
+async function discoverBleLogger(){
+  const btn=document.getElementById('bleDiscoverBtn');
+  const msg=document.getElementById('bleDiscoverMsg');
+  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
+  try{
+    const r=await fetch('/api/ble/scan'); const list=await r.json();
+    if(Array.isArray(list) && list.length){
+      const choice = prompt('Найдены BLE устройства:\n'+list.map((x,i)=> (i+1)+'. '+(x.name||'(без имени)')+'  '+x.mac+'  ('+x.rssi+' dBm)').join('\n')+'\n\nВведите номер нужного:', '1');
+      const idx = parseInt(choice,10)-1;
+      if(!isNaN(idx) && idx>=0 && idx<list.length){
+        document.getElementById('ble_mac').value=list[idx].mac;
+        msg.textContent='Выбран BLE логгер '+list[idx].mac+(list[idx].name?', имя '+list[idx].name:'')+'. Проверьте и сохраните.';
+      } else {
+        msg.textContent='Выбор отменён.';
+      }
+    } else {
+      msg.textContent='BLE устройства не найдены. Включите логгер и попробуйте снова.';
+    }
+  }catch(e){ msg.textContent='Ошибка запроса: '+e; }
+  btn.disabled=false; btn.textContent='Найти BLE логгер';
 }
 
 // Form submission feedback
@@ -312,6 +455,223 @@ if (status) {
   div.textContent = decodeURIComponent(msg || (status === 'ok' ? 'Сохранено успешно' : 'Ошибка сохранения'));
   document.getElementById('status').appendChild(div);
 }
+</script>
+</body>
+</html>
+)HTML";
+
+// Control page: shows the inverter settings that the whitelist allows to write.
+// Values come from SettingsCache (read by the poller every 60 s); every write
+// still goes through /api/write and the WriteGuard whitelist in DeyeProtocol.
+const char WebServerManager::CONTROL_HTML[] PROGMEM = R"HTML(
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deye Hub - управление</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+         margin: 0; padding: 20px; background: #f5f5f5; color: #333; }
+  .container { max-width: 520px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 12px; padding: 20px;
+          box-shadow: 0 2px 8px rgba(0,0,0,.1); margin-bottom: 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 6px; color: #007cba; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+  .sub { color: #666; font-size: .88rem; margin: 0 0 12px; }
+  .top { display: flex; gap: 8px; margin-bottom: 14px; }
+  .top button { flex: 1; padding: 10px; border: 1px solid #dde3ea; background: #eef2f6;
+                border-radius: 8px; font-size: .9rem; font-weight: 600; cursor: pointer; }
+  .field { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #f2f2f2; }
+  .field:last-child { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+  .field label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+  .field label span { color: #999; font-weight: 400; font-size: .85rem; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input, select { flex: 1; width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px;
+                  font-size: 1rem; background: #fafafa; }
+  input:focus, select:focus { outline: none; border-color: #007cba; background: #fff; }
+  input[type=checkbox] { flex: none; width: 22px; height: 22px; }
+  .row button { width: auto; padding: 10px 14px; white-space: nowrap; background: #007cba; color: #fff;
+                border: 0; border-radius: 8px; font-size: .88rem; font-weight: 600; cursor: pointer; }
+  .row button:active { background: #005a9e; }
+  .row button:disabled { background: #ccc; cursor: not-allowed; }
+  .res { font-size: .82rem; margin-top: 4px; color: #666; min-height: 1em; }
+  .res.ok { color: #1a7a42; }
+  .res.bad { color: #b33; }
+  .warn { background: #fff6e5; color: #8a5a00; padding: 10px 12px; border-radius: 8px;
+          font-size: .88rem; margin-bottom: 12px; }
+  .hidden { display: none; }
+  #src { font-size: .82rem; color: #666; margin: 0 0 10px; }
+  .journal { font-size: .85rem; color: #444; margin: 0; padding-left: 18px; }
+  .journal li { margin-bottom: 4px; }
+</style>
+</head>
+<body><div class="container">
+<div class="card">
+<h1>Управление инвертором</h1>
+<p class="sub">Каждая запись проходит белый список адресов. После записи плата читает регистр обратно и сверяет значение. Не больше 20 записей в минуту.</p>
+<div class="top">
+  <button id="reload" type="button">Обновить</button>
+  <button id="home" type="button">На главную</button>
+  <button id="settings" type="button">Настройки</button>
+</div>
+<p id="src">Чтение настроек...</p>
+<div id="warn" class="warn hidden"></div>
+<div id="fields"></div>
+</div>
+<div class="card">
+<h2>Последние записи</h2>
+<ul class="journal" id="journal"><li>нет записей</li></ul>
+</div>
+</div>
+<script>
+var F = [
+ {k:'work_mode_code', a:0x00F4, n:'Рабочий режим', t:'sel', o:[[0,'Продажа в сеть'],[1,'Нулевой экспорт в нагрузку'],[2,'Нулевой экспорт по CT']]},
+ {k:'energy_pattern', a:0x00F3, n:'Приоритет энергии', t:'sel', o:[[0,'Сначала батарея'],[1,'Сначала нагрузка']]},
+ {k:'grid_charge', a:0x00E8, n:'Заряд от сети', t:'chk'},
+ {k:'generator_charge', a:0x00E7, n:'Заряд от генератора', t:'chk'},
+ {k:'max_charge_a', a:0x00D2, n:'Макс. ток заряда, А', t:'num', min:0, max:240},
+ {k:'max_discharge_a', a:0x00D3, n:'Макс. ток разряда, А', t:'num', min:0, max:240},
+ {k:'grid_charge_a', a:0x00E6, n:'Ток заряда от сети, А', t:'num', min:0, max:240},
+ {k:'grid_charge_start_soc', a:0x00E5, n:'SOC начала заряда от сети, %', t:'num', min:0, max:100},
+ {k:'shutdown_soc', a:0x00D9, n:'SOC отключения, %', t:'num', min:0, max:100},
+ {k:'restart_soc', a:0x00DA, n:'SOC перезапуска, %', t:'num', min:0, max:100},
+ {k:'zero_export_w', a:0x00CE, n:'Нулевой экспорт, Вт', t:'num', min:0, max:1000},
+ {k:'max_sell_w', a:0x00F5, n:'Макс. продажа в сеть, Вт', t:'num', min:0, max:30000}
+];
+var box = document.getElementById('fields'), warn = document.getElementById('warn'),
+    src = document.getElementById('src'), jl = document.getElementById('journal'),
+    EN = false, busy = false;
+
+function hex(a) { return '0x' + ('0000' + a.toString(16).toUpperCase()).slice(-4); }
+
+F.forEach(function (f) {
+  var d = document.createElement('div'); d.className = 'field';
+  var l = document.createElement('label');
+  l.appendChild(document.createTextNode(f.n + ' '));
+  var sp = document.createElement('span'); sp.textContent = hex(f.a);
+  l.appendChild(sp);
+  var row = document.createElement('div'); row.className = 'row';
+  var c;
+  if (f.t === 'sel') {
+    c = document.createElement('select');
+    f.o.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = String(p[0]); o.textContent = p[1]; c.appendChild(o);
+    });
+  } else if (f.t === 'chk') {
+    c = document.createElement('input'); c.type = 'checkbox';
+  } else {
+    c = document.createElement('input'); c.type = 'number'; c.min = f.min; c.max = f.max; c.step = '1';
+  }
+  c.id = 'f-' + f.k;
+  var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Записать';
+  b.disabled = true;
+  var r = document.createElement('div'); r.className = 'res'; r.id = 'r-' + f.k;
+  b.onclick = function () { send(f, c, b, r); };
+  row.appendChild(c); row.appendChild(b);
+  d.appendChild(l); d.appendChild(row); d.appendChild(r);
+  box.appendChild(d);
+});
+
+function valueOf(f, c) { return f.t === 'chk' ? (c.checked ? 1 : 0) : Number(c.value); }
+
+function setEnabled() {
+  var bs = document.querySelectorAll('.row button');
+  for (var i = 0; i < bs.length; i++) bs[i].disabled = !EN || busy;
+}
+
+function apply(s) {
+  F.forEach(function (f) {
+    var c = document.getElementById('f-' + f.k);
+    if (!c) return;
+    if (f.k === 'energy_pattern') { c.value = (s.energy_pattern === 'load_first') ? '1' : '0'; return; }
+    if (f.t === 'chk') { c.checked = !!s[f.k]; return; }
+    if (s[f.k] !== undefined) c.value = s[f.k];
+  });
+}
+
+function load() {
+  fetch('/api/settings').then(function (x) { return x.json(); }).then(function (d) {
+    EN = !!d.writes_enabled;
+    if (!EN) {
+      warn.className = 'warn';
+      warn.textContent = d.read_only
+        ? 'Запись выключена: включён режим «только чтение». Снимите галочку read_only на вкладке «Инвертор».'
+        : 'Запись выключена локальной блокировкой. Снимите галочку local_lock на вкладке «Инвертор».';
+    } else {
+      warn.className = 'warn hidden';
+    }
+    if (!d.available) {
+      src.textContent = 'Настройки ещё не прочитаны. Нажмите «Обновить».';
+    } else if (d.age_sec < 90) {
+      src.textContent = 'Настройки прочитаны ' + d.age_sec + ' с назад.';
+    } else {
+      src.textContent = 'Настройки прочитаны ' + Math.round(d.age_sec / 60) + ' мин назад.';
+    }
+    if (d.settings) apply(d.settings);
+    setEnabled();
+  }).catch(function () { src.textContent = 'Не удалось получить настройки.'; });
+}
+
+function journal() {
+  fetch('/api/writes').then(function (x) { return x.json(); }).then(function (list) {
+    if (!list.length) { jl.innerHTML = '<li>нет записей</li>'; return; }
+    var h = '';
+    list.slice(0, 8).forEach(function (e) {
+      h += '<li>' + hex(e.addr) + ' = ' + e.value + ' - ' +
+           (e.ok ? 'ок' : ('ошибка: ' + (e.error || '?'))) + '</li>';
+    });
+    jl.innerHTML = h;
+  }).catch(function () {});
+}
+
+function send(f, c, b, r) {
+  if (busy) return;
+  var v = valueOf(f, c);
+  if (f.t !== 'chk' && (isNaN(v) || v < f.min || v > f.max)) {
+    r.className = 'res bad'; r.textContent = 'Значение от ' + f.min + ' до ' + f.max;
+    return;
+  }
+  if (!confirm('Записать ' + hex(f.a) + ' = ' + v + '?')) return;
+  busy = true; setEnabled();
+  r.className = 'res'; r.textContent = 'Отправлено, ждём подтверждения...';
+  fetch('/api/write?addr=' + hex(f.a) + '&value=' + v, { method: 'POST' })
+    .then(function (x) { return x.json(); })
+    .then(function (d) {
+      if (!d.queued) throw new Error(d.error || 'очередь занята');
+      setTimeout(function () { verify(f, r); }, 4000);
+    })
+    .catch(function (e) {
+      busy = false; setEnabled();
+      r.className = 'res bad'; r.textContent = 'Не записано: ' + e.message;
+    });
+}
+
+function verify(f, r) {
+  fetch('/api/writes').then(function (x) { return x.json(); }).then(function (list) {
+    var hit = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].addr === f.a) { hit = list[i]; break; } }
+    busy = false; setEnabled();
+    if (!hit) { r.className = 'res'; r.textContent = 'Запись в очереди. Проверьте позже.'; }
+    else if (hit.ok) { r.className = 'res ok'; r.textContent = 'Записано и проверено: ' + hit.value; }
+    else { r.className = 'res bad'; r.textContent = 'Ошибка: ' + (hit.error || 'неизвестно'); }
+    journal(); load();
+  }).catch(function () { busy = false; setEnabled(); });
+}
+
+document.getElementById('reload').onclick = function () {
+  src.textContent = 'Чтение с инвертора...';
+  fetch('/api/settings/refresh', { method: 'POST' }).then(function () {
+    setTimeout(function () { load(); journal(); }, 5000);
+  }).catch(function () { src.textContent = 'Не удалось отправить запрос.'; });
+};
+document.getElementById('home').onclick = function () { location.href = '/'; };
+document.getElementById('settings').onclick = function () { location.href = '/config'; };
+
+load(); journal();
+setInterval(function () { if (!busy) { load(); journal(); } }, 15000);
 </script>
 </body>
 </html>
@@ -399,16 +759,22 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
-  server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
-  server.on("/api/write", HTTP_POST, [this]() { handleApiWrite(); });
+  server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
+  server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
+  server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   // /update is the same upload endpoint under the old name.
   server.on("/update", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   server.on("/ota/status", HTTP_GET, [this]() { handleOtaStatus(); });
   server.on("/ota/switch", HTTP_POST, [this]() { handleOtaSwitch(); });
+  server.on("/api/ota/check", HTTP_GET, [this]() { handleApiOtaCheck(); });
+  server.on("/api/ota/apply", HTTP_POST, [this]() { handleApiOtaApply(); });
+  server.on("/api/ap", HTTP_GET, [this]() { handleApiApStatus(); });
+  server.on("/api/ap/recover", HTTP_POST, [this]() { handleApiApRecover(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -449,7 +815,7 @@ void WebServerManager::handleConfig() {
   }
 
   Config c = config.get();
-  StaticJsonDocument<2048> d;
+  StaticJsonDocument<3072> d;
   d["wifi_ssid"] = c.wifi_ssid;
   d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
@@ -462,6 +828,7 @@ void WebServerManager::handleConfig() {
   d["ble_keep_connected"] = c.ble_keep_connected;
   d["read_only"] = c.read_only;
   d["local_lock"] = c.local_lock;
+  d["power_scale"] = c.power_scale;
   d["mqtt_server"] = c.mqtt_server;
   d["mqtt_port"] = c.mqtt_port;
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
@@ -470,10 +837,15 @@ void WebServerManager::handleConfig() {
   d["mqtt_password"] = c.mqtt_password;
   d["ingest_url"] = c.ingest_url;
   d["ingest_token"] = c.ingest_token;
+  d["ota_manifest_url"] = c.ota_manifest_url;
+  d["link_secret"] = c.link_secret;
+  d["link_require_sig"] = c.link_require_sig;
+  d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
   d["poll_interval_sec"] = c.poll_interval_sec;
   d["transport_timeout_ms"] = c.transport_timeout_ms;
   d["hostname"] = c.hostname;
   d["ap_always_on"] = c.ap_always_on;
+  d["fallback_ap"] = c.fallback_ap;
   d["static_ip"] = c.static_ip;
   d["gateway"] = c.gateway;
   d["subnet"] = c.subnet;
@@ -561,18 +933,42 @@ async function scan(){
 
   // LAN page: show IP/status and link to protected full config
   String html;
-  html.reserve(2500);
+  html.reserve(4200);
   html += "<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
           "<title>Deye Hub</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}"
           ".card{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
           "code{background:#f3f3f3;padding:2px 5px;border-radius:4px} .ok{color:#1a7a42} .bad{color:#b33}"
-          "a.btn{display:inline-block;margin-top:16px;padding:12px 16px;background:#007cba;color:#fff;text-decoration:none;border-radius:8px;font-weight:600}</style></head><body><div class='card'>"
+          "a.btn{display:inline-block;margin-top:16px;padding:12px 16px;background:#007cba;color:#fff;text-decoration:none;border-radius:8px;font-weight:600}"
+          "button.sw{display:block;width:100%;margin-top:10px;padding:12px 16px;background:#8a5a00;color:#fff;border:0;border-radius:8px;font-size:1rem;font-weight:600;cursor:pointer}"
+          "button.sw:disabled{background:#ccc;cursor:not-allowed}"
+          ".slotbox{margin-top:18px;padding-top:14px;border-top:1px solid #eee;font-size:.92em;color:#444}"
+          ".slotbox .hint{color:#666;font-size:.88em;margin:6px 0 0}"
+          "</style></head><body><div class='card'>"
           "<h1 style='margin:0 0 12px;color:#007cba'>Deye Hub</h1>";
   if (connected) {
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
-    html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
+    // Rollback must not hide behind /ota: the switch is on the main page.
+    html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
+            "<button type='button' class='sw' id='sw' disabled>Переключить раздел</button>"
+            "<p class='hint' id='msg'>Основной — <code>app0</code>, Аварийный — <code>app1</code>. "
+            "Настройки в LittleFS сохраняются.</p></div>"
+            "<script>"
+            "var sw=document.getElementById('sw'),sl=document.getElementById('sl'),msg=document.getElementById('msg');"
+            "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
+            "sl.textContent=d.running_name+' ('+d.running_label+')';"
+            "sw.disabled=!d.can_switch;"
+            "msg.textContent=d.can_switch?('Можно переключить на: '+d.next_name+' ('+d.next_label+')')"
+            ":'В другом разделе нет прошивки, переключать некуда.';"
+            "}).catch(function(){sl.textContent='не удалось прочитать';});}"
+            "st();sw.addEventListener('click',function(){"
+            "if(!confirm('Переключить раздел и перезагрузиться?'))return;"
+            "sw.disabled=true;msg.textContent='Переключение...';"
+            "fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
+            "msg.textContent=d.ok?('Переключено на '+d.switched_to_name+'. Перезагрузка...'):('Ошибка: '+d.error);"
+            "if(!d.ok)sw.disabled=false;}).catch(function(){msg.textContent='Перезагрузка...';});});"
+            "</script>";
   } else {
     html += "<p class='bad'><b>Wi‑Fi не подключен.</b></p><p>Подключитесь к точке доступа устройства и настройте Wi‑Fi заново.</p>";
   }
@@ -639,6 +1035,10 @@ void WebServerManager::handleSave() {
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
     newCfg.read_only = server.hasArg("read_only");
     newCfg.local_lock = server.hasArg("local_lock");
+    if (server.hasArg("power_scale")) {
+      int ps = server.arg("power_scale").toInt();
+      if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = (uint8_t)ps;
+    }
 
     if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
     if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
@@ -665,6 +1065,16 @@ void WebServerManager::handleSave() {
       server.send(400, "text/plain; charset=utf-8", "HTTP-приём: адрес должен начинаться с http:// или https://");
       return;
     }
+    if (server.hasArg("ota_manifest_url")) {
+      newCfg.ota_manifest_url = server.arg("ota_manifest_url");
+      newCfg.ota_manifest_url.trim();
+    }
+    if (!newCfg.ota_manifest_url.isEmpty() &&
+        !newCfg.ota_manifest_url.startsWith("http://") &&
+        !newCfg.ota_manifest_url.startsWith("https://")) {
+      server.send(400, "text/plain; charset=utf-8", "OTA: адрес манифеста должен начинаться с http:// или https://");
+      return;
+    }
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
     if (server.hasArg("transport_timeout_ms")) newCfg.transport_timeout_ms = server.arg("transport_timeout_ms").toInt();
     if (server.hasArg("hostname")) {
@@ -672,6 +1082,7 @@ void WebServerManager::handleSave() {
       newCfg.hostname.trim();
     }
     newCfg.ap_always_on = server.hasArg("ap_always_on");
+    newCfg.fallback_ap = server.hasArg("fallback_ap");
     if (server.hasArg("static_ip")) {
       newCfg.static_ip = server.arg("static_ip");
       newCfg.static_ip.trim();
@@ -690,6 +1101,20 @@ void WebServerManager::handleSave() {
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
+    if (server.hasArg("link_secret")) {
+      newCfg.link_secret = server.arg("link_secret");
+      newCfg.link_secret.trim();
+      if (newCfg.link_secret.length() > 64) {
+        server.send(400, "text/plain; charset=utf-8", "Секрет подписи: не больше 64 символов");
+        return;
+      }
+    }
+    newCfg.link_require_sig = server.hasArg("link_require_sig");
+    newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
+      server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
+      return;
+    }
 
     // Проверка по ИТОГОВЫМ значениям. SN может быть 0: прошивка возьмёт его
     // из ответа логгера (или из автопоиска), IP обязателен.
@@ -762,6 +1187,66 @@ void WebServerManager::handleReboot() {
   ESP.restart();
 }
 
+void WebServerManager::handleControl() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/html; charset=utf-8", CONTROL_HTML);
+}
+
+void WebServerManager::handleApiSettings() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  const String cached = SettingsCache::get();
+  const uint32_t age = SettingsCache::ageMs();
+  const bool available = (age != UINT32_MAX) && !cached.isEmpty();
+  const Config c = config.get();
+
+  String out;
+  out.reserve(cached.length() + 192);
+  out += "{\"available\":";
+  out += available ? "true" : "false";
+  out += ",\"age_sec\":";
+  out += available ? String((long)(age / 1000)) : String(-1);
+  out += ",\"read_only\":";
+  out += c.read_only ? "true" : "false";
+  out += ",\"local_lock\":";
+  out += c.local_lock ? "true" : "false";
+  out += ",\"writes_enabled\":";
+  out += WriteGuard::writesEnabled(c.read_only, c.local_lock) ? "true" : "false";
+  out += ",\"settings\":";
+  out += available ? cached : String("null");
+  out += "}";
+
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiSettingsRefresh() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  String err;
+  if (!enqueueReadSettings(err)) {
+    server.send(409, "application/json", "{\"queued\":false,\"error\":\"" + err + "\"}");
+    return;
+  }
+  server.send(202, "application/json", "{\"queued\":true}");
+}
+
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
   StaticJsonDocument<3072> doc;
@@ -789,12 +1274,17 @@ void WebServerManager::handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
+  doc["partition_name"] = slotName(running);
   doc["ota_state"] = st.otaState;
   doc["reboot_reason"] = st.rebootReason;
 
   uint32_t age = TelemetryCache::ageMs();
   doc["telemetry_available"] = age != UINT32_MAX;
   doc["telemetry_age_sec"] = (age == UINT32_MAX) ? -1 : (int)(age / 1000);
+  if (deyeProtocol) {
+    doc["coarse_scale"] = deyeProtocol->getCoarseDivisor();
+    doc["scale_confidence"] = deyeProtocol->getScaleConfidence();
+  }
 
   JsonObject poll = doc.createNestedObject("poll");
   poll["cycles"] = st.cycleCount;
@@ -845,6 +1335,78 @@ void WebServerManager::handleApiDiscover() {
   doc["replies"] = r.replies;
   doc["error"] = r.error;
 
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiBleDiscover() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  String mac, name;
+  bool found = BleWibleTransport::discover(mac, name, 5000);
+
+  StaticJsonDocument<256> doc;
+  doc["found"] = found;
+  doc["mac"] = mac;
+  doc["name"] = name;
+  doc["error"] = found ? "" : "no BLE logger found";
+
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiBleScan() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  std::vector<BleWibleTransport::BleDevice> devices;
+  BleWibleTransport::scanDevices(devices, 5000);
+
+  DynamicJsonDocument doc(4096);
+  JsonArray arr = doc.to<JsonArray>();
+  for (auto& d : devices) {
+    JsonObject o = arr.createNestedObject();
+    o["mac"] = d.mac;
+    o["name"] = d.name;
+    o["rssi"] = d.rssi;
+  }
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiDiscoverAll() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  auto all = LoggerDiscovery::discoverAll(5000);
+  DynamicJsonDocument doc(4096);
+  JsonArray arr = doc.to<JsonArray>();
+  for (auto& r : all) {
+    if (!r.found) continue;
+    JsonObject o = arr.createNestedObject();
+    o["ip"] = r.ip;
+    o["mac"] = r.mac;
+    o["sn"] = r.sn;
+  }
   String out;
   serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
@@ -952,10 +1514,12 @@ void WebServerManager::handleOtaStatus() {
     canSwitch = (esp_ota_get_partition_description(next, &desc) == ESP_OK);
   }
 
-  StaticJsonDocument<384> doc;
+  StaticJsonDocument<512> doc;
   doc["running_label"] = running ? running->label : "?";
+  doc["running_name"] = slotName(running);
   doc["running_address"] = running ? running->address : 0;
   doc["next_label"] = next ? next->label : "?";
+  doc["next_name"] = slotName(next);
   doc["next_address"] = next ? next->address : 0;
   doc["can_switch"] = canSwitch;
   doc["fw_version"] = DEYE_HUB_VERSION;
@@ -992,9 +1556,10 @@ void WebServerManager::handleOtaSwitch() {
     return;
   }
 
-  Serial.printf("OTA: boot partition switched to %s\n", next->label);
+  Serial.printf("OTA: boot partition switched to %s (%s)\n", slotName(next), next->label);
   server.send(200, "application/json; charset=utf-8",
-              String("{\"ok\":true,\"switched_to\":\"") + next->label + "\"}");
+              String("{\"ok\":true,\"switched_to\":\"") + next->label +
+                  "\",\"switched_to_name\":\"" + slotName(next) + "\"}");
   delay(500);
   ESP.restart();
 }
@@ -1027,21 +1592,22 @@ void WebServerManager::handleOTA() {
             "a{color:#007cba}</style></head><body><div class='card'>"
             "<h1>Обновление прошивки</h1><p class='muted'>");
   html += "Текущая версия: <b>" DEYE_HUB_VERSION "</b><br>";
-  html += "Активный раздел: <code>";
-  html += running ? running->label : "?";
-  html += "</code> &rarr; запись в <code>";
-  html += next ? next->label : "нет свободного слота";
-  html += "</code><br>Свободно во флеше: ";
+  html += "Активный раздел: <b>";
+  html += slotText(running);
+  html += "</b> &rarr; запись в <b>";
+  html += next ? slotText(next) : String("нет свободного слота");
+  html += "</b><br>Свободно во флеше: ";
   html += String(ESP.getFreeSketchSpace() / 1024);
   html += " KB<br><a href='/config'>&larr; Настройки</a></p>";
   html += F("<div class='note'><b>Откат на другой раздел.</b> Если новая прошивка загружается, но работает плохо, "
-            "вернитесь на прежний слот: <code>app0</code> или <code>app1</code>. Настройки в LittleFS сохраняются.</div>"
+            "вернитесь на прежний слот: <b>Основной</b> (<code>app0</code>) или <b>Аварийный</b> (<code>app1</code>). "
+            "Слот без прошивки показан как <b>Пусто</b>. Настройки в LittleFS сохраняются.</div>"
             "<div class='muted' id='slots'>Проверка разделов...</div>"
-            "<button type='button' id='sw' style='background:#8a5a00' disabled>Загрузиться с другого раздела</button>");
+            "<button type='button' id='sw' style='background:#8a5a00' disabled>Переключить раздел</button>");
   html += F("<script>"
             "var sw=document.getElementById('sw'),sl=document.getElementById('slots');"
             "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
-            "sl.textContent='Активный: '+d.running_label+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_label+' (0x'+d.next_address.toString(16)+')';"
+            "sl.textContent='Активный: '+d.running_name+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_name+' (0x'+d.next_address.toString(16)+')';"
             "sw.disabled=!d.can_switch;}).catch(function(){sl.textContent='Не удалось прочитать разделы';});}"
             "st();sw.addEventListener('click',function(){if(!confirm('Перезагрузиться с другого раздела?'))return;"
             "sw.disabled=true;fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
@@ -1174,6 +1740,77 @@ void WebServerManager::handleOTAResult() {
   server.send(400, "text/plain; charset=utf-8", msg);
 }
 
+// Reads the configured manifest and reports what the device would install.
+void WebServerManager::handleApiOtaCheck() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  String message;
+  String error;
+  const bool ok = otaCheckNow(message, error);
+
+  StaticJsonDocument<512> doc;
+  doc["ok"] = ok;
+  doc["current_version"] = DEYE_HUB_VERSION;
+  doc["message"] = message;
+  if (!error.isEmpty()) doc["error"] = error;
+
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(ok ? 200 : 409, "application/json; charset=utf-8", out);
+}
+
+// Check, download and install in one step. The response is sent before the
+// restart so the caller sees the result.
+void WebServerManager::handleApiOtaApply() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+
+  String error;
+  const bool ok = otaApplyUpdate(error);
+  if (!ok) {
+    StaticJsonDocument<192> doc;
+    doc["ok"] = false;
+    doc["error"] = error.isEmpty() ? String("update failed") : error;
+    String out;
+    serializeJson(doc, out);
+    server.send(400, "application/json; charset=utf-8", out);
+    return;
+  }
+
+  server.send(200, "application/json; charset=utf-8",
+              "{\"ok\":true,\"message\":\"installed, restarting\"}");
+  server.client().flush();
+  delay(1200);
+  ESP.restart();
+}
+
+// Backup access point state: active, SSID, failure streak.
+void WebServerManager::handleApiApStatus() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", fallbackApStatusJson());
+}
+
+// Keeps the AP up for one 10-minute window even when Wi-Fi is fine.
+void WebServerManager::handleApiApRecover() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  fallbackApRecover();
+  server.send(202, "application/json; charset=utf-8",
+              "{\"ok\":true,\"message\":\"access point stays on for 10 minutes\"}");
+}
+
 void WebServerManager::handleNotFound() {
   if (captivePortalActive) {
     // Redirect all requests to root for captive portal
@@ -1189,4 +1826,27 @@ bool WebServerManager::authenticate() {
     return false;
   }
   return true;
+}
+void WebServerManager::handleApiRegisters() {
+  DynamicJsonDocument doc(32768);
+  JsonArray arr = doc.to<JsonArray>();
+  for (size_t i = 0; i < RegisterMap::REGISTER_COUNT; i++) {
+    const RegDescriptor* d = &RegisterMap::REGISTERS[i];
+    JsonObject o = arr.createNestedObject();
+    o["addr"] = d->addr;
+    o["name"] = d->name;
+    if (d->appField) o["app_field"] = d->appField;
+    o["type"] = d->type;
+    o["scale"] = d->scale;
+    if (d->unit && d->unit[0]) o["unit"] = d->unit;
+    o["access"] = d->access;
+    if (d->access != REG_READ) {
+      o["min"] = d->minVal;
+      o["max"] = d->maxVal;
+    }
+    o["category"] = d->category;
+  }
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
 }

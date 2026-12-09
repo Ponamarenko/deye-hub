@@ -17,9 +17,13 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "protocol/TelemetryCache.h"
+#include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "net/IngestClient.h"
+#include "link/LinkAuth.h"
+#include "ota/OtaClient.h"
+#include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
@@ -28,6 +32,10 @@
 ConfigManager config;
 NetworkManager network(config);
 IngestClient ingest(config);
+// Admission control for MQTT commands: signature, time window, replay.
+devlink::CommandGate linkGate;
+OtaClient otaClient(config);
+FallbackAp fallbackAp(config);
 TransportManager transport(config);
 DeyeProtocol* deyeProtocol = nullptr;
 WebServerManager webServer(config);
@@ -82,6 +90,8 @@ void publishAckNow(const String& cmdId, bool ok, const char* error,
                    uint16_t addr = 0, uint16_t value = 0);
 // Used by the web UI (/api/write); writes still pass the whitelist in DeyeProtocol.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
+// Used by the web UI (/api/settings/refresh): queue one settings read.
+bool enqueueReadSettings(String& err);
 void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
@@ -212,6 +222,7 @@ void setup() {
   // Initialize NetworkManager (may block briefly while trying STA)
   Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.begin();
+  fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
   
@@ -267,6 +278,7 @@ void pollerTask(void* pvParameters) {
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
   uint32_t lastSlowRead = 0;
+  uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
   bool identified = false;
   bool otaValidated = false;
@@ -319,6 +331,24 @@ void pollerTask(void* pvParameters) {
         }
       }
 
+      // BLE: if no target MAC configured, scan for a nearby logger.
+      if (config.getTransportMode() == TRANSPORT_BLE &&
+          config.getBleMac().isEmpty() &&
+          (lastDiscoveryAttempt == 0 || millis() - lastDiscoveryAttempt >= 60000)) {
+        lastDiscoveryAttempt = millis();
+        Serial.println("Poller: no BLE MAC, scanning for logger...");
+        String mac, name;
+        if (BleWibleTransport::discover(mac, name, 5000)) {
+          Config c = config.get();
+          c.ble_mac = mac;
+          c.ble_name = name;
+          config.save(c);
+          Serial.printf("Poller: BLE discovery saved %s (%s)\n", mac.c_str(), name.c_str());
+        } else {
+          Serial.println("Poller: BLE discovery found nothing");
+        }
+      }
+
       Serial.println("Poller: initializing transport...");
       if (!transport.initialize()) {
         Serial.printf("Poller: transport init failed: %s\n", transport.getLastError());
@@ -339,9 +369,15 @@ void pollerTask(void* pvParameters) {
         DynamicJsonDocument telemetry(4096);
         const uint32_t cycleStart = millis();
         bool ok = false;
+        if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
           xSemaphoreGive(transportMutex);
+        }
+        // Re-review power scale once an hour.
+        if (millis() - lastScaleReview >= 3600000UL) {
+          if (deyeProtocol) deyeProtocol->resetScaleStreaks();
+          lastScaleReview = millis();
         }
         const uint32_t cycleMs = millis() - cycleStart;
         if (ok && slowCycle) lastSlowRead = millis();
@@ -430,9 +466,10 @@ void pollerTask(void* pvParameters) {
       lastPoll = now;
     }
     
-    // Periodic settings read (every 60 seconds) - only if MQTT enabled
+    // Periodic settings read (every 60 seconds). The control page shows these
+    // values, so they are read even when MQTT is not configured.
     if (now - lastSettingsRead >= 60000 / portTICK_PERIOD_MS) {
-      if (transport.isConnected() && deyeProtocol && network.isMQTTConnected()) {
+      if (transport.isConnected() && deyeProtocol) {
         DynamicJsonDocument settings(1536);
         bool settingsOk = false;
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
@@ -440,7 +477,12 @@ void pollerTask(void* pvParameters) {
           xSemaphoreGive(transportMutex);
         }
         if (settingsOk) {
-          network.publishSettings(settings.as<JsonVariantConst>());
+          String settingsStr;
+          serializeJson(settings["settings"], settingsStr);
+          SettingsCache::set(settingsStr);
+          if (network.isMQTTConnected()) {
+            network.publishSettings(settings.as<JsonVariantConst>());
+          }
         }
       }
       lastSettingsRead = now;
@@ -499,6 +541,8 @@ void networkTask(void* pvParameters) {
     esp_task_wdt_reset();
     network.loop();
     ingest.loop();
+    otaClient.loop();
+    fallbackAp.loop();
     drainAcks();
 
     // Reading the spool size touches LittleFS, so publish it rarely.
@@ -562,7 +606,11 @@ bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const I
   switch (cmd.type) {
     case InverterCommand::CMD_READ_SETTINGS: {
       StaticJsonDocument<1024> settings;
-      return protocol->readSettings(settings);
+      if (!protocol->readSettings(settings)) return false;
+      String settingsStr;
+      serializeJson(settings["settings"], settingsStr);
+      SettingsCache::set(settingsStr);
+      return true;
     }
       
     case InverterCommand::CMD_SET_WORK_MODE:
@@ -608,6 +656,44 @@ void drainAcks() {
   }
 }
 
+String fallbackApStatusJson() {
+  return fallbackAp.statusJson();
+}
+
+void fallbackApRecover() {
+  fallbackAp.recover();
+}
+
+// Called by the web API. Reads the manifest; the caller decides to apply.
+bool otaCheckNow(String& message, String& error) {
+  message = "";
+  error = "";
+  if (!otaClient.checkNow(message)) {
+    error = message;
+    return false;
+  }
+  return true;
+}
+
+// Called by the web API and by the MQTT ota_update command. Writes the image
+// but does not restart; the caller sends its answer first.
+bool otaApplyUpdate(String& error) {
+  error = "";
+  if (!otaClient.checkNow(error)) return false;
+  const ota::Manifest& m = otaClient.getManifest();
+  return otaClient.applyFromUrl(m.url, m.sha256, m.version, error);
+}
+
+bool enqueueReadSettings(String& err) {
+  InverterCommand cmd = {};
+  cmd.type = InverterCommand::CMD_READ_SETTINGS;
+  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
+    err = "command queue full";
+    return false;
+  }
+  return true;
+}
+
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
   if (!WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
     err = config.getReadOnly() ? "read_only enabled" : "local lock enabled";
@@ -636,12 +722,46 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   if (command.isEmpty()) return;
   Serial.printf("MQTT Command: %s (id=%s)\n", command.c_str(), cmdId.c_str());
 
+  // Signed commands (v1.3.0). The secret comes from the config, so it may change
+  // at runtime; the gate is cheap to reconfigure.
+  const Config& linkCfg = config.get();
+  linkGate.configure(linkCfg.link_secret.c_str(), linkCfg.link_require_sig);
+  const devlink::Verdict verdict = devlink::checkCommand(
+      linkGate, linkCfg.mqtt_client_id.c_str(), doc, cmdId.c_str(), command.c_str(),
+      (uint32_t)time(nullptr), millis());
+  if (verdict != devlink::Verdict::Ok && verdict != devlink::Verdict::NotRequired) {
+    Serial.printf("Link: command refused: %s\n", devlink::verdictReason(verdict));
+    if (verdict == devlink::Verdict::BadSignature) {
+      devlink::logCanonical(linkCfg.mqtt_client_id.c_str(), cmdId.c_str(),
+                         doc["ts"] | (uint32_t)0, command.c_str(),
+                         doc["params"].as<JsonObjectConst>());
+    }
+    publishAckNow(cmdId, false, devlink::verdictReason(verdict));
+    return;
+  }
+
   if (command == "ping") {
     StaticJsonDocument<128> resp;
     resp["cmd_id"] = cmdId;
     resp["status"] = "pong";
     resp["timestamp"] = time(nullptr);
     network.publishStatus("online", resp);
+    return;
+  }
+
+  // Update the device itself, not the inverter: no transport needed.
+  if (command == "ota_update") {
+    const String url = params["url"] | "";
+    const String sha = params["sha256"] | "";
+    const String ver = params["version"] | "";
+    String err;
+    const bool ok = otaClient.applyFromUrl(url, sha, ver, err);
+    publishAckNow(cmdId, ok, ok ? "" : err.c_str());
+    if (ok) {
+      Serial.println("OTA: installed from command, restarting");
+      delay(500);
+      ESP.restart();
+    }
     return;
   }
 

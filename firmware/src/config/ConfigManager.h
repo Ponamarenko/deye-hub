@@ -26,6 +26,9 @@ struct Config {
   String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
   String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
 
+  // Power scale for grid/CT/load: 0 = auto, 1 or 10 = forced.
+  uint8_t power_scale = 0;
+
   // Read-only mode: block all writes to inverter
   bool read_only = true;
   // Local hardware-independent lock: blocks writes even if read_only is off
@@ -39,9 +42,18 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
+  // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
+  String link_secret;                    // shared secret, empty = unsigned mode
+  bool link_require_sig = false;         // refuse unsigned commands
+  bool mqtt_allow_insecure = false;      // TLS without a certificate check
+
   // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
   String ingest_url;                     // e.g. https://host/api/v1/ingest
   String ingest_token;                   // device token, sent as Bearer
+
+  // Self-update: JSON manifest checked every 6 hours; empty = no pull OTA
+  String ota_manifest_url;               // e.g. https://host/api/v1/ota/manifest
+
 
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
@@ -50,6 +62,7 @@ struct Config {
   // Network
   String hostname;                      // empty = device_id (.local name)
   bool ap_always_on = false;            // keep DeyeHub-XXXX AP up next to the LAN
+  bool fallback_ap = true;               // open the AP when the station link is lost
   String static_ip;                     // empty = DHCP
   String gateway;
   String subnet;
@@ -62,7 +75,7 @@ struct Config {
 
 class ConfigManager {
 private:
-  StaticJsonDocument<2048> config;
+  StaticJsonDocument<3072> config;
   bool provisioningMode = false;
 
   void setDefaults();
@@ -120,12 +133,17 @@ public:
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
   String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
+  String getLinkSecret() const { return config["link_secret"] | ""; }
+  bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
+  bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
   String getIngestToken() const { return config["ingest_token"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
   uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
+  bool getFallbackAp() const { return config["fallback_ap"] | true; }
   String getStaticIp() const { return config["static_ip"] | ""; }
   String getGateway() const { return config["gateway"] | ""; }
   String getSubnet() const { return config["subnet"] | ""; }
@@ -134,6 +152,7 @@ public:
   String getWebUsername() const { return config["web_username"] | "admin"; }
   String getWebPassword() const { return config["web_password"] | "admin"; }
 
+  uint8_t getPowerScale() const { return config["power_scale"] | 0; }
   bool getReadOnly() const { return config["read_only"] | true; }
   bool getLocalLock() const { return config["local_lock"] | false; }
   bool writesEnabled() const { return !getReadOnly() && !getLocalLock(); }

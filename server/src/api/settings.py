@@ -123,12 +123,14 @@ async def set_work_mode(
             db
         )
         
-        # Публикация команды
+        import uuid
+        cmd_id = uuid.uuid4().hex[:8]
+        await db.create_command(cmd_id, device_id, "set_work_mode", {"mode": work_mode}, 0x00F4, None)
         mqtt_client = MQTTClient()
         if mqtt_client.is_connected():
-            await mqtt_client.publish_device_command(device_id, "set_work_mode", {"mode": work_mode})
+            await mqtt_client.publish_device_command(device_id, "set_work_mode", {"mode": work_mode}, cmd_id=cmd_id)
         
-        return {"message": f"Work mode set to {work_mode}", "device_id": device_id}
+        return {"message": f"Work mode set to {work_mode}", "device_id": device_id, "cmd_id": cmd_id}
         
     except HTTPException:
         raise
@@ -154,12 +156,14 @@ async def set_grid_charge(
             db
         )
         
-        # Публикация команды
+        import uuid
+        cmd_id = uuid.uuid4().hex[:8]
+        await db.create_command(cmd_id, device_id, "set_grid_charge", {"enabled": grid_charge}, 0x00E8, 1 if grid_charge else 0)
         mqtt_client = MQTTClient()
         if mqtt_client.is_connected():
-            await mqtt_client.publish_device_command(device_id, "set_grid_charge", {"enabled": grid_charge})
+            await mqtt_client.publish_device_command(device_id, "set_grid_charge", {"enabled": grid_charge}, cmd_id=cmd_id)
         
-        return {"message": f"Grid charge {'enabled' if grid_charge else 'disabled'}", "device_id": device_id}
+        return {"message": f"Grid charge {'enabled' if grid_charge else 'disabled'}", "device_id": device_id, "cmd_id": cmd_id}
         
     except HTTPException:
         raise
@@ -195,12 +199,27 @@ async def set_current_limits(
             db
         )
         
-        # Публикация команды
+        import uuid
+        cmd_ids = []
         mqtt_client = MQTTClient()
         if mqtt_client.is_connected():
-            await mqtt_client.publish_device_command(device_id, "set_current_limits", limits)
+            if "max_charge_a" in limits:
+                cid = uuid.uuid4().hex[:8]
+                await db.create_command(cid, device_id, "set_max_charge_current", {"amps": limits["max_charge_a"]}, 0x00D2, int(limits["max_charge_a"]))
+                await mqtt_client.publish_device_command(device_id, "set_max_charge_current", {"amps": limits["max_charge_a"]}, cmd_id=cid)
+                cmd_ids.append(cid)
+            if "max_discharge_a" in limits:
+                cid = uuid.uuid4().hex[:8]
+                await db.create_command(cid, device_id, "set_max_discharge_current", {"amps": limits["max_discharge_a"]}, 0x00D3, int(limits["max_discharge_a"]))
+                await mqtt_client.publish_device_command(device_id, "set_max_discharge_current", {"amps": limits["max_discharge_a"]}, cmd_id=cid)
+                cmd_ids.append(cid)
+            if "grid_charge_a" in limits:
+                cid = uuid.uuid4().hex[:8]
+                await db.create_command(cid, device_id, "set_grid_charge_current", {"amps": limits["grid_charge_a"]}, 0x00E6, int(limits["grid_charge_a"]))
+                await mqtt_client.publish_device_command(device_id, "set_grid_charge_current", {"amps": limits["grid_charge_a"]}, cmd_id=cid)
+                cmd_ids.append(cid)
         
-        return {"message": "Current limits updated", "device_id": device_id, "limits": limits}
+        return {"message": "Current limits updated", "device_id": device_id, "limits": limits, "cmd_ids": cmd_ids}
         
     except HTTPException:
         raise
@@ -242,12 +261,14 @@ async def set_time_of_use(
             db
         )
         
-        # Публикация команды
+        import uuid
+        cmd_id = uuid.uuid4().hex[:8]
+        await db.create_command(cmd_id, device_id, "set_time_of_use", tou_config)
         mqtt_client = MQTTClient()
         if mqtt_client.is_connected():
-            await mqtt_client.publish_device_command(device_id, "set_time_of_use", tou_config)
+            await mqtt_client.publish_device_command(device_id, "set_time_of_use", tou_config, cmd_id=cmd_id)
         
-        return {"message": "TOU settings updated", "device_id": device_id, "tou_config": tou_config}
+        return {"message": "TOU settings updated", "device_id": device_id, "tou_config": tou_config, "cmd_id": cmd_id}
         
     except HTTPException:
         raise
@@ -349,12 +370,14 @@ async def reset_device_settings(
         
         await update_device_settings(device_id, default_settings, db)
         
-        # Публикация команды сброса
+        import uuid
+        cmd_id = uuid.uuid4().hex[:8]
+        await db.create_command(cmd_id, device_id, "reset_settings", default_settings)
         mqtt_client = MQTTClient()
         if mqtt_client.is_connected():
-            await mqtt_client.publish_device_command(device_id, "reset_settings")
+            await mqtt_client.publish_device_command(device_id, "reset_settings", cmd_id=cmd_id)
         
-        return {"message": "Settings reset to defaults", "device_id": device_id}
+        return {"message": "Settings reset to defaults", "device_id": device_id, "cmd_id": cmd_id}
         
     except Exception as e:
         logger.error(f"Error resetting settings for {device_id}: {e}")

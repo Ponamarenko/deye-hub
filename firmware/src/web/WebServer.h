@@ -25,6 +25,7 @@ private:
   
   // HTML template stored in flash
   static const char CONFIG_HTML[];
+  static const char CONTROL_HTML[];
   
   // Handlers
   void handleRoot();
@@ -34,8 +35,15 @@ private:
   void handleReboot();
   void handleNotFound();
   void handleStatus();
+  void handleControl();
+  void handleApiSettings();
+  void handleApiSettingsRefresh();
   void handleApiDiscover();
+  void handleApiDiscoverAll();
+  void handleApiBleDiscover();
+  void handleApiBleScan();
   void handleApiLive();
+  void handleApiRegisters();
   void handleApiWrites();
   void handleApiWrite();
   void handleApiRotateToken();
@@ -44,6 +52,10 @@ private:
   void handleOTAResult();
   void handleOtaStatus();
   void handleOtaSwitch();
+  void handleApiOtaCheck();
+  void handleApiOtaApply();
+  void handleApiApStatus();
+  void handleApiApRecover();
   
   String renderConfigPage();
   bool authenticate();

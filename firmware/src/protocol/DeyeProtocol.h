@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "../transport/IModbusTransport.h"
+#include "../scale/ScaleDetector.h"
 
 // Register map for single-phase hybrid Deye (SUN-*K-SG01/SG02/SG03LP1).
 // All addresses are holding registers (FC 0x03 read, FC 0x10 write).
@@ -16,11 +17,8 @@ private:
   bool identified = false;
   String lastError;
 
-  // Some single-phase models report grid/CT/load power in 10 W steps and
-  // battery current in 0.1 A steps. Detected once from a load balance check.
-  uint8_t coarseDivisor = 1;    // W per LSB for grid / CT / load power
-  uint8_t currentDivisor = 1;   // 1 => 0.01 A, 10 => 0.1 A per LSB
-  bool scalingDetected = false;
+  // Power/battery-current scale detector (hysteresis, NVS-backed).
+  scale::ScaleDetector scaleDetector;
 
   // Slow registers (energy counters, temperatures, alarms) are read once a
   // minute and cached, so a fast cycle still publishes a complete snapshot.
@@ -89,7 +87,13 @@ public:
   uint32_t getInverterSN() const { return inverterSN; }
   String getSerial() const { return serialNumber; }
   uint16_t getDeviceType() const { return deviceType; }
-  uint8_t getCoarseDivisor() const { return coarseDivisor; }
+  uint8_t getCoarseDivisor() const { return scaleDetector.power; }
+  uint8_t getCurrentDivisor() const { return scaleDetector.current; }
+  const char* getScaleConfidence() const { return scaleDetector.confidence(); }
+  void setPowerScaleSetting(uint8_t v) { scaleDetector.setManual(v); }
+  void loadScaleFromNvs(uint8_t p, uint8_t c) { scaleDetector.loadStored(p, c); }
+  void resetScaleStreaks() { scaleDetector.resetStreaks(); }
+  bool scaleChanged() const { return scaleDetector.lastChanged; }
   const char* getLastError() const { return lastError.c_str(); }
   bool isIdentified() const { return identified; }
   IModbusTransport* getTransport() const { return transport; }

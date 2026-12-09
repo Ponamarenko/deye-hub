@@ -27,8 +27,9 @@ bool Rs485Transport::connect() {
   if (connected) return true;
   
   lastError = "";
-  serial.begin(baudRate, SERIAL_8N1, -1, -1); // RX/TX pins default
-  delay(100);
+  // Serial is already configured by TransportManager with the right pins/baud.
+  // Re-calling begin() here would reset the pins and break the link.
+  delay(50);
   
   // Test connection by reading a known register (device type at 0x0000)
   uint16_t testReg;
@@ -180,6 +181,7 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
     outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
   }
   
+  lastError = "";                                // a good read clears the text
   return true;
 }
 
