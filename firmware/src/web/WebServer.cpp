@@ -13,6 +13,9 @@ bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
 // Implemented in main.cpp: OTA check and apply for the local API.
 bool otaCheckNow(String& message, String& error);
 bool otaApplyUpdate(String& error);
+// Implemented in main.cpp: backup access point.
+String fallbackApStatusJson();
+void fallbackApRecover();
 
 const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
@@ -232,6 +235,10 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <input type="checkbox" id="ap_always_on" name="ap_always_on" value="1">
           <label for="ap_always_on">Держать точку доступа DeyeHub-XXXXXX включённой рядом с Wi-Fi</label>
         </div>
+        <div class="checkbox">
+          <input type="checkbox" id="fallback_ap" name="fallback_ap" value="1" checked>
+          <label for="fallback_ap">Запасная точка доступа при потере Wi-Fi (5 минут или 5 неудач подряд)</label>
+        </div>
         <div class="row">
           <div>
             <label for="static_ip">Статический IP</label>
@@ -432,6 +439,8 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/ota/switch", HTTP_POST, [this]() { handleOtaSwitch(); });
   server.on("/api/ota/check", HTTP_GET, [this]() { handleApiOtaCheck(); });
   server.on("/api/ota/apply", HTTP_POST, [this]() { handleApiOtaApply(); });
+  server.on("/api/ap", HTTP_GET, [this]() { handleApiApStatus(); });
+  server.on("/api/ap/recover", HTTP_POST, [this]() { handleApiApRecover(); });
   server.onNotFound([this]() { handleNotFound(); });
   
   server.begin();
@@ -501,6 +510,7 @@ void WebServerManager::handleConfig() {
   d["transport_timeout_ms"] = c.transport_timeout_ms;
   d["hostname"] = c.hostname;
   d["ap_always_on"] = c.ap_always_on;
+  d["fallback_ap"] = c.fallback_ap;
   d["static_ip"] = c.static_ip;
   d["gateway"] = c.gateway;
   d["subnet"] = c.subnet;
@@ -709,6 +719,7 @@ void WebServerManager::handleSave() {
       newCfg.hostname.trim();
     }
     newCfg.ap_always_on = server.hasArg("ap_always_on");
+    newCfg.fallback_ap = server.hasArg("fallback_ap");
     if (server.hasArg("static_ip")) {
       newCfg.static_ip = server.arg("static_ip");
       newCfg.static_ip.trim();
@@ -1273,6 +1284,27 @@ void WebServerManager::handleApiOtaApply() {
   server.client().flush();
   delay(1200);
   ESP.restart();
+}
+
+// Backup access point state: active, SSID, failure streak.
+void WebServerManager::handleApiApStatus() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", fallbackApStatusJson());
+}
+
+// Keeps the AP up for one 10-minute window even when Wi-Fi is fine.
+void WebServerManager::handleApiApRecover() {
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  fallbackApRecover();
+  server.send(202, "application/json; charset=utf-8",
+              "{\"ok\":true,\"message\":\"access point stays on for 10 minutes\"}");
 }
 
 void WebServerManager::handleNotFound() {

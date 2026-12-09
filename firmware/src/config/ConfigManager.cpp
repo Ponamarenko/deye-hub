@@ -95,6 +95,7 @@ void ConfigManager::setDefaults() {
   config["transport_timeout_ms"] = 1500;
   config["hostname"] = "";
   config["ap_always_on"] = false;
+  config["fallback_ap"] = true;
   config["static_ip"] = "";
   config["gateway"] = "";
   config["subnet"] = "";
@@ -203,6 +204,7 @@ bool ConfigManager::load() {
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
+  if (config["fallback_ap"].isNull()) config["fallback_ap"] = true;
   if (config["static_ip"].isNull()) config["static_ip"] = "";
   if (config["gateway"].isNull()) config["gateway"] = "";
   if (config["subnet"].isNull()) config["subnet"] = "";
@@ -278,6 +280,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["hostname"] = cfg.hostname;
   doc["ap_always_on"] = cfg.ap_always_on;
+  doc["fallback_ap"] = cfg.fallback_ap;
   doc["static_ip"] = cfg.static_ip;
   doc["gateway"] = cfg.gateway;
   doc["subnet"] = cfg.subnet;
@@ -366,6 +369,7 @@ Config ConfigManager::get() const {
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
   cfg.hostname = config["hostname"] | "";
   cfg.ap_always_on = config["ap_always_on"] | false;
+  cfg.fallback_ap = config["fallback_ap"] | true;
   cfg.static_ip = config["static_ip"] | "";
   cfg.gateway = config["gateway"] | "";
   cfg.subnet = config["subnet"] | "";

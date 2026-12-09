@@ -22,6 +22,7 @@
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
 #include "ota/OtaClient.h"
+#include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
 #include "web/WebServer.h"
 #include "version.h"
@@ -33,6 +34,7 @@ IngestClient ingest(config);
 // Admission control for MQTT commands: signature, time window, replay.
 devlink::CommandGate linkGate;
 OtaClient otaClient(config);
+FallbackAp fallbackAp(config);
 TransportManager transport(config);
 DeyeProtocol* deyeProtocol = nullptr;
 WebServerManager webServer(config);
@@ -217,6 +219,7 @@ void setup() {
   // Initialize NetworkManager (may block briefly while trying STA)
   Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.begin();
+  fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
   
@@ -505,6 +508,7 @@ void networkTask(void* pvParameters) {
     network.loop();
     ingest.loop();
     otaClient.loop();
+    fallbackAp.loop();
     drainAcks();
 
     // Reading the spool size touches LittleFS, so publish it rarely.
@@ -612,6 +616,14 @@ void drainAcks() {
     Serial.printf("Ack %s: %s%s%s\n", ack.cmd_id, ack.ok ? "ok" : "failed",
                   ack.error[0] ? " - " : "", ack.error);
   }
+}
+
+String fallbackApStatusJson() {
+  return fallbackAp.statusJson();
+}
+
+void fallbackApRecover() {
+  fallbackAp.recover();
 }
 
 // Called by the web API. Reads the manifest; the caller decides to apply.

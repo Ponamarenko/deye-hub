@@ -59,6 +59,7 @@ struct Config {
   // Network
   String hostname;                      // empty = device_id (.local name)
   bool ap_always_on = false;            // keep DeyeHub-XXXX AP up next to the LAN
+  bool fallback_ap = true;               // open the AP when the station link is lost
   String static_ip;                     // empty = DHCP
   String gateway;
   String subnet;
@@ -139,6 +140,7 @@ public:
   uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
+  bool getFallbackAp() const { return config["fallback_ap"] | true; }
   String getStaticIp() const { return config["static_ip"] | ""; }
   String getGateway() const { return config["gateway"] | ""; }
   String getSubnet() const { return config["subnet"] | ""; }
