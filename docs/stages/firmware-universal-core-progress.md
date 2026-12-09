@@ -82,7 +82,9 @@ Pull Request: [#1 — Deye register compatibility audit and profile catalog seed
 - Изменения сделаны только в отдельной Git-ветке.
 - `main` не изменялась.
 - Не выполнялись подключения к физическому инвертору, чтение его регистров или команды записи.
-- PlatformIO build и аппаратная проверка ещё не выполнены в этом окружении. До получения зелёной сборки не публиковать firmware.bin и не прошивать ESP32-S3.
+- Добавлен GitHub Actions workflow `.github/workflows/firmware-build.yml` для PlatformIO сборки ESP32-S3. На момент записи запуск workflow ещё не появился в Actions API; зелёный CI не заявляется.
+- Статическая проверка через GitHub API: JSON catalog корректно разбирается (3 профиля / 19 записей); BLE callback/semaphore присутствуют; RS-485 recursive-connect guard и CRC low-byte-first присутствуют; FC10 hard-block найден во всех трёх транспортах; WriteGuard fail-closed и manager read-only подтверждены.
+- PlatformIO build и аппаратная проверка ещё не подтверждены. До получения зелёной сборки не публиковать firmware.bin и не прошивать ESP32-S3.
 
 ## Следующий крупный пакет
 
@@ -102,4 +104,5 @@ Pull Request: [#1 — Deye register compatibility audit and profile catalog seed
 - Исправлена инициализация RS-485 UART и рекурсивный connect probe.
 - Ужесточена проверка Modbus RTU кадров и CRC.
 - FC10 жёстко отключён во всех транспортах.
+- Добавлен GitHub Actions workflow для PlatformIO build.
 - Добавлен этот журнал и отдельный аудит тестового APK.
