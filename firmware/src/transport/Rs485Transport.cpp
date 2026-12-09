@@ -210,79 +210,12 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
 }
 
 bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
-  if (readOnly) {
-    lastError = "WRITE BLOCKED (read_only)";
-    Serial.println("Rs485Transport: WRITE BLOCKED (read_only)");
-    return false;
-  }
-  
-  if (!connected && !connect()) return false;
-  
-  if (count == 0 || !values) {
-    lastError = "Invalid register write buffer/count";
-    return false;
-  }
-  if (count > 16) {
-    lastError = "Too many registers to write";
-    return false;
-  }
-  
-  // Build Modbus RTU request (FC 0x10)
-  uint8_t request[256];
-  request[0] = slaveID;
-  request[1] = 0x10;
-  request[2] = (startAddr >> 8) & 0xFF;
-  request[3] = startAddr & 0xFF;
-  request[4] = (count >> 8) & 0xFF;
-  request[5] = count & 0xFF;
-  request[6] = count * 2; // Byte count
-  
-  for (uint16_t i = 0; i < count; i++) {
-    request[7 + i * 2] = (values[i] >> 8) & 0xFF;
-    request[8 + i * 2] = values[i] & 0xFF;
-  }
-  
-  size_t requestLen = 7 + count * 2;
-  uint16_t crc = calculateCRC16(request, requestLen);
-  request[requestLen] = crc & 0xFF;
-  request[requestLen + 1] = (crc >> 8) & 0xFF;
-  requestLen += 2;
-  
-  uint8_t response[256];
-  size_t responseLen = 0;
-  
-  if (!sendRequest(request, requestLen, response, responseLen)) {
-    return false;
-  }
-  
-  // Parse write response
-  if (responseLen != 8) {
-    lastError = "Write response length mismatch: " + String(responseLen) + " expected 8";
-    return false;
-  }
-  
-  if (response[0] != slaveID || response[1] != 0x10) {
-    lastError = "Invalid write response";
-    return false;
-  }
-  
-  // Verify CRC
-  uint16_t recvCRC = (uint16_t)response[responseLen - 2] | ((uint16_t)response[responseLen - 1] << 8);
-  uint16_t calcCRC = calculateCRC16(response, responseLen - 2);
-  if (recvCRC != calcCRC) {
-    lastError = "Write response CRC mismatch";
-    return false;
-  }
-  
-  uint16_t respAddr = (response[2] << 8) | response[3];
-  uint16_t respCount = (response[4] << 8) | response[5];
-  
-  if (respAddr != startAddr || respCount != count) {
-    lastError = "Write response address/count mismatch";
-    return false;
-  }
-  
-  return true;
+  (void)startAddr;
+  (void)values;
+  (void)count;
+  lastError = "WRITE BLOCKED: firmware write support is disabled pending exact-model confirmed profile";
+  Serial.println("bool Rs485Transport: " + lastError);
+  return false;
 }
 
 uint16_t Rs485Transport::calculateCRC16(const uint8_t* data, size_t len) {
