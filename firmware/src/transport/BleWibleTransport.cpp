@@ -1,5 +1,7 @@
 #include "BleWibleTransport.h"
 
+BleWibleTransport* BleWibleTransport::s_instance = nullptr;
+
 BleWibleTransport::BleWibleTransport(const String& mac, const String& name, bool keepConnected)
   : targetMac(mac), targetName(name), keepConnected(keepConnected) {
   responseSemaphore = xSemaphoreCreateBinary();
@@ -16,6 +18,8 @@ bool BleWibleTransport::connect() {
   if (connected && client && client->isConnected()) {
     return true;
   }
+
+  s_instance = this;
   
   lastError = "";
   responseBuffer = "";
@@ -98,10 +102,17 @@ bool BleWibleTransport::discoverServices() {
 }
 
 void BleWibleTransport::notifyCallback(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool isNotify) {
-  // This is a static callback, we need to handle response buffering
-  // The actual instance handling is done via waitForResponse
-  // For now, just append to a global buffer - in real implementation
-  // you'd use a static pointer to the instance
+  if (!s_instance || !data || len == 0) return;
+  BleWibleTransport* self = s_instance;
+  for (size_t i = 0; i < len; i++) {
+    self->responseBuffer += (char)data[i];
+  }
+  // Mark complete when the logger terminates a line or reports a result.
+  if (self->responseBuffer.indexOf('\n') >= 0 ||
+      self->responseBuffer.indexOf("+ok=") >= 0 ||
+      self->responseBuffer.indexOf("+err") >= 0) {
+    self->responseComplete = true;
+  }
 }
 
 bool BleWibleTransport::sendATCommand(const String& cmd, String& response, uint32_t timeoutMs) {
@@ -336,6 +347,7 @@ void BleWibleTransport::disconnect() {
   writeChar = nullptr;
   notifyChar = nullptr;
   connected = false;
+  if (s_instance == this) s_instance = nullptr;
 }
 
 uint16_t BleWibleTransport::calculateCRC16(const uint8_t* data, size_t len) {
@@ -351,4 +363,28 @@ uint16_t BleWibleTransport::calculateCRC16(const uint8_t* data, size_t len) {
     }
   }
   return crc;
+}
+bool BleWibleTransport::discover(String& outMac, String& outName, uint32_t timeoutMs) {
+  if (!NimBLEDevice::getInitialized()) {
+    NimBLEDevice::init("DeyeHub");
+  }
+  NimBLEScan* scan = NimBLEDevice::getScan();
+  if (!scan) return false;
+  scan->setActiveScan(true);
+  scan->setInterval(100);
+  scan->setWindow(99);
+  NimBLEScanResults results = scan->start(timeoutMs / 1000, false);
+  bool found = false;
+  for (int i = 0; i < (int)results.getCount(); i++) {
+    NimBLEAdvertisedDevice dev = results.getDevice(i);
+    String name = dev.getName().c_str();
+    if (name.startsWith("AP_") || name.indexOf("Deye") >= 0 || name.indexOf("WiBLE") >= 0) {
+      outMac = dev.getAddress().toString().c_str();
+      outName = name;
+      found = true;
+      break;
+    }
+  }
+  scan->clearResults();
+  return found;
 }

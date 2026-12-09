@@ -331,6 +331,24 @@ void pollerTask(void* pvParameters) {
         }
       }
 
+      // BLE: if no target MAC configured, scan for a nearby logger.
+      if (config.getTransportMode() == TRANSPORT_BLE &&
+          config.getBleMac().isEmpty() &&
+          (lastDiscoveryAttempt == 0 || millis() - lastDiscoveryAttempt >= 60000)) {
+        lastDiscoveryAttempt = millis();
+        Serial.println("Poller: no BLE MAC, scanning for logger...");
+        String mac, name;
+        if (BleWibleTransport::discover(mac, name, 5000)) {
+          Config c = config.get();
+          c.ble_mac = mac;
+          c.ble_name = name;
+          config.save(c);
+          Serial.printf("Poller: BLE discovery saved %s (%s)\n", mac.c_str(), name.c_str());
+        } else {
+          Serial.println("Poller: BLE discovery found nothing");
+        }
+      }
+
       Serial.println("Poller: initializing transport...");
       if (!transport.initialize()) {
         Serial.printf("Poller: transport init failed: %s\n", transport.getLastError());

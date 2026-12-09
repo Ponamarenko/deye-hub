@@ -30,6 +30,9 @@ private:
   size_t expectedResponseLen = 0;
   SemaphoreHandle_t responseSemaphore = nullptr;
   bool responseComplete = false;
+
+  // Static instance used by the NimBLE notification callback.
+  static BleWibleTransport* s_instance;
   
   // Internal methods
   bool discoverServices();
@@ -59,4 +62,7 @@ public:
   bool getReadOnly() const override { return readOnly; }
   
   void setKeepConnected(bool keep) { keepConnected = keep; }
+
+  // Scan for nearby Deye WiBLE loggers. Returns true and fills mac/name on success.
+  static bool discover(String& outMac, String& outName, uint32_t timeoutMs = 5000);
 };
