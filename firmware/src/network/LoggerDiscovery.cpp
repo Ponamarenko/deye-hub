@@ -10,8 +10,6 @@ namespace {
 constexpr uint16_t DISCOVERY_PORT = 48899;
 const char* PROBES[] = {"WIFIKIT-214028-READ", "HF-A11ASSISTHREAD"};
 
-// Broadcast addresses to try: limited broadcast plus the subnet broadcast of
-// the current lease (some APs drop 255.255.255.255).
 void collectBroadcasts(IPAddress out[2], uint8_t& count) {
   count = 0;
   out[count++] = IPAddress(255, 255, 255, 255);
@@ -28,7 +26,6 @@ void collectBroadcasts(IPAddress out[2], uint8_t& count) {
 }
 
 bool parseReply(const String& line, Result& res) {
-  // "192.168.1.57,ACCF231A2B3C,1234567890"
   int c1 = line.indexOf(',');
   if (c1 <= 0) return false;
   int c2 = line.indexOf(',', c1 + 1);
@@ -43,7 +40,6 @@ bool parseReply(const String& line, Result& res) {
   if (extra >= 0) snStr = snStr.substring(0, extra);
   snStr.trim();
 
-  // Validate the IP (four dot-separated numbers).
   int dots = 0;
   for (size_t i = 0; i < ip.length(); i++) {
     if (ip[i] == '.') dots++;
@@ -51,7 +47,6 @@ bool parseReply(const String& line, Result& res) {
   }
   if (dots != 3) return false;
 
-  // Validate SN (decimal, fits uint32).
   if (snStr.isEmpty() || snStr.length() > 10) return false;
   for (size_t i = 0; i < snStr.length(); i++) {
     if (!isDigit(snStr[i])) return false;
@@ -68,17 +63,20 @@ bool parseReply(const String& line, Result& res) {
 
 }  // namespace
 
-Result discover(uint32_t timeoutMs) {
+std::vector<Result> discoverAll(uint32_t timeoutMs) {
+  std::vector<Result> out;
   Result res;
   if (WiFi.status() != WL_CONNECTED) {
     res.error = "WiFi not connected";
-    return res;
+    out.push_back(res);
+    return out;
   }
 
   WiFiUDP udp;
-  if (!udp.begin(0)) {  // ephemeral local port
+  if (!udp.begin(0)) {
     res.error = "UDP begin failed";
-    return res;
+    out.push_back(res);
+    return out;
   }
 
   IPAddress targets[2];
@@ -104,17 +102,22 @@ Result discover(uint32_t timeoutMs) {
       if (len > 0) {
         buf[len] = '\0';
         String payload(buf);
-        // A logger may append a second line; take the first that parses.
         int nl = 0;
         while (nl < (int)payload.length()) {
           int next = payload.indexOf('\n', nl);
           String line = (next < 0) ? payload.substring(nl) : payload.substring(nl, next);
           line.trim();
           if (!line.isEmpty()) {
-            res.replies++;
-            if (!res.found && parseReply(line, res)) {
-              Serial.printf("LoggerDiscovery: found %s (SN %u, MAC %s)\n",
-                            res.ip.c_str(), (unsigned)res.sn, res.mac.c_str());
+            Result r;
+            r.replies = 1;
+            if (parseReply(line, r)) {
+              bool dup = false;
+              for (auto& e : out) if (e.ip == r.ip) { dup = true; break; }
+              if (!dup) {
+                Serial.printf("LoggerDiscovery: found %s (SN %u, MAC %s)\n",
+                              r.ip.c_str(), (unsigned)r.sn, r.mac.c_str());
+                out.push_back(r);
+              }
             }
           }
           if (next < 0) break;
@@ -126,8 +129,21 @@ Result discover(uint32_t timeoutMs) {
   }
 
   udp.stop();
-  if (!res.found) res.error = "No logger answered on UDP 48899";
-  return res;
+  if (out.empty()) {
+    Result r;
+    r.error = "No logger answered on UDP 48899";
+    out.push_back(r);
+  }
+  return out;
+}
+
+Result discover(uint32_t timeoutMs) {
+  auto all = discoverAll(timeoutMs);
+  for (auto& r : all) if (r.found) return r;
+  Result r;
+  r.error = all.empty() ? "No logger answered on UDP 48899" : all[0].error;
+  r.replies = all.empty() ? 0 : all[0].replies;
+  return r;
 }
 
 }  // namespace LoggerDiscovery

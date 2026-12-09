@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <vector>
 
 // Auto-discovery of Solarman / Wi-Fi loggers on the local network.
 //
@@ -21,5 +22,8 @@ struct Result {
 // Broadcasts both known probe strings and waits up to timeoutMs for a reply.
 // Must be called with Wi-Fi connected; returns found == false otherwise.
 Result discover(uint32_t timeoutMs = 3000);
+
+// Like discover(), but returns every logger that answered.
+std::vector<Result> discoverAll(uint32_t timeoutMs = 3000);
 
 }  // namespace LoggerDiscovery

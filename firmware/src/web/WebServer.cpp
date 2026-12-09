@@ -398,13 +398,19 @@ async function discoverLogger(){
   const msg=document.getElementById('discoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Широковещательный запрос UDP 48899, ждём до 5 секунд...';
   try{
-    const r=await fetch('/api/discover'); const d=await r.json();
-    if(d.found){
-      document.getElementById('inverter_ip').value=d.ip;
-      if(d.sn) document.getElementById('inverter_sn').value=d.sn;
-      msg.textContent='Найден логгер '+d.ip+', SN '+d.sn+(d.mac?', MAC '+d.mac:'')+'. Проверьте и сохраните.';
+    const r=await fetch('/api/discover/all'); const list=await r.json();
+    if(Array.isArray(list) && list.length){
+      const choice = prompt('Найдены логгеры:\n'+list.map((x,i)=> (i+1)+'. '+x.ip+'  SN '+x.sn+(x.mac?'  MAC '+x.mac:'')).join('\n')+'\n\nВведите номер нужного:', '1');
+      const idx = parseInt(choice,10)-1;
+      if(!isNaN(idx) && idx>=0 && idx<list.length){
+        document.getElementById('inverter_ip').value=list[idx].ip;
+        if(list[idx].sn) document.getElementById('inverter_sn').value=list[idx].sn;
+        msg.textContent='Выбран логгер '+list[idx].ip+', SN '+list[idx].sn+(list[idx].mac?', MAC '+list[idx].mac:'')+'. Проверьте и сохраните.';
+      } else {
+        msg.textContent='Выбор отменён.';
+      }
     } else {
-      msg.textContent='Логгер не ответил: '+(d.error||'нет ответа')+'. Проверьте, что плата и логгер в одной сети.';
+      msg.textContent='Логгер не ответил: проверьте, что плата и логгер в одной сети.';
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
   btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
@@ -753,6 +759,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
@@ -1375,6 +1382,30 @@ void WebServerManager::handleApiBleScan() {
     o["mac"] = d.mac;
     o["name"] = d.name;
     o["rssi"] = d.rssi;
+  }
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+void WebServerManager::handleApiDiscoverAll() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  auto all = LoggerDiscovery::discoverAll(5000);
+  DynamicJsonDocument doc(4096);
+  JsonArray arr = doc.to<JsonArray>();
+  for (auto& r : all) {
+    if (!r.found) continue;
+    JsonObject o = arr.createNestedObject();
+    o["ip"] = r.ip;
+    o["mac"] = r.mac;
+    o["sn"] = r.sn;
   }
   String out;
   serializeJson(doc, out);
