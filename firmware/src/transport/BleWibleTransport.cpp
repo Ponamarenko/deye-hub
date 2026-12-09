@@ -1,5 +1,6 @@
 #include "BleWibleTransport.h"
 #include <ctype.h>
+#include <string.h>
 
 BleWibleTransport* BleWibleTransport::activeInstance = nullptr;
 
@@ -116,7 +117,7 @@ void BleWibleTransport::notifyCallback(NimBLERemoteCharacteristic* chr, uint8_t*
   if (!self->responseComplete) {
     for (size_t i = 0; i < len; ++i) {
       if (self->responseLength + 1 >= RESPONSE_BUFFER_SIZE) {
-        self->lastError = "BLE response buffer overflow";
+        self->responseOverflow = true;
         self->responseComplete = true;
         signal = true;
         break;
@@ -165,6 +166,7 @@ bool BleWibleTransport::sendATCommand(const String& cmd, String& response, uint3
   responseBuffer[0] = '\0';
   expectedResponseLen = expectedBinaryResponseLen;
   responseComplete = false;
+  responseOverflow = false;
   portEXIT_CRITICAL(&responseMux);
   if (!writeChar->writeValue((uint8_t*)fullCmd.c_str(), fullCmd.length(), false)) {
     lastError = "Failed to write AT command";
@@ -174,9 +176,17 @@ bool BleWibleTransport::sendATCommand(const String& cmd, String& response, uint3
     lastError = "Timeout waiting for fragmented BLE response";
     return false;
   }
+  char localResponse[RESPONSE_BUFFER_SIZE];
+  bool overflowed = false;
   portENTER_CRITICAL(&responseMux);
-  response = String(responseBuffer);
+  memcpy(localResponse, responseBuffer, responseLength + 1);
+  overflowed = responseOverflow;
   portEXIT_CRITICAL(&responseMux);
+  if (overflowed) {
+    lastError = "BLE response buffer overflow";
+    return false;
+  }
+  response = String(localResponse);
   return true;
 }
 
