@@ -253,7 +253,11 @@ bool BleWibleTransport::readHoldingRegisters(uint16_t startAddr, uint16_t count,
     return false;
   }
   
-  if (count > maxRegisters) {
+  if (count == 0 || !outBuffer) {
+    lastError = "Invalid register read buffer/count";
+    return false;
+  }
+  if (count > maxRegisters || count > 125) {
     lastError = "Count exceeds max registers for this transport";
     return false;
   }
@@ -343,6 +347,10 @@ bool BleWibleTransport::writeMultipleRegisters(uint16_t startAddr, const uint16_
     return false;
   }
   
+  if (count == 0 || !values) {
+    lastError = "Invalid register write buffer/count";
+    return false;
+  }
   if (count > 16) { // Conservative limit for BLE
     lastError = "Too many registers to write at once";
     return false;
