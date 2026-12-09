@@ -398,7 +398,8 @@ async function discoverLogger(){
   const msg=document.getElementById('discoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Широковещательный запрос UDP 48899, ждём до 5 секунд...';
   try{
-    const r=await fetch('/api/discover/all'); const list=await r.json();
+    const r=await fetch('/api/discover/all'); const data=await r.json();
+    const list=Array.isArray(data) ? data : (data.devices || []);
     if(Array.isArray(list) && list.length){
       const choice = prompt('Найдены логгеры:\n'+list.map((x,i)=> (i+1)+'. '+x.ip+'  SN '+x.sn+(x.mac?'  MAC '+x.mac:'')).join('\n')+'\n\nВведите номер нужного:', '1');
       const idx = parseInt(choice,10)-1;
@@ -410,7 +411,7 @@ async function discoverLogger(){
         msg.textContent='Выбор отменён.';
       }
     } else {
-      msg.textContent='Логгер не ответил: проверьте, что плата и логгер в одной сети.';
+      msg.textContent='Логгер не ответил: '+(data.error || 'проверьте, что плата и логгер в одной сети.')+'.';
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
   btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
@@ -1399,13 +1400,19 @@ void WebServerManager::handleApiDiscoverAll() {
 
   auto all = LoggerDiscovery::discoverAll(5000);
   DynamicJsonDocument doc(4096);
-  JsonArray arr = doc.to<JsonArray>();
+  JsonObject root = doc.to<JsonObject>();
+  JsonArray arr = root.createNestedArray("devices");
   for (auto& r : all) {
     if (!r.found) continue;
     JsonObject o = arr.createNestedObject();
     o["ip"] = r.ip;
     o["mac"] = r.mac;
     o["sn"] = r.sn;
+  }
+  if (arr.size() == 0) {
+    String err = all.empty() ? String("No result") : all[0].error;
+    if (err.isEmpty()) err = "No logger answered on UDP 48899";
+    root["error"] = err;
   }
   String out;
   serializeJson(doc, out);
