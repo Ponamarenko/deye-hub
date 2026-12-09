@@ -100,6 +100,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       <button type="button" class="tab" data-tab="inverter" onclick="showTab('inverter')">Инвертор</button>
       <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Сервер</button>
       <button type="button" class="tab" data-tab="network" onclick="showTab('network')">Сеть</button>
+      <button type="button" class="tab" data-tab="service" onclick="showTab('service')">Служебное</button>
     </div>
 
     <form id="configForm" method="POST" action="/save">
@@ -322,14 +323,23 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       </fieldset>
       </div>
 
+      <div class="tab-pane hidden" id="pane-service">
+      <fieldset class="section">
+        <legend>Служебные страницы</legend>
+        <button type="button" class="btn-secondary" onclick="location.href='/control'">Управление инвертором</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/status'">Состояние устройства (/status)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/api/live'">Живые данные (/api/live)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/api/writes'">Журнал записей (/api/writes)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/api/settings'">Настройки (JSON)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/ota/status'">Раздел прошивки (/ota/status)</button>
+        <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
+        <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
+      </fieldset>
+      </div>
+
       <button type="submit" id="submitBtn">Сохранить и перезагрузить</button>
     </form>
-
-    <button type="button" class="btn-secondary" onclick="location.href='/scan'">Сканировать WiFi сети</button>
-    <button type="button" class="btn-secondary" onclick="if(confirm('Перезагрузить устройство?')) location.href='/reboot'">Перезагрузить</button>
-    <button type="button" class="btn-secondary" onclick="location.href='/ota'">Обновление прошивки (OTA)</button>
-    <button type="button" class="btn-secondary" onclick="location.href='/control'">Управление инвертором</button>
-    <button type="button" class="btn-secondary" onclick="location.href='/status'">Состояние устройства (/status)</button>
   </div>
 </div>
 
@@ -464,7 +474,6 @@ const char WebServerManager::CONTROL_HTML[] PROGMEM = R"HTML(
   <button id="reload" type="button">Обновить</button>
   <button id="home" type="button">На главную</button>
   <button id="settings" type="button">Настройки</button>
-  <button id="status" type="button">Состояние</button>
 </div>
 <p id="src">Чтение настроек...</p>
 <div id="warn" class="warn hidden"></div>
@@ -619,7 +628,6 @@ document.getElementById('reload').onclick = function () {
 };
 document.getElementById('home').onclick = function () { location.href = '/'; };
 document.getElementById('settings').onclick = function () { location.href = '/config'; };
-document.getElementById('status').onclick = function () { location.href = '/status'; };
 
 load(); journal();
 setInterval(function () { if (!busy) { load(); journal(); } }, 15000);
@@ -894,28 +902,12 @@ async function scan(){
           "button.sw:disabled{background:#ccc;cursor:not-allowed}"
           ".slotbox{margin-top:18px;padding-top:14px;border-top:1px solid #eee;font-size:.92em;color:#444}"
           ".slotbox .hint{color:#666;font-size:.88em;margin:6px 0 0}"
-          ".mini{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}"
-          ".mini a{display:block;padding:10px 8px;background:#eef6fb;color:#007cba;border:1px solid #cfe6f5;border-radius:8px;text-decoration:none;font-size:.9em;text-align:center}"
           "</style></head><body><div class='card'>"
           "<h1 style='margin:0 0 12px;color:#007cba'>Deye Hub</h1>";
   if (connected) {
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
-    html += "<p><a class='btn' href='/control' style='background:#2e7d32'>Управление инвертором</a></p>";
-    html += "<p><a class='btn' href='/ota' style='background:#5a6b7b'>Обновление прошивки</a></p>";
-    // Pages without a button in the menu: keep them reachable from the main page.
-    html += "<div class='slotbox'><b>Служебные страницы</b>"
-            "<p class='hint'>Открываются как JSON или выполняют действие.</p>"
-            "<div class='mini'>"
-            "<a href='/status'>Состояние</a>"
-            "<a href='/api/live'>Живые данные</a>"
-            "<a href='/api/writes'>Журнал записей</a>"
-            "<a href='/api/settings'>Настройки (JSON)</a>"
-            "<a href='/scan'>Сканировать Wi-Fi</a>"
-            "<a href='/ota/status'>Раздел прошивки</a>"
-            "<a href='/reboot' onclick=\"return confirm('Перезагрузить устройство?')\">Перезагрузить</a>"
-            "</div></div>";
     // Rollback must not hide behind /ota: the switch is on the main page.
     html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
             "<button type='button' class='sw' id='sw' disabled>Переключить раздел</button>"
