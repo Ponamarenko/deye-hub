@@ -1,5 +1,21 @@
 # Deye Hub Firmware
 
+----------------------------------------------------------------------
+КОМАНДЫ ДЛЯ ПРОШИВКИ:
+----------------------------------------------------------------------
+Прошивка Основной раздел (app0), 0x20000:
+python -m esptool --chip esp32s3 --port COM7 write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x20000 firmware.bin
+
+Прошивка Аварийный раздел (app1), 0x1F0000:
+python -m esptool --chip esp32s3 --port COM7 write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x1F0000 firmware.bin
+
+После записи в Основной очистите otadata:
+python -m esptool --chip esp32s3 --port COM7 erase-region 0xE000 0x2000
+
+http://192.168.25.136/status
+http://192.168.25.136/config
+----------------------------------------------------------------------
+
 Прошивка для ESP32-S3 SuperMini для мониторинга и управления гибридными инверторами Deye (серии SUN-*K-SG0*LP1).
 
 ## Поддерживаемые транспорты
