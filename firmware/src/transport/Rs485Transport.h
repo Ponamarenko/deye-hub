@@ -12,6 +12,9 @@ private:
   uint32_t baudRate = 9600;
   String lastError;
   bool connected = false;
+  bool serialStarted = false;
+  int8_t rxPin;
+  int8_t txPin;
   bool readOnly = true;
   
   // Internal methods
@@ -21,7 +24,7 @@ private:
   uint32_t calculateInterCharTimeout(uint16_t byteCount);
   
 public:
-  Rs485Transport(HardwareSerial& serialPort, int dePin = -1);
+  Rs485Transport(HardwareSerial& serialPort, int dePin = -1, int8_t rxPin = 13, int8_t txPin = 12);
   ~Rs485Transport() override;
   
   bool connect() override;
