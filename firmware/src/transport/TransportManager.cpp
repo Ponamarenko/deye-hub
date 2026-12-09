@@ -65,7 +65,9 @@ bool TransportManager::switchTransport(TransportMode mode) {
     // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
     currentTransport->setTimeout(config.getTransportTimeoutMs());
     // Mirror both local safety flags into the transport: either one blocks writes.
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+    // Firmware-wide hard lock: profile-specific write authorization is not
+    // implemented yet. Do not let a config toggle enable Modbus FC10.
+    currentTransport->setReadOnly(true);
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
@@ -88,7 +90,7 @@ bool TransportManager::reconnect() {
     currentTransport->disconnect();
     delay(1000);
     currentTransport->setTimeout(config.getTransportTimeoutMs());
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+    currentTransport->setReadOnly(true);
     return currentTransport->connect();
   }
   return false;
