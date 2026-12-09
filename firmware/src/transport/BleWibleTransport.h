@@ -32,6 +32,7 @@ private:
   volatile size_t expectedResponseLen = 0; // Modbus bytes expected inside +ok=<HEX>
   SemaphoreHandle_t responseSemaphore = nullptr;
   volatile bool responseComplete = false;
+  volatile bool responseOverflow = false;
   portMUX_TYPE responseMux = portMUX_INITIALIZER_UNLOCKED;
   static BleWibleTransport* activeInstance;
   
