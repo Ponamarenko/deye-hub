@@ -67,6 +67,12 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
            border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
   button:active { background: #005a9e; }
   button:disabled { background: #ccc; cursor: not-allowed; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .tab { width: auto; flex: 1 1 auto; padding: 10px 12px; border-radius: 8px;
+         border: 1px solid #dde3ea; background: #eef2f6; color: #333; margin: 0;
+         font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+  .tab.active { background: #007cba; color: white; border-color: #007cba; }
+  .tab:active { background: #005a9e; color: white; }
   .btn-secondary { background: #6c757d; margin-top: 12px; }
   .checkbox { display: flex; align-items: center; gap: 8px; }
   .checkbox input { width: auto; }
@@ -86,7 +92,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
     
     <div id="status"></div>
     
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="wifi" onclick="showTab('wifi')">Wi-Fi</button>
+      <button type="button" class="tab" data-tab="inverter" onclick="showTab('inverter')">Инвертор</button>
+      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Сервер</button>
+      <button type="button" class="tab" data-tab="network" onclick="showTab('network')">Сеть</button>
+    </div>
+
     <form id="configForm" method="POST" action="/save">
+      <div class="tab-pane" id="pane-wifi">
       <!-- WiFi Section -->
       <fieldset class="section">
         <legend>WiFi (ESP32 подключается к этой сети)</legend>
@@ -100,6 +114,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
       </fieldset>
 
+      </div>
+
+      <div class="tab-pane hidden" id="pane-inverter">
       <!-- Inverter Section -->
       <fieldset class="section">
         <legend>Инвертор</legend>
@@ -164,6 +181,24 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
       </fieldset>
 
+      <!-- Polling Section -->
+      <fieldset class="section">
+        <legend>Настройки опроса</legend>
+        <div class="row">
+          <div>
+            <label for="poll_interval">Интервал опроса (сек) *</label>
+            <input type="number" id="poll_interval" name="poll_interval_sec" required value="5" min="5" max="300">
+          </div>
+          <div>
+            <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
+            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
+            <div class="help">Сколько ждать ответа на один блок регистров</div>
+          </div>
+        </div>
+      </fieldset>
+      </div>
+
+      <div class="tab-pane hidden" id="pane-server">
       <!-- MQTT/Server Section -->
       <fieldset class="section">
         <legend>MQTT Сервер (куда слать данные)</legend>
@@ -227,22 +262,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
       </fieldset>
 
-      <!-- Polling Section -->
-      <fieldset class="section">
-        <legend>Настройки опроса</legend>
-        <div class="row">
-          <div>
-            <label for="poll_interval">Интервал опроса (сек) *</label>
-            <input type="number" id="poll_interval" name="poll_interval_sec" required value="5" min="5" max="300">
-          </div>
-          <div>
-            <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
-            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
-            <div class="help">Сколько ждать ответа на один блок регистров</div>
-          </div>
-        </div>
-      </fieldset>
+      </div>
 
+      <div class="tab-pane hidden" id="pane-network">
       <!-- Network Section -->
       <fieldset class="section">
         <legend>Сеть</legend>
@@ -295,6 +317,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
         </div>
       </fieldset>
+      </div>
 
       <button type="submit" id="submitBtn">Сохранить и перезагрузить</button>
     </form>
@@ -325,6 +348,22 @@ function updateFields() {
 
 transportSelect.addEventListener('change', updateFields);
 updateFields(); // Initial
+
+// Router-style tabs: one group of fields is visible at a time. All fields stay
+// inside the form, so the save button works from any tab.
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.tab === name);
+  });
+  document.querySelectorAll('.tab-pane').forEach(function(p) {
+    p.classList.toggle('hidden', p.id !== 'pane-' + name);
+  });
+  if (history.replaceState) history.replaceState(null, '', '#' + name);
+}
+(function () {
+  const wanted = (location.hash || '').replace('#', '');
+  if (document.getElementById('pane-' + wanted)) showTab(wanted);
+})();
 
 async function discoverLogger(){
   const btn=document.getElementById('discoverBtn');
