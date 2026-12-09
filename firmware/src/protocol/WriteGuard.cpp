@@ -75,27 +75,22 @@ bool findRule(uint16_t addr, const Rule*& out) {
 }  // namespace
 
 bool writesEnabled(bool readOnly, bool localLock) {
-  return !readOnly && !localLock;
+  // Fail closed until an exact model profile and CONFIRMED_MODEL write
+  // evidence are implemented and selected. The legacy whitelist is retained
+  // only as historical reference; it is not an authorization source.
+  (void)readOnly;
+  (void)localLock;
+  return false;
 }
 
 bool check(uint16_t addr, uint16_t value, String& err) {
-  const Rule* rule = nullptr;
-  if (!findRule(addr, rule)) {
-    err = "register 0x";
-    char buf[8];
-    snprintf(buf, sizeof(buf), "%04X", addr);
-    err += buf;
-    err += " is not in the write whitelist";
-    return false;
-  }
-  if (value < rule->minValue || value > rule->maxValue) {
-    char buf[80];
-    snprintf(buf, sizeof(buf), "value %u out of range %u..%u for 0x%04X",
-             value, rule->minValue, rule->maxValue, addr);
-    err = buf;
-    return false;
-  }
-  return true;
+  (void)value;
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%04X", addr);
+  err = "WRITE BLOCKED: exact-model confirmed write profile required (0x";
+  err += buf;
+  err += ")";
+  return false;
 }
 
 bool allowRate(String& err) {
