@@ -64,7 +64,6 @@ bool TransportManager::switchTransport(TransportMode mode) {
     // Short per-request budget: one slow block must not eat the whole poll
     // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
     currentTransport->setTimeout(config.getTransportTimeoutMs());
-    // Mirror both local safety flags into the transport: either one blocks writes.
     // Firmware-wide hard lock: profile-specific write authorization is not
     // implemented yet. Do not let a config toggle enable Modbus FC10.
     currentTransport->setReadOnly(true);
