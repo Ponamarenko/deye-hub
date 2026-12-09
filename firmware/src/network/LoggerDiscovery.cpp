@@ -73,7 +73,7 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   }
 
   WiFiUDP udp;
-  if (!udp.begin(48898)) {
+  if (!udp.begin(48899)) {
     res.error = "UDP begin failed";
     out.push_back(res);
     return out;
@@ -83,10 +83,24 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   uint8_t targetCount = 0;
   collectBroadcasts(targets, targetCount);
 
+  IPAddress local = WiFi.localIP();
+  // Assume a /24 (or at least scan the last octet) for unicast fallback.
+  uint8_t b0 = local[0], b1 = local[1], b2 = local[2];
+
   auto sendProbes = [&]() {
+    // Broadcast (works on some networks)
     for (uint8_t t = 0; t < targetCount; t++) {
       for (const char* probe : PROBES) {
         udp.beginPacket(targets[t], DISCOVERY_PORT);
+        udp.write((const uint8_t*)probe, strlen(probe));
+        udp.endPacket();
+      }
+    }
+    // Unicast fallback: scan the local /24 (or first 254 hosts)
+    for (int i = 1; i <= 254; i++) {
+      IPAddress ip(b0, b1, b2, (uint8_t)i);
+      for (const char* probe : PROBES) {
+        udp.beginPacket(ip, DISCOVERY_PORT);
         udp.write((const uint8_t*)probe, strlen(probe));
         udp.endPacket();
       }
