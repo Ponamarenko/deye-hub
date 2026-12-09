@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from src.api.telemetry import telemetry_router
 from src.api.settings import settings_router
 from src.api.devices import devices_router
+from src.api.ingest import ingest_router
 from src.database.database import Database
 from src.mqtt.mqtt_client import MQTTClient
 from src.config.config import Settings
@@ -77,6 +78,7 @@ app.add_middleware(
 app.include_router(telemetry_router, prefix="/api/v1", tags=["telemetry"])
 app.include_router(settings_router, prefix="/api/v1", tags=["settings"])
 app.include_router(devices_router, prefix="/api/v1", tags=["devices"])
+app.include_router(ingest_router, prefix="/api/v1", tags=["ingest"])
 
 # Статические файлы
 app.mount("/static", StaticFiles(directory="src/web/static"), name="static")
