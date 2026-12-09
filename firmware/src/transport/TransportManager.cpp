@@ -47,9 +47,8 @@ bool TransportManager::switchTransport(TransportMode mode) {
     }
     case TRANSPORT_RS485: {
       if (!rs485Transport) {
-        // UART1 pins: GPIO12=TX, GPIO13=RX (configurable via menuconfig)
-        rs485Serial.begin(config.getRs485Baud(), SERIAL_8N1, 13, 12);
-        rs485Transport = new Rs485Transport(rs485Serial, -1); // -1 = auto DE/RE
+        // UART1 pins: GPIO13=RX, GPIO12=TX. Rs485Transport owns UART init.
+        rs485Transport = new Rs485Transport(rs485Serial, -1, 13, 12); // -1 = auto DE/RE
         rs485Transport->setSlaveID(config.getModbusSlaveId());
         rs485Transport->setBaudRate(config.getRs485Baud());
       }
