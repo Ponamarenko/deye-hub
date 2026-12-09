@@ -11,6 +11,16 @@
 - **Сборка:** `pio run -e esp32-s3-supermini` → `firmware/.pio/build/esp32-s3-supermini/firmware.bin`; обновление по воздуху — `http://<ip>/ota`.
 - **Первая заливка / восстановление:** `FLASH_INSTRUCTIONS_RU.md`.
 
+### Текущий статус универсальной прошивки
+
+- **Журнал работ ESP32-S3:** [docs/stages/firmware-universal-core-progress.md](docs/stages/firmware-universal-core-progress.md) — изменения, проверки, ограничения и следующий пакет.
+- **Совместимость регистров Deye:** [docs/DEYE_REGISTER_COMPATIBILITY.md](docs/DEYE_REGISTER_COMPATIBILITY.md).
+- **Каталог профилей:** [modbus-registers/data/register-profiles.json](modbus-registers/data/register-profiles.json).
+- **Аудит тестового приложения:** [docs/research/test-apk-0.1.19-build20-audit.md](docs/research/test-apk-0.1.19-build20-audit.md).
+- В рабочей ветке BLE/RS-485 исправления внесены; PlatformIO build и аппаратная проверка ещё не подтверждены.
+- **Запись FC10 принудительно заблокирована** во всех транспортах до подтверждения точной модели и её write map.
+
+
 ## 🌟 Ключевые особенности
 
 - **Три транспорта к инвертору в одной прошивке** (выбор в настройках без перепрошивки):
