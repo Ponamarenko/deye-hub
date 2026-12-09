@@ -1,7 +1,7 @@
 #include "Rs485Transport.h"
 
-Rs485Transport::Rs485Transport(HardwareSerial& serialPort, int dePin)
-  : serial(serialPort), dePin(dePin) {
+Rs485Transport::Rs485Transport(HardwareSerial& serialPort, int dePin, int8_t rxPin, int8_t txPin)
+  : serial(serialPort), dePin(dePin), rxPin(rxPin), txPin(txPin) {
   if (dePin >= 0) {
     pinMode(dePin, OUTPUT);
     digitalWrite(dePin, LOW); // Receive mode by default
@@ -27,27 +27,39 @@ bool Rs485Transport::connect() {
   if (connected) return true;
   
   lastError = "";
-  serial.begin(baudRate, SERIAL_8N1, -1, -1); // RX/TX pins default
-  delay(100);
-  
-  // Test connection by reading a known register (device type at 0x0000)
-  uint16_t testReg;
+  // UART pins are owned by this transport. Never reinitialize with -1/-1:
+  // that silently detaches the pins configured by TransportManager.
+  if (serialStarted) {
+    serial.end();
+    serialStarted = false;
+  }
+  serial.begin(baudRate, SERIAL_8N1, rxPin, txPin);
+  serialStarted = true;
+  delay(30);
+
+  // Mark the physical UART ready before issuing the probe. readHoldingRegisters()
+  // must not call connect() recursively while connect() is probing.
+  connected = true;
+  uint16_t testReg = 0;
   if (readHoldingRegisters(0x0000, 1, &testReg, 1)) {
-    connected = true;
-    Serial.printf("RS485: Connected at %u baud, slave ID %d\n", baudRate, slaveID);
+    Serial.printf("RS485: Connected at %u baud, slave ID %d (RX=%d TX=%d)\n",
+                  baudRate, slaveID, rxPin, txPin);
     return true;
   }
-  
-  lastError = "No response from inverter";
+
+  if (lastError.isEmpty()) lastError = "No response from inverter";
   Serial.println("RS485: " + lastError);
+  connected = false;
   serial.end();
+  serialStarted = false;
   return false;
 }
 
 void Rs485Transport::disconnect() {
-  if (connected) {
+  connected = false;
+  if (serialStarted) {
     serial.end();
-    connected = false;
+    serialStarted = false;
     Serial.println("RS485: Disconnected");
   }
 }
@@ -147,6 +159,15 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
   }
   
   if (response[1] & 0x80) {
+    if (response[1] != 0x83 || responseLen != 5) {
+      lastError = "Malformed Modbus exception response";
+      return false;
+    }
+    const uint16_t exceptionCrc = (uint16_t)response[3] | ((uint16_t)response[4] << 8);
+    if (calculateCRC16(response, 3) != exceptionCrc) {
+      lastError = "Exception response CRC mismatch";
+      return false;
+    }
     lastError = "Modbus exception: " + String(response[2]);
     return false;
   }
@@ -162,13 +183,14 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
     return false;
   }
   
-  if (responseLen < 3 + byteCount + 2) {
-    lastError = "Incomplete response";
+  const size_t expectedLen = 3 + (size_t)byteCount + 2;
+  if (responseLen != expectedLen) {
+    lastError = "Response length mismatch: " + String(responseLen) + " expected " + String(expectedLen);
     return false;
   }
-  
-  // Verify CRC
-  uint16_t recvCRC = (response[responseLen - 1] << 8) | response[responseLen - 2];
+
+  // Modbus RTU transmits CRC low byte first.
+  uint16_t recvCRC = (uint16_t)response[responseLen - 2] | ((uint16_t)response[responseLen - 1] << 8);
   uint16_t calcCRC = calculateCRC16(response, responseLen - 2);
   if (recvCRC != calcCRC) {
     lastError = "CRC mismatch";
@@ -226,8 +248,8 @@ bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* 
   }
   
   // Parse write response
-  if (responseLen < 8) {
-    lastError = "Write response too short";
+  if (responseLen != 8) {
+    lastError = "Write response length mismatch: " + String(responseLen) + " expected 8";
     return false;
   }
   
@@ -237,7 +259,7 @@ bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* 
   }
   
   // Verify CRC
-  uint16_t recvCRC = (response[responseLen - 1] << 8) | response[responseLen - 2];
+  uint16_t recvCRC = (uint16_t)response[responseLen - 2] | ((uint16_t)response[responseLen - 1] << 8);
   uint16_t calcCRC = calculateCRC16(response, responseLen - 2);
   if (recvCRC != calcCRC) {
     lastError = "Write response CRC mismatch";
