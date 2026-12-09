@@ -115,6 +115,47 @@ bool DeyeProtocol::identifyInverter() {
   return true;
 }
 
+
+bool DeyeProtocol::readIdentityOnly(JsonDocument& out) {
+  JsonObject root = out.to<JsonObject>();
+  root["ts"] = (uint32_t)time(nullptr);
+  root["inverter_sn"] = inverterSN;
+  root["serial"] = serialNumber;
+  root["device_type"] = deviceType;
+  root["profile_id"] = "identity_only";
+  root["profile_status"] = "unknown_model_safe_mode";
+  root["partial"] = true;
+  root["blocks_ok"] = 0;
+  root["blocks_total"] = 0;
+  lastBlocksOk = 0; lastBlocksTotal = 0; lastPartial = true;
+  lastError = "Модель не выбрана: доступны только идентификационные данные";
+  return true;
+}
+
+// SG02LP1 family candidate map: only independent-source read-only fields.
+// Exact AM3 scales/settings are not assumed; disputed registers are not queried.
+bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) {
+  uint16_t batteryV=0, soc=0, pv1=0, pv2=0, pv3=0, gridV=0, energy[2]={0,0};
+  bool a=readU16(183,batteryV), b=readU16(184,soc), c=readU16(186,pv1);
+  bool d=readU16(187,pv2), e=readU16(188,pv3), g=readU16(150,gridV);
+  bool h=includeSlow && readBlock(96,2,energy);
+  lastBlocksTotal=includeSlow?7:6;
+  lastBlocksOk=(uint8_t)a+(uint8_t)b+(uint8_t)c+(uint8_t)d+(uint8_t)e+(uint8_t)g+(uint8_t)h;
+  lastPartial=lastBlocksOk<lastBlocksTotal;
+  if(!lastBlocksOk){lastError=transport?transport->getLastError():"No transport";return false;}
+  JsonObject root=out.to<JsonObject>();
+  root["ts"]=(uint32_t)time(nullptr); root["inverter_sn"]=inverterSN;
+  root["serial"]=serialNumber; root["device_type"]=deviceType;
+  root["profile_id"]="deye_sg02lp1_family_candidate";
+  root["profile_status"]="family_candidate_read_only";
+  root["profile_note"]="Семейная карта SG02LP1; точная карта AM3 официально не подтверждена";
+  root["partial"]=lastPartial; root["blocks_ok"]=lastBlocksOk; root["blocks_total"]=lastBlocksTotal;
+  if(a||b){JsonObject bat=root.createNestedObject("battery");if(a)bat["voltage_v"]=batteryV*0.01f;if(b&&soc<=100)bat["soc"]=soc;}
+  if(c||d||e||h){JsonObject pv=root.createNestedObject("pv");if(c)pv["pv1_w"]=pv1;if(d)pv["pv2_w"]=pv2;if(e)pv["pv3_w"]=pv3;if(h)pv["total_kwh"]=u32lo(energy)*0.1f;}
+  if(g){JsonObject grid=root.createNestedObject("grid");grid["voltage_v"]=gridV*0.1f;}
+  lastError=""; return true;
+}
+
 bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   if (!transport) {
     lastError = "No transport";
@@ -123,6 +164,8 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   if (!identified && !identifyInverter()) {
     return false;
   }
+  if (registerProfile == "identity_only") return readIdentityOnly(out);
+  if (registerProfile == "deye_sg02lp1_family_candidate") return readSg02FamilyTelemetry(out, includeSlow);
 
   // Fast blocks: state + live voltages/power. Small and cheap, read every cycle.
   // The first failing block keeps its reason, so a partial cycle still says
@@ -346,6 +389,7 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
 }
 
 bool DeyeProtocol::readSettings(JsonDocument& out) {
+  if (registerProfile != "deye_single_phase_hybrid_legacy_candidate") { lastError = "Настройки отключены: для выбранного профиля нет подтверждённой карты регистров"; return false; }
   if (!transport) {
     lastError = "No transport";
     return false;
@@ -384,6 +428,7 @@ bool DeyeProtocol::readSettings(JsonDocument& out) {
 }
 
 bool DeyeProtocol::writeRegisterWithVerify(uint16_t addr, uint16_t value, uint32_t verifyTimeoutMs) {
+  if (registerProfile != "deye_single_phase_hybrid_legacy_candidate") { lastError = "Запись запрещена: выбранный профиль не имеет подтверждённой карты записи"; return false; }
   // Whitelist first, then rate limit: neither the server nor the web UI can
   // bypass this, and a rejected write never reaches the transport.
   String guardError;

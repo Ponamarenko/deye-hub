@@ -8,6 +8,7 @@ on:
     paths:
       - "firmware/**"
       - ".github/workflows/firmware-build.yml"
+      - ".github/workflows/firmware-release.yml"
   pull_request:
     paths:
       - "firmware/**"
