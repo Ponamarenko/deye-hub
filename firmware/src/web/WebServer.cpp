@@ -7,6 +7,7 @@
 #include "../network/LoggerDiscovery.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
+#include "../protocol/RegisterMap.h"
 #include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
 
@@ -730,6 +731,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   // /update is the same upload endpoint under the old name.
@@ -1719,4 +1721,27 @@ bool WebServerManager::authenticate() {
     return false;
   }
   return true;
+}
+void WebServerManager::handleApiRegisters() {
+  DynamicJsonDocument doc(32768);
+  JsonArray arr = doc.to<JsonArray>();
+  for (size_t i = 0; i < RegisterMap::REGISTER_COUNT; i++) {
+    const RegDescriptor* d = &RegisterMap::REGISTERS[i];
+    JsonObject o = arr.createNestedObject();
+    o["addr"] = d->addr;
+    o["name"] = d->name;
+    if (d->appField) o["app_field"] = d->appField;
+    o["type"] = d->type;
+    o["scale"] = d->scale;
+    if (d->unit && d->unit[0]) o["unit"] = d->unit;
+    o["access"] = d->access;
+    if (d->access != REG_READ) {
+      o["min"] = d->minVal;
+      o["max"] = d->maxVal;
+    }
+    o["category"] = d->category;
+  }
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
 }

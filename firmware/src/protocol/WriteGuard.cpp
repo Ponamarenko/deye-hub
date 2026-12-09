@@ -1,39 +1,11 @@
 #include "WriteGuard.h"
+#include "RegisterMap.h"
 
 #include <ArduinoJson.h>
 
 namespace WriteGuard {
 
 namespace {
-
-struct Rule {
-  uint16_t addr;
-  uint16_t minValue;
-  uint16_t maxValue;
-};
-
-// Only these registers may be written. Everything else is rejected before it
-// reaches the transport, so a bad server command cannot brick a setting.
-const Rule RULES[] = {
-  {0x00CE, 0, 1000},    // zero export power, W
-  {0x00D2, 0, 240},     // max charge current, A
-  {0x00D3, 0, 240},     // max discharge current, A
-  {0x00D9, 0, 100},     // shutdown SOC, %
-  {0x00DA, 0, 100},     // restart SOC, %
-  {0x00DB, 0, 100},     // low SOC, %
-  {0x00E5, 0, 100},     // grid charge start SOC, %
-  {0x00E6, 0, 240},     // grid charge current, A
-  {0x00E7, 0, 1},       // generator charge
-  {0x00E8, 0, 1},       // grid charge
-  {0x00F3, 0, 1},       // energy pattern
-  {0x00F4, 0, 2},       // work mode
-  {0x00F5, 0, 30000},   // max sell power, W
-  {0x00F8, 0, 1},       // time of use enable
-  {0x0118, 0, 1},       // grid peak shaving
-  {0x0125, 0, 30000},   // grid peak shaving power, W
-};
-constexpr size_t RULE_COUNT = sizeof(RULES) / sizeof(RULES[0]);
-
 constexpr uint32_t MIN_SPACING_MS = 400;
 constexpr uint32_t WINDOW_MS = 60000;
 constexpr uint8_t MAX_PER_WINDOW = 20;
@@ -62,14 +34,14 @@ JournalEntry journal[16];
 uint8_t journalNext = 0;
 uint8_t journalCount = 0;
 
-bool findRule(uint16_t addr, const Rule*& out) {
-  for (size_t i = 0; i < RULE_COUNT; i++) {
-    if (RULES[i].addr == addr) {
-      out = &RULES[i];
-      return true;
-    }
-  }
-  return false;
+// Look up a register in the shared map; only writable entries with a range
+// are accepted.
+bool findRule(uint16_t addr, const RegDescriptor*& out) {
+  const RegDescriptor* d = RegisterMap::find(addr);
+  if (!d) return false;
+  if (d->access != REG_WRITE && d->access != REG_READ_WRITE) return false;
+  out = d;
+  return true;
 }
 
 }  // namespace
@@ -79,7 +51,7 @@ bool writesEnabled(bool readOnly, bool localLock) {
 }
 
 bool check(uint16_t addr, uint16_t value, String& err) {
-  const Rule* rule = nullptr;
+  const RegDescriptor* rule = nullptr;
   if (!findRule(addr, rule)) {
     err = "register 0x";
     char buf[8];
@@ -88,10 +60,10 @@ bool check(uint16_t addr, uint16_t value, String& err) {
     err += " is not in the write whitelist";
     return false;
   }
-  if (value < rule->minValue || value > rule->maxValue) {
+  if (value < rule->minVal || value > rule->maxVal) {
     char buf[80];
     snprintf(buf, sizeof(buf), "value %u out of range %u..%u for 0x%04X",
-             value, rule->minValue, rule->maxValue, addr);
+             value, rule->minVal, rule->maxVal, addr);
     err = buf;
     return false;
   }

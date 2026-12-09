@@ -40,6 +40,7 @@ private:
   void handleApiSettingsRefresh();
   void handleApiDiscover();
   void handleApiLive();
+  void handleApiRegisters();
   void handleApiWrites();
   void handleApiWrite();
   void handleApiRotateToken();
