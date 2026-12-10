@@ -94,29 +94,60 @@ bool parseVersionReply(const String& payload, String& version) {
   return true;
 }
 
+// The status page contains both HTML element IDs and JavaScript variables with
+// the same names. Skip non-assignment occurrences (for example id="cover_mid")
+// and keep searching until the actual var/attribute assignment is found.
 String htmlValue(const String& body, const char* key) {
-  int at = body.indexOf(key);
-  if (at < 0) return String();
-  at += strlen(key);
-  while (at < (int)body.length() &&
-         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
-  if (at >= (int)body.length() || body[at++] != '=') return String();
-  while (at < (int)body.length() &&
-         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
-  if (at >= (int)body.length() || (body[at] != '"' && body[at] != '\'')) return String();
-  const char quote = body[at++];
-  const int end = body.indexOf(quote, at);
-  if (end < 0 || end - at > 128) return String();
-  return body.substring(at, end);
+  const int keyLength = strlen(key);
+  int searchFrom = 0;
+  while (searchFrom < (int)body.length()) {
+    int at = body.indexOf(key, searchFrom);
+    if (at < 0) break;
+    int valueAt = at + keyLength;
+    searchFrom = valueAt;
+
+    const bool leftBoundary = at == 0 ||
+        !((body[at - 1] >= 'a' && body[at - 1] <= 'z') ||
+          (body[at - 1] >= 'A' && body[at - 1] <= 'Z') ||
+          (body[at - 1] >= '0' && body[at - 1] <= '9') || body[at - 1] == '_');
+    const bool rightBoundary = valueAt >= (int)body.length() ||
+        !((body[valueAt] >= 'a' && body[valueAt] <= 'z') ||
+          (body[valueAt] >= 'A' && body[valueAt] <= 'Z') ||
+          (body[valueAt] >= '0' && body[valueAt] <= '9') || body[valueAt] == '_');
+    if (!leftBoundary || !rightBoundary) continue;
+
+    while (valueAt < (int)body.length() &&
+           (body[valueAt] == ' ' || body[valueAt] == '\t' ||
+            body[valueAt] == '\r' || body[valueAt] == '\n')) ++valueAt;
+    if (valueAt >= (int)body.length() || body[valueAt++] != '=') continue;
+    while (valueAt < (int)body.length() &&
+           (body[valueAt] == ' ' || body[valueAt] == '\t' ||
+            body[valueAt] == '\r' || body[valueAt] == '\n')) ++valueAt;
+    if (valueAt >= (int)body.length()) continue;
+
+    const char first = body[valueAt];
+    if (first == '"' || first == '\'') {
+      const int end = body.indexOf(first, valueAt + 1);
+      if (end < 0 || end - valueAt > 129) continue;
+      return body.substring(valueAt + 1, end);
+    }
+
+    int end = valueAt;
+    while (end < (int)body.length() && body[end] != ';' &&
+           body[end] != ' ' && body[end] != '\r' && body[end] != '\n' &&
+           body[end] != '<' && body[end] != ',') ++end;
+    if (end > valueAt && end - valueAt <= 128) return body.substring(valueAt, end);
+  }
+  return String();
 }
 
-bool verifyStatusPage(Result& result, bool useFactoryAuth) {
+String requestStatusPage(const String& ip, bool useFactoryAuth) {
   WiFiClient client;
   client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
-  if (!client.connect(result.ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return false;
-  client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + result.ip +
-               (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
-               "\r\nConnection: close\r\n\r\n");
+  if (!client.connect(ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return String();
+  client.print(String("GET /status.html HTTP/1.0\\r\\nHost: ") + ip +
+               (useFactoryAuth ? "\\r\\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
+               "\\r\\nConnection: close\\r\\n\\r\\n");
   String response;
   response.reserve(4096);
   const uint32_t start = millis();
@@ -126,8 +157,27 @@ bool verifyStatusPage(Result& result, bool useFactoryAuth) {
     delay(1);
   }
   client.stop();
+  return response;
+}
+
+bool verifyStatusPage(Result& result, bool useFactoryAuth) {
+  String response = requestStatusPage(result.ip, useFactoryAuth);
+  // A TCP/8899 candidate is not trusted with credentials merely because its
+  // data port is open. Retry with factory credentials only when its own
+  // /status.html endpoint explicitly challenges with HTTP Basic authentication.
+  if (!useFactoryAuth && response.startsWith("HTTP/1.0 401") ||
+      (!useFactoryAuth && response.startsWith("HTTP/1.1 401"))) {
+    const int headerEnd = response.indexOf("\\r\\n\\r\\n");
+    if (headerEnd > 0) {
+      String headers = response.substring(0, headerEnd);
+      headers.toLowerCase();
+      if (headers.indexOf("www-authenticate: basic") >= 0) {
+        response = requestStatusPage(result.ip, true);
+      }
+    }
+  }
   if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) return false;
-  const int split = response.indexOf("\r\n\r\n");
+  const int split = response.indexOf("\\r\\n\\r\\n");
   if (split < 0) return false;
   const String body = response.substring(split + 4);
   String serialText = htmlValue(body, "cover_mid");
