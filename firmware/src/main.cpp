@@ -22,8 +22,8 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
-#include "network/AutoConfigPolicy.h"
-#include "network/LoggerIdentity.h"
+#include "../include/AutoConfigPolicy.h"
+#include "../include/LoggerIdentity.h"
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
 #include "ota/OtaClient.h"
@@ -63,6 +63,7 @@ static String autoConfigLastError;
 static volatile bool autoConfigCancelRequested = false;
 static volatile bool autoConfigOtaBusy = false;
 static bool autoConfigTaskRunning = false;
+static bool autoConfigManualRequest = false;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
 // Command structure for inter-task communication (queued by value: no heap).
@@ -532,7 +533,7 @@ bool startLoggerAutoConfig(bool manual) {
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
-  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigLastError="";
+  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigLastError="";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
       &autoConfigTaskHandle,1)!=pdPASS){
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
