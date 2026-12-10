@@ -546,8 +546,7 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
       &autoConfigTaskHandle,1)!=pdPASS){
-    if(autoConfigCancelRequested||autoConfigOtaBusy)autoConfigScanDiag.result="cancelled";
-  autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
+    autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
     autoConfigLastError="Не удалось запустить задачу поиска";
     xSemaphoreGive(autoConfigMutex);return false;
   }
@@ -664,6 +663,7 @@ void autoConfigTask(void* pvParameters){
     }
     xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   }
+  if(autoConfigCancelRequested||autoConfigOtaBusy)autoConfigScanDiag.result="cancelled";
   autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
   if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
   xSemaphoreGive(transportMutex);DiscoveryGate::end();vTaskDelete(nullptr);
