@@ -554,7 +554,7 @@ bool startLoggerAutoConfig(bool manual) {
 void cancelLoggerAutoConfig(){autoConfigCancelRequested=true;}
 void setLoggerAutoConfigOtaBusy(bool busy){autoConfigOtaBusy=busy;if(busy)cancelLoggerAutoConfig();}
 String loggerAutoConfigStatusJson(){
-  StaticJsonDocument<1536> doc;
+  StaticJsonDocument<6144> doc;
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   doc["state"]=autoconfig::stateName(autoConfigPolicy.state);
   JsonArray list=doc.createNestedArray("candidates");
