@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "firmware/**"
+      - "feature/**"
     paths:
       - "firmware/**"
       - ".github/workflows/firmware-build.yml"

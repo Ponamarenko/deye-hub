@@ -1,3 +1,18 @@
+## Deye Hub firmware v1.4.18 + Android app 0.8.0
+
+### EMQX Cloud QR pairing
+- The `/cloud` page can generate an offline QR code only while the ESP32 reports an active MQTT connection.
+- The QR carries a versioned payload with broker host, port, TLS flag, username, password, and Deye Hub topic/client identifier. Credentials are fetched only on explicit user action through an authenticated, no-store endpoint; they are not embedded in the initial page response.
+- The QR encoder runs in the browser; the ESP32 does not allocate a QR bitmap or add a QR-generation C++ dependency.
+- Android app 0.8.0 scans the QR using Google Code Scanner, stores the imported MQTT credentials locally, and connects using TLS with Android's trusted certificate store and hostname verification.
+- The scanner button is available in the app's MQTT connection mode. Import fills the broker details and starts the MQTT connection.
+- The QR contains the broker password. Anyone who can photograph or scan it can use those credentials; show it only to a trusted phone and hide it afterwards.
+
+### Verification limits
+- Firmware and Android builds are configured for GitHub Actions. Build/test results are pending the PR workflows.
+- No physical ESP32 board, EMQX account, or Android device was available for hardware/cloud validation. The QR handoff and TLS connection must be verified on the user's devices.
+- Modbus remains read-only; no inverter write functionality is introduced.
+
 ## Deye Hub firmware v1.4.17
 
 ### Исправление обмена с Solarman V5
