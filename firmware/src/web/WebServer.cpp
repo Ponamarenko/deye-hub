@@ -1471,64 +1471,6 @@ void WebServerManager::handleApiBleScan() {
   server.send(200, "application/json", out);
 }
 
-void WebServerManager::handleApiDiscoverAll() {
-  if (!configMode && !captivePortalActive) {
-    if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-      return;
-    }
-  }
-
-  const String configured = config.getInverterIP();
-  const bool configuredWasLive = RuntimeStats::get().transportConnected;
-
-  // Some loggers accept only a few TCP clients, and polling keeps one busy. The
-  // poller releases its connection so the probe reaches the logger.
-  DiscoveryGate::begin();
-  for (int i = 0; i < 40 && RuntimeStats::get().transportConnected; i++) delay(100);
-
-  auto all = LoggerDiscovery::discoverAll(5000, configured);
-  DiscoveryGate::end();
-
-  DynamicJsonDocument doc(4096);
-  JsonObject root = doc.to<JsonObject>();
-  JsonArray arr = root.createNestedArray("devices");
-  bool configuredListed = false;
-  for (auto& r : all) {
-    if (!r.found) continue;
-    JsonObject o = arr.createNestedObject();
-    o["ip"] = r.ip;
-    o["mac"] = r.mac;
-    o["sn"] = r.sn;
-    o["inverter_sn"] = r.inverterSerial;
-    o["version"] = r.version;
-    o["source"] = r.source;
-    o["identity_verified"] = r.identityVerified;
-    if (!configured.isEmpty() && r.ip == configured) configuredListed = true;
-  }
-
-  // The gateway already polls this address, so it is a logger even when the
-  // probe is refused.
-  if (!configuredListed && configuredWasLive && !configured.isEmpty()) {
-    JsonObject o = arr.createNestedObject();
-    o["ip"] = configured;
-    o["mac"] = "";
-    o["sn"] = config.getInverterSN();
-    o["note"] = "configured logger in use";
-    o["source"] = "configured-live";
-    o["identity_verified"] = true;
-  }
-  if (arr.size() == 0) {
-    String err = all.empty() ? String("No result") : all[0].error;
-    if (err.isEmpty()) err = "No logger answered on UDP 48899, UDP 6021 or TCP 8899";
-    root["error"] = err;
-  }
-  String out;
-  serializeJson(doc, out);
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
-}
-
 // GET /api/probe?ip=192.168.25.14[&port=8899] — one TCP connect, for diagnostics.
 void WebServerManager::handleApiProbe() {
   if (!configMode && !captivePortalActive) {
