@@ -34,6 +34,12 @@ jobs:
       - name: Build ESP32-S3 firmware
         working-directory: firmware
         run: pio run -e esp32-s3-supermini
+      - name: Report ESP32-S3 lwIP socket configuration (temporary)
+        working-directory: firmware
+        shell: bash
+        run: |
+          echo "=== LWIP socket config from generated PlatformIO build ==="
+          grep -Rns --include='sdkconfig.h' --include='sdkconfig' -E 'CONFIG_LWIP_MAX_SOCKETS|CONFIG_LWIP_MAX_ACTIVE_TCP|CONFIG_LWIP_MAX_LISTENING_TCP' .pio || echo "LWIP_MAX_SOCKETS_NOT_FOUND"
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
       - name: Run auto configuration g++ tests
