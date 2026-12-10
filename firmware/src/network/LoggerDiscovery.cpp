@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <WiFiClient.h>
 #include <lwip/sockets.h>
 
 namespace LoggerDiscovery {
@@ -10,6 +11,9 @@ namespace {
 
 constexpr uint16_t DISCOVERY_PORT = 48899;
 constexpr uint16_t DATA_PORT = 8899;
+constexpr uint16_t YZ_VERSION_PORT = 6021;
+constexpr uint32_t YZ_VERSION_WINDOW_MS = 1800;
+constexpr uint32_t STATUS_HTTP_TIMEOUT_MS = 1400;
 const char* PROBES[] = {"WIFIKIT-214028-READ", "HF-A11ASSISTHREAD"};
 
 // TCP sweep pacing: several sockets connect at once, one select per round.
@@ -70,8 +74,136 @@ bool parseReply(const String& line, Result& res) {
   res.ip = ip;
   res.mac = mac;
   res.sn = (uint32_t)sn;
+  res.source = "udp48899";
+  res.identityVerified = true;
   res.found = true;
   return true;
+}
+
+
+bool parseVersionReply(const String& payload, String& version) {
+  String value = payload;
+  value.trim();
+  if (!value.startsWith("+ok=") || value.length() <= 4 || value.length() > 100) return false;
+  value = value.substring(4);
+  for (size_t i = 0; i < value.length(); ++i) {
+    const char c = value[i];
+    if (!(isAlphaNumeric(c) || c == '.' || c == '_' || c == '-')) return false;
+  }
+  version = value;
+  return true;
+}
+
+String htmlValue(const String& body, const char* key) {
+  int at = body.indexOf(key);
+  if (at < 0) return String();
+  at += strlen(key);
+  while (at < (int)body.length() &&
+         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
+  if (at >= (int)body.length() || body[at++] != '=') return String();
+  while (at < (int)body.length() &&
+         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
+  if (at >= (int)body.length() || (body[at] != '"' && body[at] != '\'')) return String();
+  const char quote = body[at++];
+  const int end = body.indexOf(quote, at);
+  if (end < 0 || end - at > 128) return String();
+  return body.substring(at, end);
+}
+
+bool verifyStatusPage(Result& result, bool useFactoryAuth) {
+  WiFiClient client;
+  client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
+  if (!client.connect(result.ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return false;
+  client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + result.ip +
+               (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
+               "\r\nConnection: close\r\n\r\n");
+  String response;
+  response.reserve(4096);
+  const uint32_t start = millis();
+  while ((client.connected() || client.available()) && millis() - start < STATUS_HTTP_TIMEOUT_MS) {
+    while (client.available() && response.length() < 8192) response += (char)client.read();
+    if (response.length() >= 8192) break;
+    delay(1);
+  }
+  client.stop();
+  if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) return false;
+  const int split = response.indexOf("\r\n\r\n");
+  if (split < 0) return false;
+  const String body = response.substring(split + 4);
+  String serialText = htmlValue(body, "cover_mid");
+  if (serialText.isEmpty() || serialText.length() > 10) return false;
+  for (size_t i = 0; i < serialText.length(); ++i) if (!isDigit(serialText[i])) return false;
+  const uint64_t serial = strtoull(serialText.c_str(), nullptr, 10);
+  if (serial == 0 || serial > 0xFFFFFFFFULL) return false;
+  result.sn = (uint32_t)serial;
+  result.mac = htmlValue(body, "cover_sta_mac");
+  result.inverterSerial = htmlValue(body, "webdata_sn");
+  result.identityVerified = true;
+  return true;
+}
+
+void discoverYzVersion(std::vector<Result>& out) {
+  WiFiUDP udp;
+  if (!udp.begin(0)) {
+    Serial.println("LoggerDiscovery: cannot bind ephemeral UDP socket for port 6021");
+    return;
+  }
+  IPAddress local = WiFi.localIP();
+  IPAddress mask = WiFi.subnetMask();
+  IPAddress broadcast(255, 255, 255, 255);
+  if ((uint32_t)local != 0 && (uint32_t)mask != 0) {
+    IPAddress directed;
+    for (int i = 0; i < 4; ++i) directed[i] = (uint8_t)(local[i] | (uint8_t)~mask[i]);
+    if (directed != broadcast) {
+      udp.beginPacket(directed, YZ_VERSION_PORT);
+      udp.write((const uint8_t*)"AT+YZVER", 8);
+      udp.endPacket();
+    }
+  }
+  udp.beginPacket(broadcast, YZ_VERSION_PORT);
+  udp.write((const uint8_t*)"AT+YZVER", 8);
+  udp.endPacket();
+  Serial.printf("LoggerDiscovery: sent AT+YZVER to UDP %u\n", (unsigned)YZ_VERSION_PORT);
+  std::vector<Result> candidates;
+  const uint32_t started = millis();
+  while (millis() - started < YZ_VERSION_WINDOW_MS) {
+    int packetSize = udp.parsePacket();
+    if (packetSize > 0) {
+      char packet[130];
+      const int count = udp.read(packet, sizeof(packet) - 1);
+      if (count > 0) {
+        packet[count] = '\0';
+        String version;
+        IPAddress sender = udp.remoteIP();
+        if (udp.remotePort() == YZ_VERSION_PORT && parseVersionReply(String(packet), version)) {
+          const String ip = sender.toString();
+          bool duplicate = false;
+          for (const auto& old : out) if (old.found && old.ip == ip) duplicate = true;
+          if (!duplicate) {
+            Result candidate;
+            candidate.found = true;
+            candidate.ip = ip;
+            candidate.version = version;
+            candidate.source = "udp6021";
+            candidates.push_back(candidate);
+          }
+        }
+      }
+    } else {
+      delay(10);
+    }
+  }
+  udp.stop();
+  // Collect all broadcast replies before making any blocking HTTP identity checks.
+  // Otherwise the first slow status page could hide other loggers in the same LAN.
+  for (auto& candidate : candidates) {
+    candidate.identityVerified = verifyStatusPage(candidate, true);
+    Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\\n",
+                  candidate.ip.c_str(), candidate.version.c_str(),
+                  candidate.identityVerified ? "verified" : "unverified",
+                  candidate.mac.c_str(), (unsigned)candidate.sn);
+    out.push_back(candidate);
+  }
 }
 
 // Non-blocking connect to one host. Returns the socket, or -1 when the host
@@ -148,12 +280,18 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
   if (!knownIp.isEmpty()) {
     IPAddress hint;
     if (hint.fromString(knownIp) && (uint32_t)hint != 0 && probeHost(hint, TCP_HINT_MS)) {
-      Result r;
-      r.found = true;
-      r.ip = knownIp;
-      Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
-                    knownIp.c_str(), (unsigned)DATA_PORT);
-      out.push_back(r);
+      bool duplicate = false;
+      for (const auto& old : out) if (old.found && old.ip == knownIp) duplicate = true;
+      if (!duplicate) {
+        Result r;
+        r.found = true;
+        r.ip = knownIp;
+        r.source = "tcp8899";
+        r.identityVerified = verifyStatusPage(r, true);
+        Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
+                      knownIp.c_str(), (unsigned)DATA_PORT);
+        out.push_back(r);
+      }
     }
   }
 
@@ -206,7 +344,9 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
 
       Result r;
       r.found = true;
-      r.ip = ipStr;  // SN stays 0: the transport learns it from the first reply
+      r.ip = ipStr;  // TCP reachability only; logger identity is not yet verified
+      r.source = "tcp8899";
+      r.identityVerified = verifyStatusPage(r, false);
       Serial.printf("LoggerDiscovery: %s answered on TCP %u\n",
                     ipStr.c_str(), (unsigned)DATA_PORT);
       out.push_back(r);
@@ -307,23 +447,21 @@ std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
 
   udp.stop();
 
-  bool any = false;
-  for (auto& e : out) if (e.found) { any = true; break; }
-  if (!any) {
-    out.clear();
-    sweptHosts = 0;
-    openedSockets = 0;
-    Serial.println("LoggerDiscovery: no UDP reply, sweeping TCP 8899");
-    sweepTcp(out, knownIp);
-    Serial.printf("LoggerDiscovery: TCP sweep done, %u hosts, %u sockets, %u found\n",
-                  (unsigned)sweptHosts, (unsigned)openedSockets, (unsigned)out.size());
-  }
+  // Run all discovery paths even when one protocol already answered. A LAN may
+  // contain a mix of older 48899 loggers and newer 6021 devices.
+  discoverYzVersion(out);
+  sweptHosts = 0;
+  openedSockets = 0;
+  Serial.println("LoggerDiscovery: running TCP 8899 identity-aware fallback sweep");
+  sweepTcp(out, knownIp);
+  Serial.printf("LoggerDiscovery: TCP sweep done, %u hosts, %u sockets, %u total candidates\n",
+                (unsigned)sweptHosts, (unsigned)openedSockets, (unsigned)out.size());
 
   if (out.empty()) {
     Result r;
     char msg[96];
     snprintf(msg, sizeof(msg),
-             "No logger answered on UDP 48899 or TCP 8899 (%u hosts, %u sockets)",
+             "No logger answered on UDP 48899, UDP 6021 or TCP 8899 (%u hosts, %u sockets)",
              (unsigned)sweptHosts, (unsigned)openedSockets);
     r.error = msg;
     out.push_back(r);

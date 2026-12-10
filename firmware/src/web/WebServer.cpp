@@ -180,7 +180,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
           <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
-          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 25 секунд. На это время опрос инвертора останавливается, потом включается сам.</div>
+          <div class="help" id="discoverMsg">Поиск: UDP 48899, затем UDP 6021 (AT+YZVER), затем резервный TCP 8899. Для каждого ответа показываются IP, MAC, SN и уровень подтверждения. На время поиска опрос инвертора останавливается.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -426,28 +426,51 @@ function showTab(name) {
 async function discoverLogger(){
   const btn=document.getElementById('discoverBtn');
   const msg=document.getElementById('discoverMsg');
-  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Ищу логгер: UDP 48899, затем порт 8899 по подсети. До 25 секунд...';
+  btn.disabled=true; btn.textContent='Поиск...';
+  msg.textContent='Поиск логгеров: UDP 48899 и UDP 6021, затем резервная проверка TCP 8899. Подождите...';
   try{
-    const r=await fetch('/api/discover/all'); const data=await r.json();
+    const r=await fetch('/api/discover/all',{cache:'no-store'}); const data=await r.json();
     const list=Array.isArray(data) ? data : (data.devices || []);
     if(Array.isArray(list) && list.length){
-      const choice = prompt('Найдены логгеры:\n'+list.map((x,i)=> (i+1)+'. '+x.ip+'  SN '+x.sn+(x.mac?'  MAC '+x.mac:'')).join('\n')+'\n\nВведите номер нужного:', '1');
-      const idx = parseInt(choice,10)-1;
-      if(!isNaN(idx) && idx>=0 && idx<list.length){
-        document.getElementById('inverter_ip').value=list[idx].ip;
-        if(list[idx].sn) document.getElementById('inverter_sn').value=list[idx].sn;
-        msg.textContent='Выбран логгер '+list[idx].ip+', SN '+list[idx].sn+(list[idx].mac?', MAC '+list[idx].mac:'')+'. Проверьте и сохраните.';
-      } else {
-        msg.textContent='Выбор отменён.';
+      msg.textContent='';
+      list.forEach((item,index)=>{
+        const card=document.createElement('div');
+        card.style.cssText='border:1px solid #d8dee8;border-radius:9px;padding:10px;margin-top:8px;background:#fff;color:#263247';
+        const title=document.createElement('strong');
+        title.textContent='Deye Logger '+(index+1)+(item.identity_verified?' · личность подтверждена':' · кандидат, нужна проверка');
+        card.appendChild(title);
+        const details=document.createElement('div');
+        details.style.cssText='font-size:.82rem;line-height:1.55;margin:5px 0 8px;white-space:pre-line';
+        details.textContent='IP: '+(item.ip||'—')+'\nMAC: '+(item.mac||'не получен')+'\nSN логгера: '+(item.sn||'не получен')+
+          (item.inverter_sn?'\nSN инвертора: '+item.inverter_sn:'')+(item.version?'\nПрошивка логгера: '+item.version:'')+
+          '\nМетод: '+(item.source||'неизвестен');
+        card.appendChild(details);
+        const choose=document.createElement('button');
+        choose.type='button'; choose.textContent='Выбрать этот логгер';
+        choose.style.cssText='padding:9px 12px;font-size:.88rem';
+        choose.addEventListener('click',()=>{
+          document.getElementById('inverter_ip').value=item.ip||'';
+          if(item.sn) document.getElementById('inverter_sn').value=item.sn;
+          msg.textContent='Выбран '+(item.ip||'логгер')+(item.mac?' · MAC '+item.mac:'')+
+            (item.sn?' · SN '+item.sn:'')+(item.identity_verified?' · личность подтверждена':' · адрес найден, личность ещё не подтверждена')+
+            '. Проверьте настройки и сохраните.';
+          msg.style.color='#245b35';
+        });
+        card.appendChild(choose);
+        msg.appendChild(card);
+      });
+      if(list.some(x=>!x.identity_verified)){
+        const note=document.createElement('div');
+        note.style.cssText='margin-top:8px;color:#8a5a00';
+        note.textContent='Важно: UDP-ответ с версией или открытый TCP-порт сами по себе не подтверждают серийный номер. Для таких кандидатов MAC/SN могут быть недоступны.';
+        msg.appendChild(note);
       }
     } else {
-      msg.textContent='Логгер не ответил: '+(data.error || 'проверьте, что плата и логгер в одной сети.')+'.';
+      msg.textContent='Логгер не найден: '+(data.error || 'проверьте, что плата и логгер находятся в одной локальной сети.');
     }
-  }catch(e){ msg.textContent='Ошибка запроса: '+e; }
+  }catch(e){ msg.textContent='Ошибка поиска: '+e; }
   btn.disabled=false; btn.textContent='Найти логгер в сети';
-}
-
-async function discoverBleLogger(){
+}async function discoverBleLogger(){
   const btn=document.getElementById('bleDiscoverBtn');
   const msg=document.getElementById('bleDiscoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
@@ -1475,6 +1498,10 @@ void WebServerManager::handleApiDiscoverAll() {
     o["ip"] = r.ip;
     o["mac"] = r.mac;
     o["sn"] = r.sn;
+    o["inverter_sn"] = r.inverterSerial;
+    o["version"] = r.version;
+    o["source"] = r.source;
+    o["identity_verified"] = r.identityVerified;
     if (!configured.isEmpty() && r.ip == configured) configuredListed = true;
   }
 
@@ -1486,10 +1513,12 @@ void WebServerManager::handleApiDiscoverAll() {
     o["mac"] = "";
     o["sn"] = config.getInverterSN();
     o["note"] = "configured logger in use";
+    o["source"] = "configured-live";
+    o["identity_verified"] = true;
   }
   if (arr.size() == 0) {
     String err = all.empty() ? String("No result") : all[0].error;
-    if (err.isEmpty()) err = "No logger answered on UDP 48899 or TCP 8899";
+    if (err.isEmpty()) err = "No logger answered on UDP 48899, UDP 6021 or TCP 8899";
     root["error"] = err;
   }
   String out;
