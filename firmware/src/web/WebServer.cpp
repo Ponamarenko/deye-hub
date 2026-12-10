@@ -927,6 +927,7 @@ void WebServerManager::begin(bool provisioningMode) {
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     String json; serializeJson(d, json); json.replace("</", "<\\/");
     String html = CLOUD_HTML;
+    html.replace("<!-- QR_LIBRARY -->", String("<script>") + String(QR_CODE_JS) + "</script>");
     html.replace("<script>\n(function(){", ("<script>window.CLOUD_CONFIG=" + json + ";\n(function(){"));
     server.send(200, "text/html; charset=utf-8", html);
   });
