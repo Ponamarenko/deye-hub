@@ -1322,7 +1322,7 @@ void WebServerManager::handleApiSettingsRefresh() {
 
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
-  StaticJsonDocument<8192> doc;
+  DynamicJsonDocument doc(8192);
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
