@@ -1420,10 +1420,11 @@ void WebServerManager::handleApiDiscover() {
         server.send(400,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"logger_sn должен быть строкой из цифр\"}"); return;
       }
       const char* raw=value.as<const char*>(); uint32_t parsed=0;
-      if(!raw || !autoconfig::validLoggerSn(raw,parsed)) {
+      if(raw && raw[0]=='\0') { requestSn=0; }
+      else if(!raw || !autoconfig::validLoggerSn(raw,parsed)) {
         server.send(400,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"SN: только цифры, от 1 до 4294967295\"}"); return;
       }
-      requestSn=parsed;
+      if(raw && raw[0]!='\0') requestSn=parsed;
     }
   }
   if (startLoggerAutoConfig(true,requestSn)) {
