@@ -20,7 +20,7 @@ inline const char* stateName(State s) {
 class AutoConfigPolicy {
  public:
   static constexpr uint32_t MIN_SCAN_INTERVAL_MS=600000;
-  static constexpr uint32_t RETRIES[4]={60000,120000,300000,600000};
+  static uint32_t retryDelay(uint8_t i) { return i==0?60000u:(i==1?120000u:(i==2?300000u:600000u)); }
 
   bool inverterAuto=true;
   State state=State::idle;
@@ -62,7 +62,7 @@ class AutoConfigPolicy {
   void markNotFound(uint32_t now) {
     state=State::not_found;
     const uint8_t i=retryIndex_>3?3:retryIndex_;
-    retryAt_=now+RETRIES[i];
+    retryAt_=now+retryDelay(i);
     if(retryIndex_<3) ++retryIndex_;
   }
 
