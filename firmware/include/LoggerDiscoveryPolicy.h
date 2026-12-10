@@ -44,7 +44,9 @@ inline std::vector<uint32_t> orderScanHosts(const SubnetPlan& plan,const std::st
   std::vector<uint32_t> ordered;
   uint32_t saved=0;
   if(!savedIp.empty() && parseIPv4(savedIp,saved) && (saved&0xFFFFFF00u)==plan.network) {
+    if(std::find(plan.hosts.begin(),plan.hosts.end(),saved)!=plan.hosts.end()) ordered.push_back(saved);
     for(int delta=-3;delta<=3;delta++) {
+      if(delta==0) continue;
       int host=(int)(saved&255u)+delta;
       if(host<1||host>254) continue;
       uint32_t ip=plan.network|(uint32_t)host;
