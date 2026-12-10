@@ -141,11 +141,11 @@ String htmlValue(const String& body, const char* key) {
   return String();
 }
 
-String requestStatusPage(const String& ip, bool useFactoryAuth) {
+String requestStatusPage(const String& ip, const char* path, bool useFactoryAuth) {
   WiFiClient client;
   client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
   if (!client.connect(ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return String();
-  client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + ip +
+  client.print(String("GET ") + path + " HTTP/1.0\r\nHost: " + ip +
                (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
                "\r\nConnection: close\r\n\r\n");
   String response;
@@ -160,36 +160,46 @@ String requestStatusPage(const String& ip, bool useFactoryAuth) {
   return response;
 }
 
+bool hasBasicChallenge(const String& response) {
+  if (!response.startsWith("HTTP/1.0 401") && !response.startsWith("HTTP/1.1 401")) return false;
+  const int headerEnd = response.indexOf("\r\n\r\n");
+  if (headerEnd <= 0) return false;
+  String headers = response.substring(0, headerEnd);
+  headers.toLowerCase();
+  return headers.indexOf("www-authenticate: basic") >= 0;
+}
+
 bool verifyStatusPage(Result& result, bool useFactoryAuth) {
-  String response = requestStatusPage(result.ip, useFactoryAuth);
-  // A TCP/8899 candidate is not trusted with credentials merely because its
-  // data port is open. Retry with factory credentials only when its own
-  // /status.html endpoint explicitly challenges with HTTP Basic authentication.
-  if (!useFactoryAuth &&
-      (response.startsWith("HTTP/1.0 401") || response.startsWith("HTTP/1.1 401"))) {
-    const int headerEnd = response.indexOf("\r\n\r\n");
-    if (headerEnd > 0) {
-      String headers = response.substring(0, headerEnd);
-      headers.toLowerCase();
-      if (headers.indexOf("www-authenticate: basic") >= 0) {
-        response = requestStatusPage(result.ip, true);
-      }
+  const char* paths[] = {"/status.html", "/index_cn.html", "/"};
+  for (const char* path : paths) {
+    String response = requestStatusPage(result.ip, path, useFactoryAuth);
+    // For unconfigured TCP candidates, credentials are sent only after an
+    // explicit Basic challenge from that same host and path.
+    if (!useFactoryAuth && hasBasicChallenge(response)) {
+      response = requestStatusPage(result.ip, path, true);
     }
+    if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) continue;
+    const int split = response.indexOf("\r\n\r\n");
+    if (split < 0) continue;
+    const String body = response.substring(split + 4);
+    String serialText = htmlValue(body, "cover_mid");
+    if (serialText.isEmpty() || serialText.length() > 10) continue;
+    bool numeric = true;
+    for (size_t i = 0; i < serialText.length(); ++i) {
+      if (!isDigit(serialText[i])) { numeric = false; break; }
+    }
+    if (!numeric) continue;
+    const uint64_t serial = strtoull(serialText.c_str(), nullptr, 10);
+    if (serial == 0 || serial > 0xFFFFFFFFULL) continue;
+    result.sn = (uint32_t)serial;
+    result.mac = htmlValue(body, "cover_sta_mac");
+    result.inverterSerial = htmlValue(body, "webdata_sn");
+    result.identityVerified = true;
+    Serial.printf("LoggerDiscovery: identity verified at %s%s SN=%u MAC=%s\n",
+                  result.ip.c_str(), path, (unsigned)result.sn, result.mac.c_str());
+    return true;
   }
-  if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) return false;
-  const int split = response.indexOf("\r\n\r\n");
-  if (split < 0) return false;
-  const String body = response.substring(split + 4);
-  String serialText = htmlValue(body, "cover_mid");
-  if (serialText.isEmpty() || serialText.length() > 10) return false;
-  for (size_t i = 0; i < serialText.length(); ++i) if (!isDigit(serialText[i])) return false;
-  const uint64_t serial = strtoull(serialText.c_str(), nullptr, 10);
-  if (serial == 0 || serial > 0xFFFFFFFFULL) return false;
-  result.sn = (uint32_t)serial;
-  result.mac = htmlValue(body, "cover_sta_mac");
-  result.inverterSerial = htmlValue(body, "webdata_sn");
-  result.identityVerified = true;
-  return true;
+  return false;
 }
 
 void discoverYzVersion(std::vector<Result>& out) {

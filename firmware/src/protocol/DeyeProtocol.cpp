@@ -140,14 +140,35 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
   uint16_t battery[6] = {0};       // 183..188: voltage, SOC, reserved, PV1..PV3 power
   uint16_t pv[7] = {0};            // 108..114: daily energy, PV1..PV3 V/A
   uint16_t gridV = 0, status = 0, energy[2] = {0, 0};
+  uint16_t meters[17] = {0};       // 70..86: battery/grid/load energy counters
+  uint16_t batteryTemp = 0;        // 182: (raw - 1000) * 0.1 C
   const bool batteryOk = readBlock(183, 6, battery);
   const bool pvOk = readBlock(108, 7, pv);
   const bool gridOk = readU16(150, gridV);
   const bool statusOk = readU16(59, status);
-  const bool totalOk = includeSlow && readBlock(96, 2, energy);
-  lastBlocksTotal = includeSlow ? 5 : 4;
+  bool totalReadOk = false, metersReadOk = false, batteryTempReadOk = false;
+  if (includeSlow) {
+    totalReadOk = readBlock(96, 2, energy);
+    if (totalReadOk) {
+      cachedSg02PvTotal[0] = energy[0];
+      cachedSg02PvTotal[1] = energy[1];
+      haveSg02PvTotal = true;
+    }
+    metersReadOk = readBlock(70, 17, meters);
+    if (metersReadOk) {
+      memcpy(cachedSg02Meters, meters, sizeof(meters));
+      haveSg02Meters = true;
+    }
+    batteryTempReadOk = readU16(182, batteryTemp);
+    if (batteryTempReadOk && batteryTemp >= 600 && batteryTemp <= 2200) {
+      cachedSg02BatteryTemp = batteryTemp;
+      haveSg02BatteryTemp = true;
+    }
+  }
+  lastBlocksTotal = includeSlow ? 7 : 4;
   lastBlocksOk = (uint8_t)batteryOk + (uint8_t)pvOk + (uint8_t)gridOk +
-                 (uint8_t)statusOk + (uint8_t)totalOk;
+                 (uint8_t)statusOk + (uint8_t)totalReadOk +
+                 (uint8_t)metersReadOk + (uint8_t)batteryTempReadOk;
   lastPartial = lastBlocksOk < lastBlocksTotal;
   if (!lastBlocksOk) {
     lastError = transport ? transport->getLastError() : "No transport";
@@ -171,12 +192,21 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
     root["state_code"] = status;
     root["state"] = status <= 4 ? states[status] : "unknown";
   }
-  if (batteryOk) {
+  if (batteryOk || haveSg02BatteryTemp || haveSg02Meters) {
     JsonObject bat = root.createNestedObject("battery");
-    bat["voltage_v"] = battery[0] * 0.01f;
-    if (battery[1] <= 100) bat["soc"] = battery[1];
+    if (batteryOk) {
+      bat["voltage_v"] = battery[0] * 0.01f;
+      if (battery[1] <= 100) bat["soc"] = battery[1];
+    }
+    if (haveSg02BatteryTemp) bat["temperature_c"] = s16Celsius(cachedSg02BatteryTemp);
+    if (haveSg02Meters) {
+      bat["charge_today_kwh"] = cachedSg02Meters[0] * 0.1f;
+      bat["discharge_today_kwh"] = cachedSg02Meters[1] * 0.1f;
+      bat["charge_total_kwh"] = u32lo(&cachedSg02Meters[2]) * 0.1f;
+      bat["discharge_total_kwh"] = u32lo(&cachedSg02Meters[4]) * 0.1f;
+    }
   }
-  if (pvOk || totalOk) {
+  if (pvOk || haveSg02PvTotal) {
     JsonObject solar = root.createNestedObject("pv");
     if (pvOk) {
       solar["today_kwh"] = pv[0] * 0.1f;
@@ -192,11 +222,20 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       solar["pv2_w"] = battery[4];
       solar["pv3_w"] = battery[5];
     }
-    if (totalOk) solar["total_kwh"] = u32lo(energy) * 0.1f;
+    if (haveSg02PvTotal) solar["total_kwh"] = u32lo(cachedSg02PvTotal) * 0.1f;
   }
-  if (gridOk) {
+  if (gridOk || haveSg02Meters) {
     JsonObject grid = root.createNestedObject("grid");
-    grid["voltage_v"] = gridV * 0.1f;
+    if (gridOk) grid["voltage_v"] = gridV * 0.1f;
+    if (haveSg02Meters) {
+      grid["import_today_kwh"] = cachedSg02Meters[6] * 0.1f;
+      grid["export_today_kwh"] = cachedSg02Meters[7] * 0.1f;
+    }
+  }
+  if (haveSg02Meters) {
+    JsonObject load = root.createNestedObject("load");
+    load["today_kwh"] = cachedSg02Meters[14] * 0.1f;
+    load["total_kwh"] = u32lo(&cachedSg02Meters[15]) * 0.1f;
   }
   lastError = "";
   return true;

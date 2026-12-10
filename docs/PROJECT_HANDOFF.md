@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.6 published; owner hardware validation pending)
+Last updated: 2026-12-10 (v1.4.6 installed by owner; v1.4.7 implementation in PR)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -41,7 +41,9 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - OTA release workflow: [Actions run 48473278876](https://github.com/Ponamarenko/deye-hub/actions/runs/48473278876) — SUCCESS.
 - Build + host tests on merge commit: [Actions run 48473271397](https://github.com/Ponamarenko/deye-hub/actions/runs/48473271397) — SUCCESS.
 - Root `firmware.bin` sync commit: `5928bd5df8a4a35603c590944af3efdcefdf96bb`.
-- Owner has not yet installed v1.4.6; physical logger discovery and expanded telemetry must be verified after manual OTA installation.
+- Owner installed v1.4.6 through OTA. PV1/PV2/PV3 values are now visible and no longer disappear, but discovery still lists 192.168.25.14 (the known LSW5) and 192.168.25.1 as unverified TCP 8899 candidates with no MAC/SN. The .1 address is not classified as a logger; it is only an unverified open-port candidate.
+- Owner reports occasional "Дані застаріли"; last good values should remain visible and must not be replaced with zero.
+- v1.4.7 implementation in PR #9: alternate LSW5 HTTP identity paths, no selection of unverified candidates, and slow SG02LP1-family energy counters/temperature.
 
 ## Safety and implementation constraints
 
@@ -61,6 +63,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-10 — v1.4.7 implementation
+
+- Owner reports v1.4.6 installed; PV1/PV2/PV3 remain visible, while logger search still returns unverified candidates at 192.168.25.14 and 192.168.25.1.
+- UI selection is now gated on both `identity_verified=true` and a nonzero logger SN.
+- LSW5 identity lookup tries `/status.html`, `/index_cn.html`, and `/`; Basic Auth remains challenge-gated for TCP candidates.
+- Added slow FC03 read-only counters for battery temperature and battery/grid/load energy. These remain LP1 family reference values, not exact AM3-confirmed values. No write operations or disputed addresses were enabled.
+- PR #9 CI and hardware validation are pending.
 
 ### 2026-12-10 — TEXHiKA APK: exact expert password path
 

@@ -445,18 +445,24 @@ async function discoverLogger(){
           (item.inverter_sn?'\nSN инвертора: '+item.inverter_sn:'')+(item.version?'\nПрошивка логгера: '+item.version:'')+
           '\nМетод: '+(item.source||'неизвестен');
         card.appendChild(details);
-        const choose=document.createElement('button');
-        choose.type='button'; choose.textContent='Выбрать этот логгер';
-        choose.style.cssText='padding:9px 12px;font-size:.88rem';
-        choose.addEventListener('click',()=>{
-          document.getElementById('inverter_ip').value=item.ip||'';
-          if(item.sn) document.getElementById('inverter_sn').value=item.sn;
-          msg.textContent='Выбран '+(item.ip||'логгер')+(item.mac?' · MAC '+item.mac:'')+
-            (item.sn?' · SN '+item.sn:'')+(item.identity_verified?' · личность подтверждена':' · адрес найден, личность ещё не подтверждена')+
-            '. Проверьте настройки и сохраните.';
-          msg.style.color='#245b35';
-        });
-        card.appendChild(choose);
+        if(item.identity_verified === true && item.sn){
+          const choose=document.createElement('button');
+          choose.type='button'; choose.textContent='Выбрать подтверждённый логгер';
+          choose.style.cssText='padding:9px 12px;font-size:.88rem';
+          choose.addEventListener('click',()=>{
+            document.getElementById('inverter_ip').value=item.ip||'';
+            document.getElementById('inverter_sn').value=item.sn;
+            msg.textContent='Выбран подтверждённый логгер '+(item.ip||'')+' · MAC '+(item.mac||'не получен')+
+              ' · SN '+item.sn+'. Проверьте настройки и сохраните.';
+            msg.style.color='#245b35';
+          });
+          card.appendChild(choose);
+        } else {
+          const blocked=document.createElement('div');
+          blocked.style.cssText='font-size:.82rem;color:#8a5a00;font-weight:600';
+          blocked.textContent='Выбор заблокирован: серийный номер логгера не подтверждён.';
+          card.appendChild(blocked);
+        }
         msg.appendChild(card);
       });
       if(list.some(x=>!x.identity_verified)){

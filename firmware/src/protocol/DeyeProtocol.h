@@ -34,6 +34,13 @@ private:
   bool havePvTotal = false;
   bool haveAlarms = false;
 
+  uint16_t cachedSg02PvTotal[2];
+  uint16_t cachedSg02Meters[17];
+  uint16_t cachedSg02BatteryTemp = 0;
+  bool haveSg02PvTotal = false;
+  bool haveSg02Meters = false;
+  bool haveSg02BatteryTemp = false;
+
   uint8_t lastBlocksOk = 0;
   uint8_t lastBlocksTotal = 0;
   bool lastPartial = false;
@@ -69,7 +76,13 @@ public:
 
   // The poller binds the transport once it is created (after WiFi is up).
   void setTransport(IModbusTransport* t) { transport = t; identified = false; }
-  void setRegisterProfile(const String& id) { registerProfile = id; identified = false; haveEnergy = haveTemps = havePvTotal = haveAlarms = false; scaleDetector.resetStreaks(); }
+  void setRegisterProfile(const String& id) {
+    registerProfile = id;
+    identified = false;
+    haveEnergy = haveTemps = havePvTotal = haveAlarms = false;
+    haveSg02PvTotal = haveSg02Meters = haveSg02BatteryTemp = false;
+    scaleDetector.resetStreaks();
+  }
   String getRegisterProfile() const { return registerProfile; }
   bool identify() { return identifyInverter(); }
   bool identifyPublic() { return identifyInverter(); }
