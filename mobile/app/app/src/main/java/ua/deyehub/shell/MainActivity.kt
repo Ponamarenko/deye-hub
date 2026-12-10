@@ -185,7 +185,7 @@ class MainActivity : Activity() {
             } else {
                 Socket(host, port)
             }
-            socket.soTimeout = 0
+            socket.soTimeout = 12000
             val rawOut = socket.getOutputStream()
             val input = socket.getInputStream()
             fun send(bytes: ByteArray) {
