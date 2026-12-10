@@ -324,7 +324,8 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
 
       Result r;
       r.found = true;
-      r.ip = ipStr;  // TCP reachability only; logger identity is not yet verified\n      r.source = "tcp8899";
+      r.ip = ipStr;  // TCP reachability only; logger identity is not yet verified
+      r.source = "tcp8899";
       Serial.printf("LoggerDiscovery: %s answered on TCP %u\n",
                     ipStr.c_str(), (unsigned)DATA_PORT);
       out.push_back(r);
