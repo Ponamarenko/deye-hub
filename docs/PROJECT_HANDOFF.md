@@ -64,6 +64,18 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — расширение поиска Wi-Fi логгеров (v1.4.5, PR pending)
+
+- Ветка \`feat/logger-discovery-udp6021\` добавляет третий способ обнаружения после UDP 48899: UDP 6021 с запросом \`AT+YZVER\`.
+- Совместимый ответ \`+ok=<version>\` даёт IP и версию. Затем выполняется HTTP \`/status.html\` с Basic Auth \`admin/admin\`; при ответе 200 и валидном \`cover_mid\` фиксируются SN логгера, \`cover_sta_mac\`, \`webdata_sn\`, \`identityVerified=true\`.
+- Если status page недоступна или пароль изменён, кандидат сохраняется как неподтверждённый: IP/версия доступны, MAC/SN остаются пустыми. Это намеренно исключает выдуманную идентификацию.
+- TCP 8899 остаётся последним fallback и также обозначается как неподтверждённый кандидат: открытый порт не доказывает, что это Deye.
+- API \`/api/discover/all\` отдаёт \`inverter_sn\`, \`version\`, \`source\`, \`identity_verified\`; веб-интерфейс показывает карточки нескольких найденных устройств и позволяет выбрать каждое отдельно.
+- Протокольный источник: [mcirsta/deye-monitor — src/discovery.cpp](https://github.com/mcirsta/deye-monitor/blob/main/src/discovery.cpp). Там используется UDP 6021, \`AT+YZVER\`, ответ \`+ok=...\`, HTTP \`/status.html\`, поля \`cover_mid\`, \`cover_sta_mac\`, \`webdata_sn\`.
+- Ограничение: данный метод документирован в независимом проекте для совместимых LSW-логгеров, но ещё не подтверждён на конкретном LSW5 firmware 5406 владельца. Factory Basic Auth может быть изменён; в этом случае устройство будет показано как кандидат без MAC/SN. Никакой аппаратной проверки не заявляется.
+- Firmware version bumped to \`1.4.5\`. CI/build/release status: pending.
+
+
 ### 2026-12-10 — logger search, versions 1.4.2–1.4.4
 
 - The owner's Wi-Fi logger (LSW5, firmware 5406, SN `3576343262`, `192.168.25.14`) does not answer UDP 48899, so the search now falls back to TCP 8899 across the local /24.
