@@ -64,6 +64,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — v1.4.5 firmware published
+
+- PR [#7](https://github.com/Ponamarenko/deye-hub/pull/7) merged into \`main\` as \`6a18f7154456977c6748cc8ea3fc1cf7e0e7ecd4\`.
+- ESP32-S3 build passed: [PR build run 48471287069](https://github.com/Ponamarenko/deye-hub/actions/runs/48471287069).
+- OTA release [\`v1.4.5-firmware\`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware) published successfully: [release workflow run 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699).
+- \`firmware.bin\`: 1,467,056 bytes; SHA-256 \`278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f\`.
+- \`SHA256SUMS.txt\` is attached to the GitHub Release.
+- No physical ESP32-S3/LSW5 installation or discovery result has been confirmed yet; the owner must install OTA and report what the scan returns.
+
+
 ### 2026-12-10 — расширение поиска Wi-Fi логгеров (v1.4.5, PR pending)
 
 - Ветка \`feat/logger-discovery-udp6021\` добавляет третий способ обнаружения после UDP 48899: UDP 6021 с запросом \`AT+YZVER\`.
@@ -73,7 +83,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - API \`/api/discover/all\` отдаёт \`inverter_sn\`, \`version\`, \`source\`, \`identity_verified\`; веб-интерфейс показывает карточки нескольких найденных устройств и позволяет выбрать каждое отдельно.
 - Протокольный источник: [mcirsta/deye-monitor — src/discovery.cpp](https://github.com/mcirsta/deye-monitor/blob/main/src/discovery.cpp). Там используется UDP 6021, \`AT+YZVER\`, ответ \`+ok=...\`, HTTP \`/status.html\`, поля \`cover_mid\`, \`cover_sta_mac\`, \`webdata_sn\`.
 - Ограничение: данный метод документирован в независимом проекте для совместимых LSW-логгеров, но ещё не подтверждён на конкретном LSW5 firmware 5406 владельца. Factory Basic Auth может быть изменён; в этом случае устройство будет показано как кандидат без MAC/SN. Никакой аппаратной проверки не заявляется.
-- Firmware version bumped to \`1.4.5\`. CI/build/release status: pending.
+- Firmware version bumped to \`1.4.5\`. CI/build/release status: successful. PR #7 merged as `6a18f7154456977c6748cc8ea3fc1cf7e0e7ecd4`; firmware build passed in [Actions run 48471287069](https://github.com/Ponamarenko/deye-hub/actions/runs/48471287069). OTA release [`v1.4.5-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware) published successfully by [release workflow 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699). Asset `firmware.bin`, 1,467,056 bytes, SHA-256 `278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f`; checksum asset `SHA256SUMS.txt` is attached to the release.
 
 
 ### 2026-12-10 — logger search, versions 1.4.2–1.4.4
