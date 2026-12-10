@@ -586,7 +586,7 @@ if(d.error) $('connection').textContent+=' · '+d.error;
 $('refreshBtn').onclick=refresh;
 $('cloudForm').addEventListener('submit',async function(e){
 e.preventDefault();const btn=$('saveBtn');btn.disabled=true;btn.textContent='Сохранение...';
-try{const r=await fetch('/cloud/save',{method:'POST',body:new FormData(this)});const t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));document.open();document.write(t);document.close();}
+try{const r=await fetch('/cloud/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(new FormData(this)).toString()});const t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));document.open();document.write(t);document.close();}
 catch(err){show($('result'),false,'Ошибка сохранения: '+err.message);btn.disabled=false;btn.textContent='Сохранить и перезагрузить';}
 });
 refresh();setInterval(refresh,10000);
