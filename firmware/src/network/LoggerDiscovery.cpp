@@ -2,13 +2,19 @@
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <lwip/sockets.h>
 
 namespace LoggerDiscovery {
 
 namespace {
 
 constexpr uint16_t DISCOVERY_PORT = 48899;
+constexpr uint16_t DATA_PORT = 8899;
 const char* PROBES[] = {"WIFIKIT-214028-READ", "HF-A11ASSISTHREAD"};
+
+// TCP sweep pacing: several sockets connect at once, one select per round.
+constexpr int TCP_BATCH = 6;
+constexpr uint32_t TCP_ROUND_MS = 200;
 
 void collectBroadcasts(IPAddress out[2], uint8_t& count) {
   count = 0;
@@ -59,6 +65,104 @@ bool parseReply(const String& line, Result& res) {
   res.sn = (uint32_t)sn;
   res.found = true;
   return true;
+}
+
+// Non-blocking connect to one host. Returns the socket, or -1 when the host
+// refused at once (no route, closed port).
+int startConnect(const IPAddress& ip, uint16_t port) {
+  int fd = lwip_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (fd < 0) return -1;
+  lwip_fcntl(fd, F_SETFL, O_NONBLOCK);
+
+  sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  addr.sin_addr.s_addr = (uint32_t)ip;
+
+  int r = lwip_connect(fd, (struct sockaddr*)&addr, sizeof(addr));
+  if (r == 0) return fd;
+  if (errno != EINPROGRESS) {
+    lwip_close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+bool connectOk(int fd) {
+  int err = 0;
+  socklen_t len = sizeof(err);
+  if (lwip_getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) return false;
+  return err == 0;
+}
+
+// The LSW5 with firmware 5406 (and other newer loggers) close UDP 48899, so the
+// broadcast probe never answers. They always keep the Solarman V5 data port
+// open, because that is the port used for polling. A TCP connect to 8899 across
+// the local /24 therefore finds them. Six sockets connect at the same time, so
+// a full sweep takes about 8 seconds instead of minutes.
+void sweepTcp(std::vector<Result>& out) {
+  IPAddress local = WiFi.localIP();
+  if ((uint32_t)local == 0) return;
+
+  const uint8_t self = local[3];
+  int next = 1;
+  int fd[TCP_BATCH];
+  uint8_t hostOf[TCP_BATCH];
+
+  while (next <= 254) {
+    int n = 0;
+    while (n < TCP_BATCH && next <= 254) {
+      uint8_t h = (uint8_t)next++;
+      if (h == self) continue;
+      IPAddress ip(local[0], local[1], local[2], h);
+      int f = startConnect(ip, DATA_PORT);
+      if (f < 0) continue;
+      if (f >= FD_SETSIZE) {  // select() cannot watch it
+        lwip_close(f);
+        continue;
+      }
+      fd[n] = f;
+      hostOf[n] = h;
+      n++;
+    }
+    if (n == 0) break;
+
+    fd_set set;
+    FD_ZERO(&set);
+    int maxFd = -1;
+    for (int i = 0; i < n; i++) {
+      FD_SET(fd[i], &set);
+      if (fd[i] > maxFd) maxFd = fd[i];
+    }
+    timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = TCP_ROUND_MS * 1000;
+    int ready = lwip_select(maxFd + 1, nullptr, &set, nullptr, &tv);
+
+    for (int i = 0; i < n; i++) {
+      bool ok = false;
+      if (ready > 0 && FD_ISSET(fd[i], &set)) ok = connectOk(fd[i]);
+      lwip_close(fd[i]);
+      if (!ok) continue;
+
+      IPAddress ip(local[0], local[1], local[2], hostOf[i]);
+      String ipStr = ip.toString();
+      bool dup = false;
+      for (auto& e : out) {
+        if (e.found && e.ip == ipStr) { dup = true; break; }
+      }
+      if (dup) continue;
+
+      Result r;
+      r.found = true;
+      r.ip = ipStr;  // SN stays 0: the transport learns it from the first reply
+      Serial.printf("LoggerDiscovery: %s answered on TCP %u\n",
+                    ipStr.c_str(), (unsigned)DATA_PORT);
+      out.push_back(r);
+    }
+    delay(1);  // feed the task watchdog between rounds
+  }
 }
 
 }  // namespace
@@ -152,9 +256,18 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   }
 
   udp.stop();
+
+  bool any = false;
+  for (auto& e : out) if (e.found) { any = true; break; }
+  if (!any) {
+    out.clear();
+    Serial.println("LoggerDiscovery: no UDP reply, sweeping TCP 8899");
+    sweepTcp(out);
+  }
+
   if (out.empty()) {
     Result r;
-    r.error = "No logger answered on UDP 48899";
+    r.error = "No logger answered on UDP 48899 or TCP 8899";
     out.push_back(r);
   }
   return out;
@@ -164,7 +277,7 @@ Result discover(uint32_t timeoutMs) {
   auto all = discoverAll(timeoutMs);
   for (auto& r : all) if (r.found) return r;
   Result r;
-  r.error = all.empty() ? "No logger answered on UDP 48899" : all[0].error;
+  r.error = all.empty() ? "No logger answered on UDP 48899 or TCP 8899" : all[0].error;
   r.replies = all.empty() ? 0 : all[0].replies;
   return r;
 }

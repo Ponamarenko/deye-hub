@@ -158,8 +158,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
             <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
-          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети (UDP 48899)</button>
-          <div class="help" id="discoverMsg">Ищет логгеры по UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт — автопоиск ничего не найдёт, впишите IP вручную.</div>
+          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
+          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 15 секунд.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -405,7 +405,7 @@ function showTab(name) {
 async function discoverLogger(){
   const btn=document.getElementById('discoverBtn');
   const msg=document.getElementById('discoverMsg');
-  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Широковещательный запрос UDP 48899, ждём до 5 секунд...';
+  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Ищу логгер: UDP 48899, затем порт 8899 по подсети. До 15 секунд...';
   try{
     const r=await fetch('/api/discover/all'); const data=await r.json();
     const list=Array.isArray(data) ? data : (data.devices || []);
@@ -423,7 +423,7 @@ async function discoverLogger(){
       msg.textContent='Логгер не ответил: '+(data.error || 'проверьте, что плата и логгер в одной сети.')+'.';
     }
   }catch(e){ msg.textContent='Ошибка запроса: '+e; }
-  btn.disabled=false; btn.textContent='Найти логгер в сети (UDP 48899)';
+  btn.disabled=false; btn.textContent='Найти логгер в сети';
 }
 
 async function discoverBleLogger(){
@@ -1426,7 +1426,7 @@ void WebServerManager::handleApiDiscoverAll() {
   }
   if (arr.size() == 0) {
     String err = all.empty() ? String("No result") : all[0].error;
-    if (err.isEmpty()) err = "No logger answered on UDP 48899";
+    if (err.isEmpty()) err = "No logger answered on UDP 48899 or TCP 8899";
     root["error"] = err;
   }
   String out;
