@@ -93,7 +93,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
         int err=0; bool ok=connectOk(pending[i].fd,err);
         if(pressureError(err)) { resource=true;resourceErr=err;break; }
         if(ok) {
-          String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
+          String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip); if(diag)diag->openPorts.push_back(ip);
           Serial.printf("AutoConfig stage=tcp_candidate ip=%s\n",ip.c_str());
         }
       }
