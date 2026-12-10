@@ -74,6 +74,8 @@ bool parseReply(const String& line, Result& res) {
   res.ip = ip;
   res.mac = mac;
   res.sn = (uint32_t)sn;
+  res.source = "udp48899";
+  res.identityVerified = true;
   res.found = true;
   return true;
 }
@@ -322,7 +324,7 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
 
       Result r;
       r.found = true;
-      r.ip = ipStr;  // SN stays 0: the transport learns it from the first reply
+      r.ip = ipStr;  // TCP reachability only; logger identity is not yet verified\n      r.source = "tcp8899";
       Serial.printf("LoggerDiscovery: %s answered on TCP %u\n",
                     ipStr.c_str(), (unsigned)DATA_PORT);
       out.push_back(r);
