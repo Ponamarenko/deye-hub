@@ -30,7 +30,7 @@ class AutoConfigPolicy {
   bool canStart(uint32_t now, bool wifi, bool ota, bool manual,
                 bool ipEmpty, uint32_t loggerSn, bool running=false) const {
     if(!wifi || ota || running || state==State::scanning || state==State::verifying) return false;
-    if(!manual && !inverterAuto) return false;
+    (void)manual; // inverter_auto controls IP application, not whether a scan may run.
     if(hasScan_ && elapsed(now,lastScan_)<MIN_SCAN_INTERVAL_MS) return false;
     if(state==State::not_found && !manual && now<retryAt_) return false;
     if(!manual && !ipEmpty && consecutiveFailures<3) return false;
@@ -67,7 +67,7 @@ class AutoConfigPolicy {
   bool noteConnectionResult(bool success) {
     if(success) { consecutiveFailures=0; return false; }
     if(consecutiveFailures<255) ++consecutiveFailures;
-    return inverterAuto && consecutiveFailures>=3;
+    return consecutiveFailures>=3;
   }
 
   uint32_t retryAt() const { return retryAt_; }
