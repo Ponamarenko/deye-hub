@@ -467,6 +467,15 @@ async function discoverLogger(){
   btn.disabled=false; btn.textContent='Найти BLE логгер';
 }
 
+async function uploadCloudCa(){
+  const input=document.getElementById('cloud_ca_file'), btn=document.getElementById('cloudCaUploadBtn'), status=document.getElementById('cloudCaStatus');
+  if(!input.files || !input.files[0]){status.textContent='Сначала выберите PEM/CRT файл.';return;}
+  const file=input.files[0]; if(file.size===0 || file.size>8192){status.textContent='Размер CA-сертификата должен быть от 1 до 8192 байт.';return;}
+  btn.disabled=true; btn.textContent='Загрузка...';
+  try{const body=new FormData(); body.append('ca_file',file,file.name); const response=await fetch('/cloud/ca',{method:'POST',body:body,cache:'no-store'}); const data=await response.json(); status.textContent=data.message || (response.ok?'CA-сертификат сохранён.':'Ошибка загрузки.'); status.style.color=response.ok?'#245b35':'#9b1c1c';}
+  catch(e){status.textContent='Ошибка загрузки: '+e;}
+  btn.disabled=false; btn.textContent='Загрузить CA-сертификат';
+}
 // Form submission feedback
 document.getElementById('configForm').addEventListener('submit', function(e) {
   const btn = document.getElementById('submitBtn');
@@ -779,6 +788,18 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/", HTTP_GET, [this]() { handleRoot(); });
   server.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
+  server.on("/cloud/ca", HTTP_POST,
+    [this]() {
+      if (!configMode && !captivePortalActive && !authenticate()) {
+        server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+        return;
+      }
+      server.sendHeader("Cache-Control", "no-store");
+      server.send(caUploadValid ? 200 : 400, "application/json",
+        caUploadValid ? "{\"ok\":true,\"message\":\"CA-сертификат проверен и сохранён.\"}"
+                      : "{\"ok\":false,\"message\":\"CA-сертификат не принят: проверьте PEM/CRT файл.\"}");
+    },
+    [this]() { handleCloudCaUpload(); });
   server.on("/finish", HTTP_POST, [this]() {
     server.send(200, "text/html; charset=utf-8", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
     delay(800);
@@ -1108,7 +1129,7 @@ void WebServerManager::handleSave() {
       newCfg.mqtt_client_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
     }
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
-    if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
+    if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) newCfg.mqtt_password = server.arg("mqtt_password");
     if (server.hasArg("ingest_url")) {
       newCfg.ingest_url = server.arg("ingest_url");
       newCfg.ingest_url.trim();
@@ -1168,7 +1189,7 @@ void WebServerManager::handleSave() {
       }
     }
     newCfg.link_require_sig = server.hasArg("link_require_sig");
-    newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    newCfg.mqtt_allow_insecure = false; // TLS verification is mandatory for Cloud connections.
     if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
       server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
       return;
@@ -1211,6 +1232,38 @@ void WebServerManager::handleSave() {
   } else {
     Serial.println("Config save failed!");
     server.send(400, "text/plain; charset=utf-8", "Ошибка сохранения конфига (проверьте SSID)");
+  }
+}
+void WebServerManager::handleCloudCaUpload() {
+  if (!configMode && !captivePortalActive && !authenticate()) return;
+  HTTPUpload& upload = server.upload();
+  static size_t uploadedBytes = 0;
+  if (upload.status == UPLOAD_FILE_START) {
+    uploadedBytes = 0; caUploadValid = false;
+    if (upload.filename.length() < 4 ||
+        (!upload.filename.endsWith(".pem") && !upload.filename.endsWith(".PEM") &&
+         !upload.filename.endsWith(".crt") && !upload.filename.endsWith(".CRT"))) return;
+    if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
+    if (LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+    caUploadFile = LittleFS.open("/certs/ca.crt.tmp", "w");
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!caUploadFile || uploadedBytes + upload.currentSize > 8192) { if (caUploadFile) caUploadFile.close(); return; }
+    size_t written = caUploadFile.write(upload.buf, upload.currentSize); uploadedBytes += written;
+    if (written != upload.currentSize) caUploadFile.close();
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (caUploadFile) caUploadFile.close();
+    File check = LittleFS.open("/certs/ca.crt.tmp", "r"); String pem;
+    if (check && check.size() > 0 && check.size() <= 8192) pem = check.readString();
+    if (check) check.close();
+    if (pem.indexOf("-----BEGIN CERTIFICATE-----") >= 0 && pem.indexOf("-----END CERTIFICATE-----") >= 0) {
+      if (LittleFS.exists("/certs/ca.crt")) LittleFS.remove("/certs/ca.crt");
+      caUploadValid = LittleFS.rename("/certs/ca.crt.tmp", "/certs/ca.crt");
+    }
+    if (!caUploadValid && LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (caUploadFile) caUploadFile.close();
+    if (LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+    caUploadValid = false;
   }
 }
 void WebServerManager::handleScan() {
