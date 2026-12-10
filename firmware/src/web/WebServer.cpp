@@ -252,71 +252,37 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       </div>
 
       <div class="tab-pane hidden" id="pane-server">
-      <!-- MQTT/Server Section -->
-      <fieldset class="section">
-        <legend>MQTT Сервер (куда слать данные)</legend>
-        <div>
-          <label for="link_secret">Секрет подписи команд (HMAC)</label>
-          <input type="password" id="link_secret" name="link_secret" autocomplete="off">
-          <div class="help">Сервер подписывает команды этим секретом (HMAC-SHA256). Пусто — команды принимаются без подписи.</div>
-        </div>
-        <div class="checkbox">
-          <input type="checkbox" id="link_require_sig" name="link_require_sig" value="1">
-          <label for="link_require_sig">Требовать подписанные команды (если секрет пуст, все команды отклоняются)</label>
-        </div>
-        <div class="checkbox">
-          <input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure" value="1">
-          <label for="mqtt_allow_insecure">TLS без проверки сертификата (только для тестов)</label>
-        </div>
-        <div>
-          <label for="mqtt_server">Адрес сервера</label>
-          <input type="text" id="mqtt_server" name="mqtt_server" placeholder="mqtt.example.com">
-        </div>
-        <div class="row">
-          <div>
-            <label for="mqtt_port">Порт *</label>
-            <input type="number" id="mqtt_port" name="mqtt_port" required value="8883" min="1" max="65535">
-          </div>
-          <div>
-            <label for="mqtt_use_tls">TLS/SSL</label>
-            <select id="mqtt_use_tls" name="mqtt_use_tls">
-              <option value="1">Да (рекомендуется, порт 8883)</option>
-              <option value="0">Нет (порт 1883)</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label for="mqtt_client_id">Device ID / Client ID</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX (авто из MAC)">
-          <div class="help">Уникальный идентификатор: deye-XXXXXX — последние 6 hex-цифр MAC-адреса Wi-Fi. Оставьте пустым для автоопределения, можно переопределить вручную.</div>
-        </div>
-        <div>
-          <label for="mqtt_username">Username</label>
-          <input type="text" id="mqtt_username" name="mqtt_username" placeholder="device_user">
-        </div>
-        <div>
-          <label for="mqtt_password">Password / API Key</label>
-          <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="current-password">
-        </div>
-        <div>
-          <label for="ingest_url">HTTP-приём данных (вместо MQTT)</label>
-          <input type="text" id="ingest_url" name="ingest_url" placeholder="https://server/api/v1/ingest">
-          <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
-        </div>
-        <div>
-          <label for="ota_manifest_url">URL манифеста OTA (автообновление)</label>
-          <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
-          <div class="help">Манифест проверяется раз в 6 часов. Пусто — только ручная загрузка через /ota.</div>
-        </div>
-        <div>
-          <label for="ingest_token">Токен устройства</label>
-          <input type="password" id="ingest_token" name="ingest_token" autocomplete="off">
-          <div class="help">Передаётся заголовком Authorization: Bearer</div>
-        </div>
+      <fieldset class="section"><legend>Локальный сервер (HTTP API)</legend>
+        <div><label for="ingest_url">Адрес локального HTTP-приёмника</label>
+        <input type="text" id="ingest_url" name="ingest_url" placeholder="https://sunlink.example/api/v1/ingest">
+        <div class="help">Пусто — HTTP-отправка выключена. Передаются телеметрия и агрегаты устройства.</div></div>
+        <div><label for="ingest_token">Токен устройства</label>
+        <input type="password" id="ingest_token" name="ingest_token" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять сохранённый токен">
+        <div class="help">Передаётся локальному серверу как Bearer token. Сохранённое значение повторно не показывается.</div></div>
+        <div><label for="ota_manifest_url">URL манифеста OTA</label>
+        <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
+        <div class="help">Пусто — автоматическая проверка обновлений отключена. Проверка выполняется раз в 6 часов.</div></div>
+      </fieldset></div>
+      <div class="tab-pane hidden" id="pane-cloud">
+      <fieldset class="section"><legend>Cloud · MQTT broker</legend>
+        <div class="help">Пустой адрес брокера отключает облачную отправку. Локальный опрос инвертора продолжает работать независимо.</div>
+        <div><label for="mqtt_server">Адрес брокера</label><input type="text" id="mqtt_server" name="mqtt_server" placeholder="j177d124.aka.eu-central-1.emqxsl.com"></div>
+        <div class="row"><div><label for="mqtt_port">Порт</label><input type="number" id="mqtt_port" name="mqtt_port" value="8883" min="1" max="65535"></div>
+        <div><label for="mqtt_use_tls">TLS</label><select id="mqtt_use_tls" name="mqtt_use_tls"><option value="1">Включено (8883)</option><option value="0">Отключено (только тестовая сеть)</option></select></div></div>
+        <div><label for="mqtt_client_id">Client ID устройства</label><input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX"><div class="help">Уникальное имя клиента MQTT. По умолчанию используется Device ID платы.</div></div>
+        <div><label for="mqtt_username">Username</label><input type="text" id="mqtt_username" name="mqtt_username" autocomplete="username"></div>
+        <div><label for="mqtt_password">Password / API Key</label><input type="password" id="mqtt_password" name="mqtt_password" autocomplete="new-password" placeholder="Введите пароль; сохранённый пароль не показывается"><div class="help">Пароль хранится во внутренней конфигурации платы и не возвращается в диагностических ответах.</div></div>
       </fieldset>
-
-      </div>
-
+      <fieldset class="section"><legend>Сертификат TLS (CA)</legend>
+        <div class="help">Для TLS требуется доверенный CA-сертификат EMQX в формате PEM/CRT. Непроверенное TLS-соединение не используется.</div>
+        <label for="cloud_ca_file">Файл CA certificate (.pem / .crt)</label><input type="file" id="cloud_ca_file" accept=".pem,.crt,application/x-pem-file">
+        <button type="button" class="btn-secondary" id="cloudCaUploadBtn" onclick="uploadCloudCa()">Загрузить CA-сертификат</button><div class="help" id="cloudCaStatus">Выберите CA-файл для загрузки.</div>
+      </fieldset>
+      <fieldset class="section"><legend>Защита MQTT-команд</legend>
+        <div><label for="link_secret">Секрет подписи команд (HMAC-SHA256)</label><input type="password" id="link_secret" name="link_secret" autocomplete="new-password" placeholder="Необязательно"></div>
+        <div class="checkbox"><input type="checkbox" id="link_require_sig" name="link_require_sig" value="1"><label for="link_require_sig">Принимать только подписанные команды</label></div>
+        <div class="help">Защита входящих MQTT-команд. Режим чтения инвертора остаётся отдельным ограничением.</div>
+      </fieldset></div>
       <div class="tab-pane hidden" id="pane-network">
       <!-- Network Section -->
       <fieldset class="section">
