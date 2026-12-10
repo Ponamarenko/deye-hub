@@ -142,28 +142,29 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     return true;
   };
 
+  // A timed-out Solarman request leaves the TCP stream ambiguous: its reply
+  // may arrive late and be mistaken for the next Modbus request. Drop the
+  // socket on every incomplete response; the next block reconnects cleanly.
+  auto timeoutAndReset = [&]() -> bool {
+    lastError = "Response timeout";
+    connected = false;
+    tcpClient.stop();
+    return false;
+  };
+
   uint8_t buf[300];
   while (true) {
     uint8_t b;
-    do { 
-      if (!readN(&b, 1)) { 
-        lastError = "Response timeout"; 
-        return false; 
-      } 
+    do {
+      if (!readN(&b, 1)) return timeoutAndReset();
     } while (b != FRAME_START);
 
     uint8_t h[10];                                   // len(2) ctrl(2) seq(2) sn(4)
-    if (!readN(h, 10)) { 
-      lastError = "Response timeout"; 
-      return false; 
-    }
+    if (!readN(h, 10)) return timeoutAndReset();
     uint16_t plen = h[0] | (h[1] << 8);
     uint16_t ctrl = h[2] | (h[3] << 8);
     if (plen < 14 || plen + 2 > sizeof(buf)) continue;       // garbage, seek next start
-    if (!readN(buf, plen + 2)) { 
-      lastError = "Response timeout"; 
-      return false; 
-    }
+    if (!readN(buf, plen + 2)) return timeoutAndReset();
 
     uint8_t sum = 0;
     for (int k = 0; k < 10; k++) sum += h[k];
