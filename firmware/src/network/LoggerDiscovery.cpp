@@ -1,100 +1,136 @@
 #include "LoggerDiscovery.h"
 #include "../../include/SubnetScanPlan.h"
+#include "../../include/LoggerDiscoveryPolicy.h"
 #include <WiFi.h>
 #include <lwip/sockets.h>
 #include <esp_task_wdt.h>
+#include <errno.h>
 
 namespace LoggerDiscovery {
 namespace {
 constexpr uint16_t DATA_PORT=8899;
-constexpr int TCP_BATCH=16;
 constexpr uint32_t CONNECT_TIMEOUT_MS=400;
-constexpr uint32_t SCAN_BUDGET_MS=20000;
-
-int startConnect(uint32_t ip,uint16_t port) {
+struct Pending { int fd=-1; uint32_t ip=0; };
+bool pressureError(int e) { return autoconfig::resourceSocketError(e); }
+int sdkSocketCeiling() {
+#ifdef CONFIG_LWIP_MAX_SOCKETS
+  return CONFIG_LWIP_MAX_SOCKETS;
+#else
+  return 0;
+#endif
+}
+void closeBatch(Pending* p,int n) { for(int i=0;i<n;i++) if(p[i].fd>=0) { lwip_close(p[i].fd); p[i].fd=-1; } }
+int startConnect(uint32_t ip,uint16_t port,int& err) {
   int fd=lwip_socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
-  if(fd<0) return -1;
-  if(fd>=FD_SETSIZE){lwip_close(fd);return -1;}
+  if(fd<0) { err=errno; return -1; }
+  if(fd>=FD_SETSIZE) { lwip_close(fd); err=EMFILE; return -1; }
   int flags=lwip_fcntl(fd,F_GETFL,0);
-  lwip_fcntl(fd,F_SETFL,flags|O_NONBLOCK);
-  sockaddr_in addr{};
-  addr.sin_family=AF_INET; addr.sin_port=htons(port);
-  addr.sin_addr.s_addr=htonl(ip);
+  if(flags<0 || lwip_fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0) { err=errno; lwip_close(fd); return -1; }
+  sockaddr_in addr{}; addr.sin_family=AF_INET; addr.sin_port=htons(port); addr.sin_addr.s_addr=htonl(ip);
   int rc=lwip_connect(fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr));
-  if(rc==0) return fd;
-  if(errno!=EINPROGRESS){lwip_close(fd);return -1;}
-  return fd;
+  if(rc==0) { err=0; return fd; }
+  if(errno!=EINPROGRESS) { err=errno; lwip_close(fd); return -1; }
+  err=0; return fd;
 }
-bool connectOk(int fd) {
-  int err=0; socklen_t len=sizeof(err);
-  if(lwip_getsockopt(fd,SOL_SOCKET,SO_ERROR,&err,&len)!=0||err!=0)return false;
+bool connectOk(int fd,int& err) {
+  int soerr=0; socklen_t len=sizeof(soerr);
+  if(lwip_getsockopt(fd,SOL_SOCKET,SO_ERROR,&soerr,&len)!=0) { err=errno; return false; }
+  if(soerr) { err=soerr; return false; }
   sockaddr_in peer{}; socklen_t peerLen=sizeof(peer);
-  return lwip_getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&peerLen)==0;
+  if(lwip_getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&peerLen)!=0) { err=errno; return false; }
+  err=0; return true;
 }
-bool parseIp(const String& s,uint32_t& out) {
-  return autoconfig::parseIPv4(std::string(s.c_str()),out);
-}
+bool parseIp(const String& s,uint32_t& out) { return autoconfig::parseIPv4(std::string(s.c_str()),out); }
 }
 std::vector<String> scanTcpCandidates(const String& localIp,const String& subnetMask,
-                                      const String& gateway,volatile bool* cancel) {
+                                      const String& gateway,volatile bool* cancel,
+                                      const String& savedIp, ScanDiagnostics* diag) {
   std::vector<String> found;
-  const auto plan=autoconfig::makeSubnetPlan(std::string(localIp.c_str()),
-      std::string(subnetMask.c_str()),std::string(gateway.c_str()));
-  if(!plan.valid){Serial.printf("AutoConfig: subnet rejected: %s\n",plan.error.c_str());return found;}
+  const auto plan=autoconfig::makeSubnetPlan(std::string(localIp.c_str()),std::string(subnetMask.c_str()),std::string(gateway.c_str()));
+  if(!plan.valid) { Serial.printf("AutoConfig stage=subnet_rejected error=%s\n",plan.error.c_str()); if(diag)diag->result="not_found"; return found; }
+  const auto hosts=autoconfig::orderScanHosts(plan,std::string(savedIp.c_str()));
   const uint32_t started=millis();
-  size_t next=0;
-  while(next<plan.hosts.size() && millis()-started<SCAN_BUDGET_MS) {
-    if(cancel && *cancel) break;
-    int fds[TCP_BATCH]; uint32_t ips[TCP_BATCH]; int n=0;
-    while(n<TCP_BATCH && next<plan.hosts.size()) {
-      if(cancel && *cancel) break;
-      const uint32_t ip=plan.hosts[next++];
-      int fd=startConnect(ip,DATA_PORT);
-      if(fd<0) continue;
-      fds[n]=fd; ips[n]=ip; ++n;
-    }
-    if(n==0) { esp_task_wdt_reset(); vTaskDelay(1); continue; }
-    fd_set writable; FD_ZERO(&writable); int maxFd=-1;
-    for(int i=0;i<n;i++){FD_SET(fds[i],&writable);if(fds[i]>maxFd)maxFd=fds[i];}
-    timeval tv{}; tv.tv_sec=0; tv.tv_usec=CONNECT_TIMEOUT_MS*1000;
-    const int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
-    if(ready>0) {
-      for(int i=0;i<n;i++) if(FD_ISSET(fds[i],&writable)&&connectOk(fds[i])) {
-        const String ip=autoconfig::formatIPv4(ips[i]).c_str();
-        found.push_back(ip);
-        Serial.printf("AutoConfig: TCP/8899 candidate %s\n",ip.c_str());
+  int batch=autoconfig::initialScanBatch();
+  const int ceiling=sdkSocketCeiling();
+  const uint32_t budget=autoconfig::scanBudgetMs(hosts.size(),batch,CONNECT_TIMEOUT_MS);
+  if(diag) { diag->subnet=String(autoconfig::formatIPv4(plan.network).c_str())+"/24"; diag->total=hosts.size(); diag->batchSize=batch; diag->result="started"; }
+  Serial.printf("AutoConfig stage=scan_started subnet=%s/24 batch=%d total=%u budget_ms=%lu\n",
+    autoconfig::formatIPv4(plan.network).c_str(),batch,(unsigned)hosts.size(),(unsigned long)budget);
+  size_t next=0; unsigned cleanStreak=0;
+  while(next<hosts.size() && millis()-started<budget) {
+    if((cancel&&*cancel)) break;
+    size_t batchStart=next;
+    Pending pending[6]; int n=0; bool retry=false; size_t retryAt=next;
+    while(n<batch && next<hosts.size()) {
+      if(cancel&&*cancel) break;
+      uint32_t ip=hosts[next]; int err=0;
+      int fd=startConnect(ip,DATA_PORT,err);
+      if(fd<0) {
+        if(pressureError(err)) {
+          if(diag)diag->socketErrors++;
+          retry=true; retryAt=next; batch=autoconfig::nextScanBatchAfterPressure(batch);
+          Serial.printf("AutoConfig stage=socket_pressure errno=%d batch=%d retry=%s\n",err,batch,autoconfig::formatIPv4(ip).c_str());
+          break;
+        }
+        ++next;
+        if(diag)diag->scanned++;
+        ++cleanStreak;
+        if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling); cleanStreak=0; }
+        continue;
       }
+      pending[n++]={fd,ip}; ++next;
     }
-    for(int i=0;i<n;i++)lwip_close(fds[i]);
-    esp_task_wdt_reset();
-    vTaskDelay(1);
+    if(retry) { closeBatch(pending,n); next=retryAt; vTaskDelay(pdMS_TO_TICKS(200)); continue; }
+    if(n==0) { if(cancel&&*cancel)break; esp_task_wdt_reset(); vTaskDelay(1); continue; }
+    fd_set writable; FD_ZERO(&writable); int maxFd=-1;
+    for(int i=0;i<n;i++){FD_SET(pending[i].fd,&writable);maxFd=std::max(maxFd,pending[i].fd);}
+    timeval tv{};tv.tv_sec=0;tv.tv_usec=CONNECT_TIMEOUT_MS*1000;
+    int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
+    bool resource=false; size_t resourceIndex=0; int resourceErr=0;
+    for(int i=0;i<n;i++) {
+      if(ready>0 && FD_ISSET(pending[i].fd,&writable)) {
+        int err=0; bool ok=connectOk(pending[i].fd,err);
+        if(pressureError(err)) { resource=true;resourceIndex=i;resourceErr=err;break; }
+        if(ok) {
+          String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
+          Serial.printf("AutoConfig stage=tcp_candidate ip=%s\n",ip.c_str());
+        }
+      }
+      if(diag)diag->scanned++;
+      ++cleanStreak;
+      if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling);cleanStreak=0; }
+    }
+    if(resource) {
+      if(diag)diag->socketErrors++;
+      retryAt=batchStart+resourceIndex;
+      closeBatch(pending,n);
+      next=retryAt; batch=autoconfig::nextScanBatchAfterPressure(batch);
+      Serial.printf("AutoConfig stage=connect_pressure errno=%d batch=%d retry=%s\n",resourceErr,batch,autoconfig::formatIPv4(hosts[retryAt]).c_str());
+      vTaskDelay(pdMS_TO_TICKS(200)); continue;
+    }
+    closeBatch(pending,n);
+    if(diag)diag->batchSize=batch;
+    esp_task_wdt_reset();vTaskDelay(1);
   }
-  Serial.printf("AutoConfig: TCP scan finished candidates=%u elapsed=%lu ms cancelled=%u\n",
-      (unsigned)found.size(),(unsigned long)(millis()-started),(cancel&&*cancel)?1:0);
+  if(diag) { diag->durationMs=millis()-started; diag->batchSize=batch; diag->result=(cancel&&*cancel)?"cancelled":(found.empty()?"not_found":"found"); }
+  Serial.printf("AutoConfig stage=scan_finished candidates=%u scanned=%u/%u socket_errors=%u elapsed_ms=%lu cancelled=%u\n",
+    (unsigned)found.size(),diag?(unsigned)diag->scanned:(unsigned)next,(unsigned)hosts.size(),diag?(unsigned)diag->socketErrors:0,
+    (unsigned long)(millis()-started),(cancel&&*cancel)?1:0);
   return found;
 }
 std::vector<Result> discoverAll(uint32_t,const String&) {
-  std::vector<Result> out;
-  if(WiFi.status()!=WL_CONNECTED)return out;
-  auto ips=scanTcpCandidates(WiFi.localIP().toString(),WiFi.subnetMask().toString(),
-                             WiFi.gatewayIP().toString());
-  for(const auto& ip:ips){Result r;r.found=true;r.ip=ip;r.source="tcp8899";out.push_back(r);}
-  return out;
+  std::vector<Result> out; if(WiFi.status()!=WL_CONNECTED)return out;
+  auto ips=scanTcpCandidates(WiFi.localIP().toString(),WiFi.subnetMask().toString(),WiFi.gatewayIP().toString(),nullptr);
+  for(const auto& ip:ips){Result r;r.found=true;r.ip=ip;r.source="tcp8899";out.push_back(r);} return out;
 }
 Result discover(uint32_t timeoutMs,const String& knownIp) {
-  Result r; auto all=discoverAll(timeoutMs,knownIp);
-  if(!all.empty())return all.front();
-  r.error="No TCP/8899 candidates"; return r;
+  Result r; auto all=discoverAll(timeoutMs,knownIp); if(!all.empty())return all.front();r.error="No TCP/8899 candidates";return r;
 }
 ProbeResult probe(const String& ip,uint16_t port,uint32_t timeoutMs) {
-  ProbeResult r; const uint32_t start=millis(); uint32_t addr=0;
-  if(!parseIp(ip,addr)){r.err=EINVAL;return r;}
-  int fd=startConnect(addr,port);
-  if(fd<0){r.err=errno?errno:EIO;r.ms=millis()-start;return r;}
-  fd_set set;FD_ZERO(&set);FD_SET(fd,&set);
-  timeval tv{};tv.tv_sec=timeoutMs/1000;tv.tv_usec=(timeoutMs%1000)*1000;
-  const int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);
-  r.ok=ready>0&&connectOk(fd);r.err=r.ok?0:(ready==0?ETIMEDOUT:EHOSTUNREACH);
+  ProbeResult r;const uint32_t start=millis();uint32_t addr=0;if(!parseIp(ip,addr)){r.err=EINVAL;return r;}
+  int err=0,fd=startConnect(addr,port,err);if(fd<0){r.err=err;r.ms=millis()-start;return r;}
+  fd_set set;FD_ZERO(&set);FD_SET(fd,&set);timeval tv{};tv.tv_sec=timeoutMs/1000;tv.tv_usec=(timeoutMs%1000)*1000;
+  int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);r.ok=ready>0&&connectOk(fd,err);r.err=r.ok?0:(ready==0?ETIMEDOUT:(err?err:EHOSTUNREACH));
   lwip_close(fd);r.ms=millis()-start;return r;
 }
 } // namespace LoggerDiscovery
