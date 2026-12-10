@@ -95,11 +95,17 @@ bool parseVersionReply(const String& payload, String& version) {
 }
 
 String htmlValue(const String& body, const char* key) {
-  String needle = String(key) + "=\"";
-  int at = body.indexOf(needle);
+  int at = body.indexOf(key);
   if (at < 0) return String();
-  at += needle.length();
-  int end = body.indexOf('"', at);
+  at += strlen(key);
+  while (at < (int)body.length() &&
+         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
+  if (at >= (int)body.length() || body[at++] != '=') return String();
+  while (at < (int)body.length() &&
+         (body[at] == ' ' || body[at] == '\t' || body[at] == '\r' || body[at] == '\n')) ++at;
+  if (at >= (int)body.length() || (body[at] != '"' && body[at] != '\'')) return String();
+  const char quote = body[at++];
+  const int end = body.indexOf(quote, at);
   if (end < 0 || end - at > 128) return String();
   return body.substring(at, end);
 }
