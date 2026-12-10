@@ -347,6 +347,7 @@ Config ConfigManager::get() const {
   cfg.inverter_model = config["inverter_model"] | "legacy_map";
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
+  cfg.inverter_auto = config["inverter_auto"] | true;
   // --- ИСПРАВЛЕНИЕ: читаем inverter_sn как строку и парсим через strtoul ---
   String sn_str = config["inverter_sn"] | "";
   if (sn_str.length() > 0) {
