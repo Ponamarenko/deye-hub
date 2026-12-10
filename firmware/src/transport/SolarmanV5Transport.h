@@ -51,4 +51,5 @@ public:
   // frame carries zeros and the serial is adopted from the first reply.
   uint32_t getSerial() const override { return inverterSN; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
+  void setIP(const String& ip) { disconnect(); inverterIP = ip; }
 };
