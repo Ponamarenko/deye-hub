@@ -183,7 +183,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
           <div>
             <label for="inverter_sn">SN логгера (10 цифр, не SN инвертора)</label>
-            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
+            <input type="text" id="inverter_sn" name="inverter_sn" placeholder="3576343262" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
             <div class="help">Для LSW5 введите 10-значный Device serial number с наклейки/страницы логгера. Без SN будут показаны только TCP-кандидаты; IP не изменится.</div>
           </div>
           <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
