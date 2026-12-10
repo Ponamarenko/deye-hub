@@ -11,8 +11,8 @@ android {
         applicationId = "ua.deyehub.shell"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.7.0"
+        versionCode = 9
+        versionName = "0.8.0"
     }
 
     buildTypes {
@@ -34,4 +34,5 @@ android {
 dependencies {
     // WebViewAssetLoader: serves assets on an https origin so ES modules load.
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }
