@@ -65,6 +65,7 @@ static volatile bool autoConfigOtaBusy = false;
 static bool autoConfigTaskRunning = false;
 static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
+static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
 struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
@@ -542,7 +543,7 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
-  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigLastError="";
+  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
       &autoConfigTaskHandle,1)!=pdPASS){
@@ -570,7 +571,7 @@ String loggerAutoConfigStatusJson(){
   doc["subnet"]=autoConfigScanDiag.subnet;doc["batch_size"]=autoConfigScanDiag.batchSize;
   doc["scanned"]=autoConfigScanDiag.scanned;doc["total"]=autoConfigScanDiag.total;
   doc["socket_errors"]=autoConfigScanDiag.socketErrors;doc["result"]=autoConfigScanDiag.result;
-  doc["duration_ms"]=autoConfigScanDiag.durationMs;doc["ip_changes"]=autoConfigPolicy.ipChanges;doc["last_error"]=autoConfigLastError;
+  doc["duration_ms"]=autoConfigTaskRunning?(uint32_t)(millis()-autoConfigStartedAtMs):autoConfigScanDiag.durationMs;doc["ip_changes"]=autoConfigPolicy.ipChanges;doc["last_error"]=autoConfigLastError;
   if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
   String out;serializeJson(doc,out);return out;
 }
@@ -579,7 +580,7 @@ void autoConfigTask(void* pvParameters){
   const bool locked=transportMutex&&xSemaphoreTake(transportMutex,pdMS_TO_TICKS(20000))==pdTRUE;
   if(!locked){
     if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-    autoConfigLastError="Транспорт занят; поиск отменён";autoConfigPolicy.failed();
+    autoConfigLastError="Транспорт занят; поиск отменён";autoConfigPolicy.failed();autoConfigScanDiag.result="cancelled";autoConfigScanDiag.durationMs=millis()-autoConfigStartedAtMs;
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
     if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
     DiscoveryGate::end();vTaskDelete(nullptr);return;
@@ -600,7 +601,7 @@ void autoConfigTask(void* pvParameters){
   }else if(candidates.empty()){
     autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
   }else if(loggerSn==0){
-    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);
+    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);\n    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\\n",(unsigned)candidates.size());
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
