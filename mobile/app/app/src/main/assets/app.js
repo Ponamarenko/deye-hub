@@ -210,9 +210,16 @@ window.listenDirect = (()=>{
   }
   function formValid(){
     const ip=$('host').value.trim(),sn=$('serial').value.trim();
-    if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return false;const tcp=formTransport==='modbus-tcp';if(tcp?!/^[A-Za-z0-9_-]{0,64}$/.test(sn):!/^\d{1,10}$/.test(sn))return false;
+    const mqtt=window.__deyeFormTransport==='mqtt'||formTransport==='mqtt';
+    const tcp=formTransport==='modbus-tcp';
+    if(mqtt){
+      if(!/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(ip))return false;
+      if(!/^[A-Za-z0-9._-]{1,128}$/.test(sn))return false;
+      return /^\d+$/.test($('port').value) && Number($('port').value)>=1 && Number($('port').value)<=65535;
+    }
+    if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return false;
+    if(tcp?!/^[A-Za-z0-9_-]{0,64}$/.test(sn):!/^\d{1,10}$/.test(sn))return false;
     const octets=ip.split('.').map(Number);
-    const local=octets[0]===10 || octets[0]===172 && octets[1]>=16 && octets[1]<=31 || octets[0]===192 && octets[1]===168;
     return octets.every(n=>n<=255) && (tcp || Number(sn)>0 && Number(sn)<=4294967295) &&
       /^\d+$/.test($('port').value) && Number($('port').value)>=1 && Number($('port').value)<=65535 &&
       /^\d+$/.test($('slave').value) && Number($('slave').value)>=1 && Number($('slave').value)<=247;
