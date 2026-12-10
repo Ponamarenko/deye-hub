@@ -21,12 +21,13 @@ int sdkSocketCeiling() {
 #endif
 }
 void closeBatch(Pending* p,int n) { for(int i=0;i<n;i++) if(p[i].fd>=0) { lwip_close(p[i].fd); p[i].fd=-1; } }
-int startConnect(uint32_t ip,uint16_t port,int& err) {
+int startConnect(uint32_t ip,uint16_t port,int& err,bool& socketFailure) {
+  socketFailure=false;
   int fd=lwip_socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
-  if(fd<0) { err=errno; return -1; }
-  if(fd>=FD_SETSIZE) { lwip_close(fd); err=EMFILE; return -1; }
+  if(fd<0) { err=errno; socketFailure=true; return -1; }
+  if(fd>=FD_SETSIZE) { lwip_close(fd); err=EMFILE; socketFailure=true; return -1; }
   int flags=lwip_fcntl(fd,F_GETFL,0);
-  if(flags<0 || lwip_fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0) { err=errno; lwip_close(fd); return -1; }
+  if(flags<0 || lwip_fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0) { err=errno; socketFailure=true; lwip_close(fd); return -1; }
   sockaddr_in addr{}; addr.sin_family=AF_INET; addr.sin_port=htons(port); addr.sin_addr.s_addr=htonl(ip);
   int rc=lwip_connect(fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr));
   if(rc==0) { err=0; return fd; }
@@ -64,10 +65,10 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     Pending pending[6]; int n=0; bool retry=false; size_t retryAt=next;
     while(n<batch && next<hosts.size()) {
       if(cancel&&*cancel) break;
-      uint32_t ip=hosts[next]; int err=0;
-      int fd=startConnect(ip,DATA_PORT,err);
+      uint32_t ip=hosts[next]; int err=0; bool socketFailure=false;
+      int fd=startConnect(ip,DATA_PORT,err,socketFailure);
       if(fd<0) {
-        if(diag)diag->socketErrors++;
+        if(diag && (socketFailure || pressureError(err)))diag->socketErrors++;
         if(pressureError(err)) {
           retry=true; retryAt=batchStart; batch=autoconfig::nextScanBatchAfterPressure(batch); budget=autoconfig::scanBudgetMs(hosts.size(),batch,CONNECT_TIMEOUT_MS);
           Serial.printf("AutoConfig stage=socket_pressure errno=%d batch=%d retry=%s\n",err,batch,autoconfig::formatIPv4(ip).c_str());
@@ -129,7 +130,7 @@ Result discover(uint32_t timeoutMs,const String& knownIp) {
 }
 ProbeResult probe(const String& ip,uint16_t port,uint32_t timeoutMs) {
   ProbeResult r;const uint32_t start=millis();uint32_t addr=0;if(!parseIp(ip,addr)){r.err=EINVAL;return r;}
-  int err=0,fd=startConnect(addr,port,err);if(fd<0){r.err=err;r.ms=millis()-start;return r;}
+  int err=0; bool socketFailure=false; int fd=startConnect(addr,port,err,socketFailure);if(fd<0){r.err=err;r.ms=millis()-start;return r;}
   fd_set set;FD_ZERO(&set);FD_SET(fd,&set);timeval tv{};tv.tv_sec=timeoutMs/1000;tv.tv_usec=(timeoutMs%1000)*1000;
   int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);r.ok=ready>0&&connectOk(fd,err);r.err=r.ok?0:(ready==0?ETIMEDOUT:(err?err:EHOSTUNREACH));
   lwip_close(fd);r.ms=millis()-start;return r;
