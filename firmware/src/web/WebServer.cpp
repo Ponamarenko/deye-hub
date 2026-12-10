@@ -188,7 +188,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
             <label for="inverter_auto">Автоматически искать и менять IP после проверки SN</label></div>
           <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер</button>
-          <div class="help" id="discoverMsg">Поиск: UDP 48899, затем UDP 6021 (AT+YZVER), затем резервный TCP 8899. Для каждого ответа показываются IP, MAC, SN и уровень подтверждения. На время поиска опрос инвертора останавливается.</div>
+          <div class="help" id="discoverMsg">Сканируется только своя /24 по TCP/8899. Каждый кандидат проверяется Solarman V5 с заранее заданным SN логгера и Modbus CRC. Открытый порт не означает, что это логгер.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
