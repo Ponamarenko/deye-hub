@@ -1355,8 +1355,18 @@ void WebServerManager::handleStatus() {
   doc["transport_connected"] = st.transportConnected;
   doc["transport_error"] = st.transportError;
   doc["inverter_ip"] = config.getInverterIP();
-  doc["inverter_sn"] = config.getInverterSN();
-  doc["logger_sn"] = st.transportSn;   // serial really used in the V5 header
+  // Keep the two serial namespaces separate: the V5 header uses the logger SN,
+  // while the inverter SN is read from the inverter's Modbus identity registers.
+  const uint32_t loggerSn = st.transportSn ? st.transportSn : config.getInverterSN();
+  doc["logger_sn"] = loggerSn ? loggerSn : 0;
+  doc["configured_logger_sn"] = config.getInverterSN();
+  const uint32_t inverterSn = deyeProtocol ? deyeProtocol->getInverterSN() : 0;
+  if (inverterSn) doc["inverter_sn"] = inverterSn;
+  else doc["inverter_sn"] = nullptr;
+  if (deyeProtocol && !deyeProtocol->getSerial().isEmpty())
+    doc["inverter_serial"] = deyeProtocol->getSerial();
+  else
+    doc["inverter_serial"] = nullptr;
   doc["poll_interval_sec"] = config.getPollIntervalSec();
   doc["transport_timeout_ms"] = config.getTransportTimeoutMs();
   doc["read_only"] = config.getReadOnly();
