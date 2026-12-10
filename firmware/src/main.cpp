@@ -606,6 +606,7 @@ void autoConfigTask(void* pvParameters){
     for(const String& ip:candidates){
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
+      Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
       candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
@@ -633,12 +634,13 @@ void autoConfigTask(void* pvParameters){
       }
       const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
+        autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
         Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
-      if(autoConfigRequestedSn && configuredSn==0) updated.inverter_sn=loggerSn;
+      if(autoConfigRequestedSn) updated.inverter_sn=loggerSn;
       if(!config.save(updated)){
         lastReason="config save failed";
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
