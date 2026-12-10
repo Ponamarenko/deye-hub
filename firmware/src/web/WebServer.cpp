@@ -17,6 +17,8 @@
 
 // Implemented in main.cpp.
 extern DeyeProtocol* deyeProtocol;
+extern bool startLoggerAutoConfig(bool manual);
+extern String loggerAutoConfigStatusJson();
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
@@ -820,7 +822,8 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
-  server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/discover", HTTP_POST, [this]() { handleApiDiscover(); });
+  server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
@@ -889,6 +892,7 @@ void WebServerManager::handleConfig() {
   d["inverter_model"] = c.inverter_model;
   d["protocol_version"] = c.protocol_version;
   d["inverter_ip"] = c.inverter_ip;
+  d["inverter_auto"] = c.inverter_auto;
   d["inverter_sn"] = c.inverter_sn;
   d["modbus_slave_id"] = c.modbus_slave_id;
   d["rs485_baud"] = c.rs485_baud;
@@ -1107,6 +1111,7 @@ void WebServerManager::handleSave() {
         newCfg.inverter_model = profile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (profile == "identity_only" ? "unknown_model" : "legacy_map");
       } else { server.send(400, "text/plain; charset=utf-8", "Неизвестный профиль инвертора"); return; }
     }
+    newCfg.inverter_auto = server.hasArg("inverter_auto");
     if (server.hasArg("inverter_ip")) {
       newCfg.inverter_ip = server.arg("inverter_ip");
       newCfg.inverter_ip.trim();
@@ -1355,6 +1360,9 @@ void WebServerManager::handleStatus() {
   doc["transport_connected"] = st.transportConnected;
   doc["transport_error"] = st.transportError;
   doc["inverter_ip"] = config.getInverterIP();
+  DynamicJsonDocument autoDoc(1536);
+  deserializeJson(autoDoc, loggerAutoConfigStatusJson());
+  doc["autoconfig"].set(autoDoc.as<JsonObjectConst>());
   // Keep the two serial namespaces separate: the V5 header uses the logger SN,
   // while the inverter SN is read from the inverter's Modbus identity registers.
   const uint32_t loggerSn = st.transportSn ? st.transportSn : config.getInverterSN();
@@ -1414,32 +1422,28 @@ void WebServerManager::handleStatus() {
   String output;
   serializeJsonPretty(doc, output);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", output);
+  server.send(200, "application/json; charset=utf-8", output);
 }
 
 void WebServerManager::handleApiDiscover() {
-  if (!configMode && !captivePortalActive) {
-    if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-      return;
-    }
+  if (!configMode && !captivePortalActive && !authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
   }
+  if (startLoggerAutoConfig(true)) {
+    server.send(202, "application/json; charset=utf-8",
+                "{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}");
+    return;
+  }
+  server.send(409, "application/json; charset=utf-8",
+              "{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
+}
 
-  LoggerDiscovery::Result r = LoggerDiscovery::discover(5000);
-  RuntimeStats::noteDiscovery(r.found, r.ip, r.sn, r.error);
-
-  StaticJsonDocument<256> doc;
-  doc["found"] = r.found;
-  doc["ip"] = r.ip;
-  doc["sn"] = r.sn;
-  doc["mac"] = r.mac;
-  doc["replies"] = r.replies;
-  doc["error"] = r.error;
-
-  String out;
-  serializeJson(doc, out);
+void WebServerManager::handleApiDiscoverAll() {
+  if (!configMode && !captivePortalActive && !authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+  }
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.send(200, "application/json; charset=utf-8", loggerAutoConfigStatusJson());
 }
 
 void WebServerManager::handleApiBleDiscover() {
