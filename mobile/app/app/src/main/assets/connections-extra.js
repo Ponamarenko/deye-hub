@@ -35,16 +35,32 @@
     var title=$('manualConnectionTitle'); if(title) title.textContent='Ввести параметри сервера MQTT';
     var hostLabel=$('hostLabel'); if(hostLabel) hostLabel.textContent='Хост брокера MQTT';
     var ipHint=$('ipSearchHint'); if(ipHint) ipHint.textContent='Наприклад: 192.168.25.10 або mqtt.example.com';
-    showHelp('Сервер MQTT: підписка на тему deye/<device_id>/telemetry. Порт зазвичай 1883.');
-    var port=$('port'); if(port) port.value='1883';
+    showHelp('EMQX Cloud: захищене MQTT/TLS-з’єднання. Типовий TLS-порт 8883. Налаштування можна імпортувати QR-кодом із Deye Hub.');
+    var port=$('port'); if(port) port.value='8883';
     var serialLabel=$('serialLabel'); if(serialLabel) serialLabel.textContent='Device ID (тема deye/<id>/telemetry)';
     var serial=$('serial'); if(serial){ serial.required=true; }
+    if($('scanCloudQr')) $('scanCloudQr').hidden=false;
     window.__deyeFormTransport='mqtt';
   }
   function wire(){
     var b=$('transportBoard'), m=$('transportMqtt');
     if(b) b.onclick=function(){ setBoard(); };
     if(m) m.onclick=function(){ setMqtt(); };
+    var scan=$('scanCloudQr');
+    if(scan) scan.onclick=function(){ native('scanCloudQr'); };
+    window.onCloudQrImported=function(cfg){
+      setMqtt();
+      $('host').value=cfg.host;
+      $('port').value=String(cfg.port);
+      $('serial').value=cfg.device;
+      $('dialogStatus').textContent='Настройки EMQX импортированы. Подключаюсь по '+(cfg.tls?'TLS':'TCP')+'…';
+      var form=$('connectionForm');
+      if(form) form.requestSubmit();
+    };
+    window.onCloudQrError=function(err){
+      var status=$('dialogStatus');
+      if(status) status.textContent='Ошибка QR: '+(err.message||'не удалось прочитать код');
+    };
     var sel=$('connectionTransport');
     if(sel){
       var hasBoard=false, hasMqtt=false;
