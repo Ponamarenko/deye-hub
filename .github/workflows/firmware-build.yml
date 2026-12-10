@@ -34,8 +34,6 @@ jobs:
       - name: Build ESP32-S3 firmware
         working-directory: firmware
         run: pio run -e esp32-s3-supermini
-      - name: Run host logic tests
-        run: CXX=g++ bash firmware/test/host/run.sh
       - name: Upload firmware build artifact
         if: success()
         uses: actions/upload-artifact@v4

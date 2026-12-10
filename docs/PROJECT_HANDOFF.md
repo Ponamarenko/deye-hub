@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.6 published; owner hardware validation pending)
+Last updated: 2026-12-10 (v1.4.6 installed by owner; identity issue reproduced; v1.4.7 implementation in PR)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -41,7 +41,9 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - OTA release workflow: [Actions run 48473278876](https://github.com/Ponamarenko/deye-hub/actions/runs/48473278876) — SUCCESS.
 - Build + host tests on merge commit: [Actions run 48473271397](https://github.com/Ponamarenko/deye-hub/actions/runs/48473271397) — SUCCESS.
 - Root `firmware.bin` sync commit: `5928bd5df8a4a35603c590944af3efdcefdf96bb`.
-- Owner has not yet installed v1.4.6; physical logger discovery and expanded telemetry must be verified after manual OTA installation.
+- Owner installed v1.4.6 through OTA. PV1/PV2/PV3 values are now visible and no longer disappear, but discovery still lists 192.168.25.14 (the known LSW5) and 192.168.25.1 as unverified TCP 8899 candidates with no MAC/SN. The .1 address is not classified as a logger; it is only an unverified open-port candidate.
+- Owner reports occasional "Дані застаріли"; do not hide the last good values or replace them with zero.
+- v1.4.7 work is in progress: HTTP identity fallback paths, block selection of unverified candidates, and slow read-only AM3-family energy counters/temperature.
 
 ## Safety and implementation constraints
 
@@ -61,6 +63,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-10 — v1.4.7 implementation: LSW5 identity and AM3 family telemetry
+
+- Owner field result after installing v1.4.6: PV1/PV2/PV3 values remain visible; discovery still returns the known LSW5 at 192.168.25.14 and another TCP 8899 responder at 192.168.25.1 without MAC/SN. Neither is considered identity-verified by the HTTP parser.
+- Identified a user-interface safety defect: every discovery candidate received an actionable "Выбрать этот логгер" button even when `identity_verified=false`. v1.4.7 removes that action and explicitly blocks selection until a numeric logger serial is verified.
+- HTTP identity verification now tries `/status.html`, `/index_cn.html`, and `/`, parsing the logger serial on any successful page. Factory Basic Auth remains challenge-gated for unconfigured TCP candidates.
+- Added slow FC03 reads for LP1-family battery temperature and battery/grid/load energy counters. The 70–86 counter block is cached and emitted between slow polls; PV total is also retained between slow polls. All scales remain family-reference values, not exact-AM3-confirmed; no write commands, disputed register 189, PV4, or scale-dependent power/current fields were enabled.
+- CI and physical verification status will be recorded after the PR workflow completes. Owner manually installs any published OTA firmware.
 
 ### 2026-12-10 — TEXHiKA APK: exact expert password path
 
