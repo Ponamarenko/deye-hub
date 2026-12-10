@@ -28,4 +28,13 @@ Result discover(uint32_t timeoutMs = 3000, const String& knownIp = String());
 std::vector<Result> discoverAll(uint32_t timeoutMs = 3000,
                                 const String& knownIp = String());
 
+// One TCP connect to a single address, for diagnostics. No subnet walk.
+struct ProbeResult {
+  bool ok = false;
+  int err = 0;  // errno of the failed connect, ETIMEDOUT when it never answered
+  uint32_t ms = 0;
+};
+
+ProbeResult probe(const String& ip, uint16_t port = 8899, uint32_t timeoutMs = 3000);
+
 }  // namespace LoggerDiscovery

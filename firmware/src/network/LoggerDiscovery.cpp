@@ -331,6 +331,34 @@ std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
   return out;
 }
 
+ProbeResult probe(const String& ip, uint16_t port, uint32_t timeoutMs) {
+  ProbeResult res;
+  const uint32_t start = millis();
+
+  IPAddress addr;
+  if (!addr.fromString(ip) || (uint32_t)addr == 0) {
+    res.err = EINVAL;
+    return res;
+  }
+
+  int fd = startConnect(addr, port);
+  if (fd < 0) {
+    res.err = errno != 0 ? errno : EIO;
+    res.ms = millis() - start;
+    return res;
+  }
+
+  const bool ready = selectWritable(fd, timeoutMs);
+  res.ok = ready && connectOk(fd);
+  int err = 0;
+  socklen_t len = sizeof(err);
+  if (ready && lwip_getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) err = EIO;
+  res.err = res.ok ? 0 : (ready ? err : ETIMEDOUT);
+  lwip_close(fd);
+  res.ms = millis() - start;
+  return res;
+}
+
 Result discover(uint32_t timeoutMs, const String& knownIp) {
   auto all = discoverAll(timeoutMs, knownIp);
   for (auto& r : all) if (r.found) return r;

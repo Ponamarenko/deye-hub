@@ -5,6 +5,7 @@
 #include "../protocol/TelemetryCache.h"
 #include "../protocol/SettingsCache.h"
 #include "../network/LoggerDiscovery.h"
+#include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
@@ -159,7 +160,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
           <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
-          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 25 секунд.</div>
+          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 25 секунд. На это время опрос инвертора останавливается, потом включается сам.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -770,6 +771,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
+  server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
@@ -1413,36 +1415,75 @@ void WebServerManager::handleApiDiscoverAll() {
     }
   }
 
-  auto all = LoggerDiscovery::discoverAll(5000, config.getInverterIP());
+  const String configured = config.getInverterIP();
+  const bool configuredWasLive = RuntimeStats::get().transportConnected;
+
+  // Some loggers accept only a few TCP clients, and polling keeps one busy. The
+  // poller releases its connection so the probe reaches the logger.
+  DiscoveryGate::begin();
+  for (int i = 0; i < 40 && RuntimeStats::get().transportConnected; i++) delay(100);
+
+  auto all = LoggerDiscovery::discoverAll(5000, configured);
+  DiscoveryGate::end();
+
   DynamicJsonDocument doc(4096);
   JsonObject root = doc.to<JsonObject>();
   JsonArray arr = root.createNestedArray("devices");
+  bool configuredListed = false;
   for (auto& r : all) {
     if (!r.found) continue;
     JsonObject o = arr.createNestedObject();
     o["ip"] = r.ip;
     o["mac"] = r.mac;
     o["sn"] = r.sn;
+    if (!configured.isEmpty() && r.ip == configured) configuredListed = true;
   }
-  if (arr.size() == 0) {
-    // The gateway may already poll the configured logger. Some loggers accept
-    // only one TCP client, so the probe is refused: report the address the
-    // board is talking to.
-    RuntimeStats::Snapshot st = RuntimeStats::get();
-    String configured = config.getInverterIP();
-    if (st.transportConnected && !configured.isEmpty()) {
-      JsonObject o = arr.createNestedObject();
-      o["ip"] = configured;
-      o["mac"] = "";
-      o["sn"] = config.getInverterSN();
-      o["note"] = "configured logger in use";
-    }
+
+  // The gateway already polls this address, so it is a logger even when the
+  // probe is refused.
+  if (!configuredListed && configuredWasLive && !configured.isEmpty()) {
+    JsonObject o = arr.createNestedObject();
+    o["ip"] = configured;
+    o["mac"] = "";
+    o["sn"] = config.getInverterSN();
+    o["note"] = "configured logger in use";
   }
   if (arr.size() == 0) {
     String err = all.empty() ? String("No result") : all[0].error;
     if (err.isEmpty()) err = "No logger answered on UDP 48899 or TCP 8899";
     root["error"] = err;
   }
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+// GET /api/probe?ip=192.168.25.14[&port=8899] — one TCP connect, for diagnostics.
+void WebServerManager::handleApiProbe() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  String ip = server.hasArg("ip") ? server.arg("ip") : config.getInverterIP();
+  ip.trim();
+  uint16_t port = 8899;
+  if (server.hasArg("port")) {
+    long p = server.arg("port").toInt();
+    if (p > 0 && p <= 65535) port = (uint16_t)p;
+  }
+  LoggerDiscovery::ProbeResult r = LoggerDiscovery::probe(ip, port, 3000);
+
+  StaticJsonDocument<256> doc;
+  doc["ip"] = ip;
+  doc["port"] = port;
+  doc["ok"] = r.ok;
+  doc["errno"] = r.err;
+  doc["ms"] = r.ms;
+
   String out;
   serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");

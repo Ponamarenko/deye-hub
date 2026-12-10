@@ -20,6 +20,7 @@
 #include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
+#include "network/DiscoveryGate.h"
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
 #include "ota/OtaClient.h"
@@ -296,6 +297,19 @@ void pollerTask(void* pvParameters) {
     if (currentPollInterval != pollIntervalMs) {
       pollIntervalMs = currentPollInterval;
       Serial.printf("Poller: poll interval updated to %u sec\n", pollIntervalMs / 1000);
+    }
+
+    // The web UI is searching for loggers. Release our TCP connection: some
+    // loggers accept only a few clients and refuse the probe while we hold one.
+    if (DiscoveryGate::active()) {
+      if (transport.isConnected()) {
+        transport.getTransport()->disconnect();
+        RuntimeStats::setTransport(false, transport.getTransportName(),
+                                   "paused for logger search");
+        Serial.println("Poller: paused for logger search");
+      }
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
     }
     
     // Wait for WiFi before attempting transport connection
