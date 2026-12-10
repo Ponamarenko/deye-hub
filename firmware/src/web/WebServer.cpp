@@ -183,7 +183,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
             <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
-          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
+          <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
+            <label for="inverter_auto">Автоматически искать и менять IP после проверки SN</label></div>
+          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер</button>
           <div class="help" id="discoverMsg">Поиск: UDP 48899, затем UDP 6021 (AT+YZVER), затем резервный TCP 8899. Для каждого ответа показываются IP, MAC, SN и уровень подтверждения. На время поиска опрос инвертора останавливается.</div>
         </div>
 
@@ -404,8 +406,8 @@ function updateFields() {
   rs485Fields.classList.toggle('hidden', mode !== '2');
   
   // Required fields handling
-  document.getElementById('inverter_ip').required = (mode === '1');
-  document.getElementById('inverter_sn').required = (mode === '1');
+  document.getElementById('inverter_ip').required = false;
+  document.getElementById('inverter_sn').required = false;
 }
 
 transportSelect.addEventListener('change', updateFields);
@@ -428,59 +430,28 @@ function showTab(name) {
 })();
 
 async function discoverLogger(){
-  const btn=document.getElementById('discoverBtn');
-  const msg=document.getElementById('discoverMsg');
-  btn.disabled=true; btn.textContent='Поиск...';
-  msg.textContent='Поиск логгеров: UDP 48899 и UDP 6021, затем резервная проверка TCP 8899. Подождите...';
+  const btn=document.getElementById('discoverBtn'),msg=document.getElementById('discoverMsg');
+  btn.disabled=true;btn.textContent='Поиск...';msg.textContent='Проверка своей /24 по TCP/8899. UDP не используется.';
   try{
-    const r=await fetch('/api/discover/all',{cache:'no-store'}); const data=await r.json();
-    const list=Array.isArray(data) ? data : (data.devices || []);
-    if(Array.isArray(list) && list.length){
-      msg.textContent='';
-      list.forEach((item,index)=>{
-        const card=document.createElement('div');
-        card.style.cssText='border:1px solid #d8dee8;border-radius:9px;padding:10px;margin-top:8px;background:#fff;color:#263247';
-        const title=document.createElement('strong');
-        title.textContent='Deye Logger '+(index+1)+(item.identity_verified?' · личность подтверждена':' · кандидат, нужна проверка');
-        card.appendChild(title);
-        const details=document.createElement('div');
-        details.style.cssText='font-size:.82rem;line-height:1.55;margin:5px 0 8px;white-space:pre-line';
-        details.textContent='IP: '+(item.ip||'—')+'\nMAC: '+(item.mac||'не получен')+'\nSN логгера: '+(item.sn||'не получен')+
-          (item.inverter_sn?'\nSN инвертора: '+item.inverter_sn:'')+(item.version?'\nПрошивка логгера: '+item.version:'')+
-          '\nМетод: '+(item.source||'неизвестен');
-        card.appendChild(details);
-        if(item.identity_verified === true && item.sn){
-          const choose=document.createElement('button');
-          choose.type='button'; choose.textContent='Выбрать подтверждённый логгер';
-          choose.style.cssText='padding:9px 12px;font-size:.88rem';
-          choose.addEventListener('click',()=>{
-            document.getElementById('inverter_ip').value=item.ip||'';
-            document.getElementById('inverter_sn').value=item.sn;
-            msg.textContent='Выбран подтверждённый логгер '+(item.ip||'')+' · MAC '+(item.mac||'не получен')+
-              ' · SN '+item.sn+'. Проверьте настройки и сохраните.';
-            msg.style.color='#245b35';
-          });
-          card.appendChild(choose);
-        } else {
-          const blocked=document.createElement('div');
-          blocked.style.cssText='font-size:.82rem;color:#8a5a00;font-weight:600';
-          blocked.textContent='Выбор заблокирован: серийный номер логгера не подтверждён.';
-          card.appendChild(blocked);
-        }
-        msg.appendChild(card);
-      });
-      if(list.some(x=>!x.identity_verified)){
-        const note=document.createElement('div');
-        note.style.cssText='margin-top:8px;color:#8a5a00';
-        note.textContent='Важно: UDP-ответ с версией или открытый TCP-порт сами по себе не подтверждают серийный номер. Для таких кандидатов MAC/SN могут быть недоступны.';
-        msg.appendChild(note);
+    const start=await fetch('/api/discover',{method:'POST',cache:'no-store'});
+    const accepted=await start.json();
+    if(!start.ok){msg.textContent=accepted.message||'Поиск не запущен.';btn.disabled=false;btn.textContent='Найти логгер';return;}
+    for(let i=0;i<35;i++){
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      const r=await fetch('/api/discover/all',{cache:'no-store'}),d=await r.json();
+      const state=d.state||'idle';
+      msg.textContent='Состояние: '+state+'; кандидаты: '+((d.candidates||[]).join(', ')||'пока нет');
+      if(state!=='scanning'&&state!=='verifying'){
+        if(state==='need_sn')msg.textContent+=' — введите SN логгера с наклейки (10 цифр). IP не изменён.';
+        else if(state==='configured')msg.textContent+=' — IP подтверждён по Solarman V5 и сохранён.';
+        else if(d.last_error)msg.textContent+=' — '+d.last_error;
+        break;
       }
-    } else {
-      msg.textContent='Логгер не найден: '+(data.error || 'проверьте, что плата и логгер находятся в одной локальной сети.');
     }
-  }catch(e){ msg.textContent='Ошибка поиска: '+e; }
-  btn.disabled=false; btn.textContent='Найти логгер в сети';
-}async function discoverBleLogger(){
+  }catch(e){msg.textContent='Ошибка поиска: '+e;}
+  btn.disabled=false;btn.textContent='Найти логгер';
+}
+async function discoverBleLogger(){
   const btn=document.getElementById('bleDiscoverBtn');
   const msg=document.getElementById('bleDiscoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
