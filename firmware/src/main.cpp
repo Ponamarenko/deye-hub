@@ -564,7 +564,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray details=doc.createNestedArray("candidate_details");
   for(const auto& ip:autoConfigCandidates){list.add(ip);open.add(ip);}
   for(const auto& item:autoConfigCandidateDiagnostics){JsonObject o=details.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error.isEmpty()?String(""):item.error;}
-  doc["last_scan_s_ago"]=autoConfigPolicy.hasScanned()?JsonVariant((uint32_t)((millis()-autoConfigPolicy.lastScan())/1000)):JsonVariant();
+  if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
   doc["started_s_ago"]=autoConfigTaskRunning?(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000):0;
   doc["subnet"]=autoConfigScanDiag.subnet;doc["batch_size"]=autoConfigScanDiag.batchSize;
   doc["scanned"]=autoConfigScanDiag.scanned;doc["total"]=autoConfigScanDiag.total;
@@ -612,8 +612,15 @@ void autoConfigTask(void* pvParameters){
       uint16_t regs[8]={0};
       if(!candidate.readHoldingRegisters(0,8,regs,8)){
         lastReason=candidate.getLastError();
+        for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
+          d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
+               ((lastReason.indexOf("CRC")>=0)?"bad_crc":
+               ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
+          d.error=lastReason;
+        }
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
+      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
       autoconfig::CandidateCheck identity;
       identity.ip=std::string(ip.c_str());
       identity.loggerSn=candidate.getSerial();
