@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.10 + android-shell 0.6.0: перенос оригинальной оболочки ТЕХНіКА)
+Last updated: 2026-12-10 (android-shell 0.7.0: подключения board/MQTT, поиск логгеров, чтение с платы)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -63,6 +63,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-10 — android-shell 0.7.0: подключения, поиск, чтение с платы
+
+- Типы подключения в диалоге «Нові підключення»: SolarMan V5, Modbus TCP, напрямую к инвертору, плата Deye Hub на ESP32 (HTTP `/api/live`+`/status`), сервер MQTT (`deye/<device_id>/telemetry`). Новый файл `assets/connections-extra.js`; `app.js readForm()` учитывает выбранный тип.
+- Kotlin-мост `MainActivity`: `connect` сохраняет вид источника (`board`/`inverter-direct`/`mqtt`), IP платы или хост/порт/Device ID брокера. Опрос платы каждые 5 с как раньше; для MQTT — отдельный минимальный клиент MQTT 3.1.1 на сокете без новой зависимости.
+- Поиск логгеров: мост отвечает на `discover(port, requestId)`: локальная подсеть телефона, UDP 48899, TCP-проверка порта по подсети, HTTP-пробы `/status`, `/api/live`, `/status.html`, парсинг SN (`cover_mid`/`webdata_sn`), результат через `onLanScan`. `scanWifi` пока возвращает пустой done-список.
+- Чтение с платы: `/status.logger_sn` в прошивке — число, Kotlin читает `optLong` и строку; `fields.grid_connected` — boolean, Kotlin понимает Boolean и String.
+- UI: убраны вкладка «Про програму» (`aboutTab`, `navAbout`) и кнопка «Звіт для підтримки» (`publicSupportButton`); обращения в JS защищены от null. Разделы «Експерт»/«Розробникам» открываются без пароля (`roleAccess`/`unlockExpert` всегда allowed/unlocked в мосте, `native-bridge.js` пробрасывает ответы в `onRoleAccess`/`onExpertAccess`).
+- Версия: `versionName` 0.7.0, `versionCode` 8.
+- Проверено: `node --check` изменённых JS — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоне, плате, брокере MQTT и в реальной сети не проверено.
 
 ### 2026-12-10 — v1.4.10 + android-shell 0.4.0: меню Експерт/Розробникам
 

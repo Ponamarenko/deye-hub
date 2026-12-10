@@ -16,8 +16,22 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.Socket
 import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : Activity() {
 
@@ -26,6 +40,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var polling = false
     private var appReadySent = false
+    private val discoveryGen = AtomicLong(0)
+    private val executor = Executors.newFixedThreadPool(4)
 
     private val assetLoader: WebViewAssetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -60,7 +76,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopPolling()
-        web.destroy()
+        discoveryGen.incrementAndGet()
+        try { web.destroy() } catch (e: Exception) { }
+        executor.shutdownNow()
         super.onDestroy()
     }
 
@@ -81,6 +99,300 @@ class MainActivity : Activity() {
         handler.postDelayed({ scheduleRefresh() }, 5000)
     }
 
+    private fun js(fn: String, payload: JSONObject) {
+        runOnUiThread {
+            web.evaluateJavascript("if(window.$fn)window.$fn($payload);", null)
+        }
+    }
+
+    private fun sourceKind(): String = prefs.getString("source_kind", "board") ?: "board"
+
+    private fun saveSourceKind(kind: String) {
+        prefs.edit().putString("source_kind", kind).apply()
+    }
+
+    // ---------------------------------------------------------------- MQTT ----
+    // Minimal MQTT 3.1.1 client over a plain socket (no extra library):
+    // CONNECT, SUBSCRIBE deye/<device>/telemetry, PINGREQ keepalive.
+    private fun mqttReadPacket(input: java.io.InputStream): Pair<Int, ByteArray>? {
+        val first = input.read()
+        if (first < 0) return null
+        var multiplier = 1
+        var length = 0
+        while (true) {
+            val b = input.read()
+            if (b < 0) return null
+            length += (b and 127) * multiplier
+            multiplier *= 128
+            if ((b and 128) == 0) break
+            if (multiplier > 128 * 128 * 128) return null
+        }
+        val body = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val n = input.read(body, read, length - read)
+            if (n < 0) return null
+            read += n
+        }
+        return Pair(first, body)
+    }
+
+    private fun mqttPacket(type: Int, flags: Int, body: ByteArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        out.write((type shl 4) or flags)
+        var len = body.size
+        while (true) {
+            var digit = len % 128
+            len /= 128
+            if (len > 0) digit = digit or 128
+            out.write(digit)
+            if (len == 0) break
+        }
+        out.write(body)
+        return out.toByteArray()
+    }
+
+    private fun mqttLengthPrefixed(s: String): ByteArray {
+        val bytes = s.toByteArray(StandardCharsets.UTF_8)
+        val out = java.io.ByteArrayOutputStream()
+        out.write((bytes.size shr 8) and 255)
+        out.write(bytes.size and 255)
+        out.write(bytes)
+        return out.toByteArray()
+    }
+
+    private fun mqttConnectAndRead(deviceId: String, topic: String, onPayload: (String) -> Unit, onError: (String) -> Unit) {
+        val host = prefs.getString("mqtt_host", "") ?: ""
+        val port = prefs.getString("mqtt_port", "1883")?.toIntOrNull() ?: 1883
+        val user = prefs.getString("mqtt_user", "") ?: ""
+        val pass = prefs.getString("mqtt_pass", "") ?: ""
+        if (host.isEmpty()) { onError("MQTT host is empty"); return }
+        var socket: Socket? = null
+        try {
+            socket = Socket(host, port)
+            socket.soTimeout = 0
+            val rawOut = socket.getOutputStream()
+            val input = socket.getInputStream()
+            fun send(bytes: ByteArray) {
+                rawOut.write(bytes)
+                rawOut.flush()
+            }
+            // CONNECT variable header + payload
+            val vh = java.io.ByteArrayOutputStream()
+            vh.write(mqttLengthPrefixed("MQTT"))
+            vh.write(4) // protocol level 3.1.1
+            var flags = 0x02 // clean session
+            if (user.isNotEmpty()) flags = flags or 0x80
+            if (pass.isNotEmpty()) flags = flags or 0x40
+            vh.write(flags)
+            vh.write(0); vh.write(60) // keepalive 60 s
+            val payload = java.io.ByteArrayOutputStream()
+            payload.write(mqttLengthPrefixed("deye-shell-" + deviceId))
+            if (user.isNotEmpty()) payload.write(mqttLengthPrefixed(user))
+            if (pass.isNotEmpty()) payload.write(mqttLengthPrefixed(pass))
+            vh.write(payload.toByteArray())
+            send(mqttPacket(1, 0, vh.toByteArray()))
+            val connack = mqttReadPacket(input) ?: throw IllegalStateException("no CONNACK")
+            if (connack.first shr 4 != 2) throw IllegalStateException("bad CONNACK type")
+            if (connack.second.size < 2 || connack.second[1].toInt() != 0) {
+                throw IllegalStateException("MQTT refused, code " + (connack.second.getOrElse(1) { -1 }))
+            }
+            // SUBSCRIBE topic QoS 0, packet id 1
+            val sub = java.io.ByteArrayOutputStream()
+            sub.write(0); sub.write(1)
+            sub.write(mqttLengthPrefixed(topic))
+            sub.write(0)
+            send(mqttPacket(8, 2, sub.toByteArray()))
+            val deadline = System.currentTimeMillis() + 10000
+            while (!Thread.currentThread().isInterrupted && System.currentTimeMillis() < deadline) {
+                val pkt = mqttReadPacket(input) ?: break
+                val type = pkt.first shr 4 and 15
+                when (type) {
+                    9 -> { } // SUBACK
+                    3 -> { // PUBLISH
+                        val body = pkt.second
+                        if (body.size >= 2) {
+                            val topicLen = ((body[0].toInt() and 255) shl 8) or (body[1].toInt() and 255)
+                            val start = 2 + topicLen
+                            if (start < body.size) {
+                                val text = String(body, start, body.size - start, StandardCharsets.UTF_8)
+                                onPayload(text)
+                                return
+                            }
+                        }
+                    }
+                    13 -> { } // PINGRESP
+                    else -> { }
+                }
+            }
+            onError("MQTT telemetry timeout / disconnect")
+        } catch (e: Exception) {
+            onError("MQTT: " + (e.message ?: e.javaClass.simpleName))
+        } finally {
+            try { socket?.close() } catch (e: Exception) { }
+        }
+    }
+
+    // ------------------------------------------------------------ Discovery ----
+    private fun localSubnet(): Pair<String, Int>? {
+        try {
+            val ifaces = Collections.list(NetworkInterface.getNetworkInterfaces())
+            for (iface in ifaces) {
+                if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                for (addr in iface.interfaceAddresses) {
+                    val a = addr.address
+                    if (a is Inet4Address && !a.isLoopbackAddress) {
+                        val prefix = addr.networkPrefixLength.toInt()
+                        val ip = a.hostAddress ?: continue
+                        val bits = if (prefix in 1..30) prefix else 24
+                        val base = ip.split(".").map { it.toInt() }.toIntArray()
+                        val hostBits = 32 - bits
+                        val mask = if (hostBits >= 32) 0 else (-1 shl hostBits)
+                        val ipInt = (base[0] shl 24) or (base[1] shl 16) or (base[2] shl 8) or base[3]
+                        val net = ipInt and mask
+                        val b0 = (net shr 24) and 255; val b1 = (net shr 16) and 255
+                        val b2 = (net shr 8) and 255; val b3 = net and 255
+                        return Pair("$b0.$b1.$b2.$b3", bits)
+                    }
+                }
+            }
+        } catch (e: Exception) { }
+        return null
+    }
+
+    private fun probeTcp(host: String, port: Int, timeoutMs: Int): Boolean {
+        var s: Socket? = null
+        return try {
+            s = Socket()
+            s.connect(java.net.InetSocketAddress(InetAddress.getByName(host), port), timeoutMs)
+            true
+        } catch (e: Exception) { false } finally { try { s?.close() } catch (e: Exception) { } }
+    }
+
+    private fun httpGetStatusSafe(url: String, timeoutMs: Int = 3500): String {
+        return try {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = timeoutMs; readTimeout = timeoutMs; requestMethod = "GET"
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code in 200..299) body else ""
+        } catch (e: Exception) { "" }
+    }
+
+    private fun parseSerial(text: String): String {
+        val patterns = listOf(
+            Regex("""cover_mid\s*[=:]\s*["']?(\d{1,10})"""),
+            Regex("""webdata_sn\s*[=:]\s*["']?(\d{1,10})"""),
+            Regex("""(?:logger|device|serial)[_ ]?(?:sn|serial)\s*[=:]\s*["']?(\d{1,10})""", RegexOption.IGNORE_CASE)
+        )
+        for (p in patterns) {
+            val m = p.find(text) ?: continue
+            val v = m.groupValues[1]
+            val n = v.toLongOrNull() ?: continue
+            if (n in 1..4294967295L) return v
+        }
+        return ""
+    }
+
+    private fun startDiscovery(requestId: String, port: Int) {
+        val gen = discoveryGen.incrementAndGet()
+        executor.execute {
+            val items = JSONArray(); val seen = mutableSetOf<String>()
+            fun emit(itemsArr: JSONArray, phase: String, text: String) {
+                val info = JSONObject()
+                info.put("requestId", requestId); info.put("phase", phase); info.put("text", text)
+                info.put("items", itemsArr); info.put("timeLimited", phase != "done")
+                js("onLanScan", info)
+            }
+            try {
+                emit(items, "scanning", "Перевіряю поточну мережу…")
+                val subnet = localSubnet()
+                if (subnet == null) {
+                    val info = JSONObject(); info.put("requestId", requestId); info.put("phase", "error")
+                    info.put("text", "Не вдалося визначити локальну мережу"); info.put("items", items)
+                    js("onLanScan", info); return@execute
+                }
+                val (base, bits) = subnet
+                val parts = base.split(".").map { it.toInt() }
+                val total = (1 shl (32 - bits)) - 2
+                val count = if (total > 0) total else 254
+                val startHost = if (bits >= 24) 1 else 1
+                // UDP broadcast 48899 (Solarman discovery), best effort, short.
+                try {
+                    val ds = DatagramSocket()
+                    ds.soTimeout = 700; ds.broadcast = true
+                    val probe = "AT+YZVER".toByteArray(StandardCharsets.UTF_8)
+                    val bcast = InetAddress.getByName("${parts[0]}.${parts[1]}.${parts[2]}.255")
+                    ds.send(DatagramPacket(probe, probe.size, bcast, 48899))
+                    val buf = ByteArray(256)
+                    val pkt = DatagramPacket(buf, buf.size)
+                    try {
+                        ds.receive(pkt)
+                        val host = pkt.address.hostAddress ?: ""
+                        if (host.isNotEmpty() && seen.add(host)) {
+                            val text = String(pkt.data, 0, pkt.length, StandardCharsets.UTF_8)
+                            val item = JSONObject()
+                            item.put("host", host); item.put("ip", host); item.put("kind", "possible")
+                            item.put("name", text.trim()); item.put("source", "udp")
+                            val serial = parseSerial(text); if (serial.isNotEmpty()) item.put("serial", serial)
+                            items.put(item)
+                        }
+                    } catch (e: Exception) { }
+                    ds.close()
+                } catch (e: Exception) { }
+                // TCP probe of the chosen port, sequential in small groups via threads.
+                val found = Collections.synchronizedList(mutableListOf<String>())
+                val workers = 16
+                var i = startHost
+                while (i <= count && i < startHost + 254) {
+                    if (gen != discoveryGen.get()) return@execute
+                    val batch = (i until minOf(i + workers, count + 1)).toList()
+                    val threads = batch.map { h ->
+                        val host = "${parts[0]}.${parts[1]}.${parts[2]}.$h"
+                        Thread {
+                            if (probeTcp(host, port, 450)) found.add(host)
+                        }
+                    }
+                    threads.forEach { it.start() }
+                    threads.forEach { it.join() }
+                    i += workers
+                }
+                for (host in ArrayList(found)) {
+                    if (!seen.add(host)) continue
+                    var serial = ""; var kind = "possible"; var name = ""
+                    for (path in listOf("/status", "/api/live", "/status.html", "/")) {
+                        val body = httpGetStatusSafe("http://$host$path")
+                        if (body.isEmpty()) continue
+                        val fromStatus = try {
+                            val o = JSONObject(body)
+                            when {
+                                o.has("logger_sn") && o.optLong("logger_sn", 0) > 0 -> o.optLong("logger_sn").toString()
+                                o.has("fields") -> { val s = o.optJSONObject("fields")?.optString("serial_number", "") ?: ""; s }
+                                else -> ""
+                            }
+                        } catch (e: Exception) { "" }
+                        serial = if (fromStatus.isNotEmpty()) fromStatus else parseSerial(body)
+                        if (serial.isNotEmpty()) break
+                    }
+                    if (serial.isNotEmpty()) { kind = "logger" }
+                    val item = JSONObject()
+                    item.put("host", host); item.put("ip", host); item.put("kind", kind)
+                    item.put("name", name); item.put("source", "tcp")
+                    if (serial.isNotEmpty()) item.put("serial", serial)
+                    items.put(item)
+                }
+                emit(items, "done", "Пошук завершено")
+            } catch (e: Exception) {
+                val info = JSONObject(); info.put("requestId", requestId); info.put("phase", "error")
+                info.put("text", e.message ?: "Discovery error"); info.put("items", items)
+                js("onLanScan", info)
+            }
+        }
+    }
+
     private fun sendAppReady() {
         val base = getBaseUrl()
         val serial = prefs.getString("serial", "") ?: ""
@@ -95,6 +407,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshAsync() {
+        val kind = sourceKind()
+        if (kind == "mqtt") { mqttRefreshAsync(); return }
         Thread {
             val base = getBaseUrl()
             val statusRaw = httpGet("/status")
@@ -115,11 +429,15 @@ class MainActivity : Activity() {
             }
 
             val fields = live.optJSONObject("fields") ?: JSONObject()
-            val serial = status.optString("logger_sn", prefs.getString("serial", "") ?: "")
-            if (serial.isNotEmpty()) prefs.edit().putString("serial", serial).apply()
+            var serial = ""
+            try {
+                val n = status.optLong("logger_sn", 0)
+                if (n > 0) serial = n.toString() else serial = status.optString("logger_sn", "")
+            } catch (e: Exception) { serial = status.optString("logger_sn", "") }
+            if (serial.isEmpty() || serial == "0") serial = prefs.getString("serial", "") ?: ""
+            if (serial.isNotEmpty() && serial != "0") prefs.edit().putString("serial", serial).apply()
 
             val stale = live.optBoolean("stale", false)
-            val ageSec = live.optInt("age_ms", -1) / 1000
             val transportError = status.optString("transport_error", "")
             val lastOk = status.optJSONObject("poll")?.optBoolean("last_ok", true) ?: true
 
@@ -140,8 +458,10 @@ class MainActivity : Activity() {
                 inverterStatus.contains("Fault", true) -> 4
                 else -> 2
             }
-            val gridConnected = when {
-                fields.has("grid_connected") -> fields.optString("grid_connected") == "on"
+            val rawGc = fields.opt("grid_connected")
+            val gridConnected: Boolean? = when (rawGc) {
+                is Boolean -> rawGc
+                is String -> rawGc == "on" || rawGc == "true"
                 else -> null
             }
 
@@ -154,7 +474,7 @@ class MainActivity : Activity() {
             telemetry.put("load", load)
             telemetry.put("battery", battery)
             telemetry.put("soc", soc)
-            telemetry.put("gridConnected", gridConnected)
+            if (gridConnected == null) telemetry.put("gridConnected", JSONObject.NULL) else telemetry.put("gridConnected", gridConnected)
             telemetry.put("stateCode", stateCode)
             telemetry.put("gridVoltage", gridVoltage)
             telemetry.put("batteryVoltage", batteryVoltage)
@@ -188,8 +508,91 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun getBaseUrl(): String =
-        prefs.getString("base_url", "http://192.168.25.136") ?: "http://192.168.25.136"
+    private fun mqttRefreshAsync() {
+        val deviceId = prefs.getString("mqtt_device", "") ?: ""
+        if (deviceId.isEmpty()) return
+        Thread {
+            mqttConnectAndRead(deviceId, "deye/$deviceId/telemetry",
+                onPayload = { payload ->
+                    try {
+                        val root = JSONObject(payload)
+                        val tele = root.optJSONObject("telemetry") ?: root
+                        val pvObj = tele.optJSONObject("pv")
+                        var pv: Any? = tele.opt("pv_power")
+                        if (pv == null || pv === JSONObject.NULL) {
+                            if (pvObj != null) {
+                                var sum = 0.0; var has = false
+                                for (k in listOf("pv1_w", "pv2_w", "pv3_w")) if (!pvObj.isNull(k)) { sum += pvObj.optDouble(k, 0.0); has = true }
+                                pv = if (has) sum else JSONObject.NULL
+                            } else pv = JSONObject.NULL
+                        }
+                        fun nestedNum(obj: JSONObject?, key: String): Any {
+                            if (obj == null || obj.isNull(key)) return JSONObject.NULL
+                            return obj.opt(key)
+                        }
+                        val gridObj = tele.optJSONObject("grid")
+                        val batObj = tele.optJSONObject("battery")
+                        val loadObj = tele.optJSONObject("load")
+                        val gridVal: Any = when {
+                            !tele.isNull("grid_power") -> tele.opt("grid_power")
+                            gridObj != null && !gridObj.isNull("power_w") -> gridObj.opt("power_w")
+                            else -> JSONObject.NULL
+                        }
+                        val loadVal: Any = when {
+                            !tele.isNull("load_power") -> tele.opt("load_power")
+                            loadObj != null && !loadObj.isNull("power_w") -> loadObj.opt("power_w")
+                            else -> JSONObject.NULL
+                        }
+                        val batVal: Any = when {
+                            !tele.isNull("battery_power") -> tele.opt("battery_power")
+                            batObj != null && !batObj.isNull("power_w") -> batObj.opt("power_w")
+                            else -> JSONObject.NULL
+                        }
+                        val socVal: Any = when {
+                            !tele.isNull("battery_soc") -> tele.opt("battery_soc")
+                            batObj != null && !batObj.isNull("soc") -> batObj.opt("soc")
+                            else -> JSONObject.NULL
+                        }
+                        val now = System.currentTimeMillis()
+                        val telemetry = JSONObject()
+                        telemetry.put("serial", deviceId)
+                        telemetry.put("profile", "auto")
+                        telemetry.put("pv", pv)
+                        telemetry.put("grid", gridVal)
+                        telemetry.put("load", loadVal)
+                        telemetry.put("battery", batVal)
+                        telemetry.put("soc", socVal)
+                        telemetry.put("gridConnected", JSONObject.NULL)
+                        telemetry.put("stateCode", 2)
+                        telemetry.put("gridVoltage", nestedNum(gridObj, "voltage_v"))
+                        telemetry.put("batteryVoltage", nestedNum(batObj, "voltage_v"))
+                        telemetry.put("at", now); telemetry.put("updatedAt", now)
+                        runOnUiThread {
+                            if (!appReadySent) { appReadySent = true; val info = JSONObject(); info.put("serial", deviceId); info.put("host", "mqtt://" + (prefs.getString("mqtt_host", "") ?: "")); info.put("profile", "auto"); info.put("label", ""); web.evaluateJavascript("if(window.onAppReady)window.onAppReady($info);", null) }
+                            web.evaluateJavascript("if(window.onTelemetry)window.onTelemetry($telemetry);", null)
+                            val c = JSONObject(); c.put("kind", "connected"); c.put("text", "Підключено (MQTT)")
+                            web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null)
+                        }
+                    } catch (e: Exception) {
+                        val c = JSONObject(); c.put("kind", "error"); c.put("text", "MQTT: " + (e.message ?: ""))
+                        runOnUiThread { web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null) }
+                    }
+                },
+                onError = { err ->
+                    val c = JSONObject(); c.put("kind", "error"); c.put("text", err)
+                    runOnUiThread { web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null) }
+                })
+        }.start()
+    }
+
+    private fun getBaseUrl(): String {
+        val kind = try { prefs.getString("source_kind", "board") ?: "board" } catch (e: Exception) { "board" }
+        if (kind == "inverter-direct") {
+            val h = prefs.getString("direct_host", "") ?: ""
+            if (h.isNotEmpty()) return if (h.startsWith("http")) h else "http://$h"
+        }
+        return prefs.getString("base_url", "http://192.168.25.136") ?: "http://192.168.25.136"
+    }
 
     private fun httpGet(path: String): String {
         val base = getBaseUrl()
@@ -257,6 +660,66 @@ class MainActivity : Activity() {
                 "httpGet" -> httpGet(if (args.length() > 0) args.optString(0) else "")
                 "httpPost" -> httpPost(if (args.length() > 0) args.optString(0) else "")
                 "refresh" -> { this@MainActivity.refreshAsync(); "" }
+                "roleAccess" -> "{\"allowed\":true,\"role\":\"${if (args.length() > 0) args.optString(0) else "expert"}\"}"
+                "unlockExpert" -> "{\"unlocked\":true,\"profile\":\"auto\",\"serial\":\"${prefs.getString("serial", "") ?: ""}\",\"epoch\":${System.currentTimeMillis()},\"text\":\"\"}"
+                "discover" -> {
+                    val portStr = if (args.length() > 0) args.optString(0) else "8899"
+                    val reqId = if (args.length() > 1) args.optString(1) else ""
+                    this@MainActivity.startDiscovery(reqId, portStr.toIntOrNull() ?: 8899)
+                    ""
+                }
+                "stopDiscovery" -> { this@MainActivity.discoveryGen.incrementAndGet(); "" }
+                "scanWifi" -> {
+                    val reqId = if (args.length() > 0) args.optString(0) else ""
+                    val info = JSONObject(); info.put("requestId", reqId); info.put("phase", "done")
+                    info.put("text", "Wi-Fi scan unavailable in this build"); info.put("items", JSONArray()); info.put("updated", false)
+                    js("onWifiScan", info)
+                    ""
+                }
+                "connect" -> {
+                    val formStr = if (args.length() > 0) args.optString(0) else ""
+                    try {
+                        val form = JSONObject(formStr)
+                        val transport = form.optString("transport", "")
+                        val kind = when (transport) {
+                            "mqtt" -> "mqtt"
+                            "board", "deye-board" -> "board"
+                            "inverter-direct", "modbus-tcp" -> "inverter-direct"
+                            else -> "board"
+                        }
+                        saveSourceKind(kind)
+                        val host = form.optString("host", "")
+                        if (host.isNotEmpty()) {
+                            var h = host.trim()
+                            if (kind == "mqtt") {
+                                val portPart = form.optString("port", "")
+                                prefs.edit().putString("mqtt_host", h.removePrefix("mqtt://").removePrefix("tcp://").substringBefore(":")).putString("mqtt_port", if (portPart.isNotEmpty()) portPart else "1883").putString("mqtt_device", form.optString("deviceId", form.optString("serial", ""))).apply()
+                            } else if (kind == "inverter-direct") {
+                                prefs.edit().putString("direct_host", h).apply()
+                                if (!h.startsWith("http")) h = "http://$h"
+                                setBaseUrl(h)
+                            } else {
+                                if (!h.startsWith("http")) h = "http://$h"
+                                setBaseUrl(h)
+                            }
+                        }
+                        val portStr2 = form.optString("port", "")
+                        if (kind != "mqtt" && portStr2.isNotEmpty() && host.isNotEmpty()) {
+                            // keep base as host only; port is for direct modbus/inverter mode
+                            prefs.edit().putString("direct_port", portStr2).apply()
+                        }
+                        val serial = form.optString("serial", "")
+                        if (serial.isNotEmpty()) prefs.edit().putString("serial", serial).apply()
+                        appReadySent = false
+                    } catch (e: Exception) { }
+                    this@MainActivity.refreshAsync()
+                    ""
+                }
+                "getSourceKind" -> sourceKind()
+                "getMqttConfig" -> JSONObject().put("host", prefs.getString("mqtt_host", "") ?: "").put("port", prefs.getString("mqtt_port", "1883") ?: "1883").put("device", prefs.getString("mqtt_device", "") ?: "").toString()
+                "resumeMonitoring" -> { this@MainActivity.refreshAsync(); "" }
+                "pauseMonitoring" -> ""
+                "disconnect" -> ""
                 "openExternal" -> {
                     val url = if (args.length() > 0) args.optString(0) else ""
                     if (url.isNotEmpty()) {
