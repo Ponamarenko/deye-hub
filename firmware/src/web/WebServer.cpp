@@ -19,6 +19,8 @@
 extern DeyeProtocol* deyeProtocol;
 extern bool startLoggerAutoConfig(bool manual);
 extern String loggerAutoConfigStatusJson();
+extern void cancelLoggerAutoConfig();
+extern void setLoggerAutoConfigOtaBusy(bool busy);
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
@@ -796,6 +798,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/discover", HTTP_POST, [this]() { handleApiDiscover(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
+  server.on("/api/discover/cancel", HTTP_POST, [this]() {\n    if (!configMode && !captivePortalActive && !authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }\n    cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\\\"cancelled\\\":true}");\n  });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
@@ -1893,7 +1896,7 @@ void WebServerManager::handleOTAResult() {
     return;
   }
 
-  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
+  setLoggerAutoConfigOtaBusy(false);\n  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
   server.send(400, "text/plain; charset=utf-8", msg);
 }
 
