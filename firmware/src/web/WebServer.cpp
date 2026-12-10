@@ -895,7 +895,7 @@ void WebServerManager::begin(bool provisioningMode) {
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     String json; serializeJson(d, json); json.replace("</", "<\\/");
     String html = CLOUD_HTML;
-    html.replace("</body>", ("<script>window.CLOUD_CONFIG=" + json + ";</script></body>"));
+    html.replace("<script>\n(function(){", ("<script>window.CLOUD_CONFIG=" + json + ";\n(function(){"));
     server.send(200, "text/html; charset=utf-8", html);
   });
   server.on("/api/cloud/status", HTTP_GET, [this]() {
@@ -1177,6 +1177,7 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
+    html += "<p><a class='btn' href='/cloud'>Облачные сервисы / EMQX MQTT</a></p>";
     // Rollback must not hide behind /ota: the switch is on the main page.
     html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
             "<button type='button' class='sw' id='sw' disabled>Переключить раздел</button>"
