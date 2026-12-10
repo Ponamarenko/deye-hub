@@ -1,4 +1,5 @@
 #include "WebServer.h"
+#include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include "version.h"
@@ -560,7 +561,13 @@ button.secondary{background:#1e293b;border:1px solid #334155;color:#e2e8f0}butto
 <div id="result" class="status" role="status">Загрузка состояния...</div>
 </form>
 
-<section class="card"><h2>3. MQTT-топики Deye Hub</h2>
+<section class="card" id="qrCard"><h2>3. Подключение телефона по QR</h2>
+<p class="muted">После подключения Deye Hub к MQTT-брокеру можно безопасно передать параметры в мобильное приложение. QR содержит логин и пароль брокера — показывайте его только доверенному телефону.</p>
+<button id="qrBtn" type="button" disabled>Сформировать QR-код для телефона</button>
+<div id="qrBox" hidden style="margin-top:16px;text-align:center"><div id="qrCanvas" style="display:inline-block;background:#fff;padding:12px;border-radius:12px"></div><p class="help">Откройте в приложении Deye Hub режим «Сервер MQTT» и нажмите «Сканировать QR».</p><button id="qrHide" type="button" class="secondary">Скрыть QR-код</button></div>
+<p id="qrStatus" class="help" role="status">QR станет доступен после успешного подключения MQTT.</p></section>
+
+<section class="card"><h2>4. MQTT-топики Deye Hub</h2>
 <p class="muted">Топики формируются автоматически от Client ID. Их имена фиксированы текущей прошивкой.</p>
 <div class="topics">
 <div class="topic" id="t-telemetry">deye/{client_id}/telemetry</div><div class="topic" id="t-status">deye/{client_id}/status</div>
@@ -571,6 +578,7 @@ button.secondary{background:#1e293b;border:1px solid #334155;color:#e2e8f0}butto
 <section class="card"><h2>4. Состояние соединения</h2><div id="connection" class="status">Проверка...</div><p class="foot">После сохранения устройство перезагрузится и подключится к брокеру. Успешное подключение подтверждается статусом MQTT Connected. Если TLS включён, но CA отсутствует или не загружен, соединение не запускается, если отдельно не разрешён небезопасный режим.</p></section>
 <p class="foot">Справка EMQX: <a href="https://docs.emqx.com/en/cloud/latest/connect_to_deployments/esp8266.html" target="_blank" rel="noopener">Connect with ESP8266 / MQTT TLS</a>. Для Serverless EMQX Cloud обязательны TLS и CA-сертификат.</p>
 </main>
+<!-- QR_LIBRARY -->
 <script>
 (function(){
 const C=window.CLOUD_CONFIG||{};
@@ -584,11 +592,30 @@ async function refresh(){
 try{const r=await fetch('/api/cloud/status',{cache:'no-store'});const d=await r.json();
 $('caState').textContent=d.ca_present?'CA-сертификат установлен на устройстве.':'CA-сертификат не установлен.';
 const msg='Wi-Fi: '+(d.wifi_connected?'подключено':'нет связи')+' · MQTT: '+(d.mqtt_connected?'подключено':'не подключено')+' · TLS: '+(d.tls_enabled?'включён':'выключен')+' · CA: '+(d.ca_present?'установлен':'нет')+(d.server?' · '+d.server+':'+d.port:'');
+window.__mqttConnected=!!d.mqtt_connected;
 show($('connection'),!!d.mqtt_connected,msg);
+const qrBtn=$('qrBtn');
+if(qrBtn){qrBtn.disabled=!d.mqtt_connected;if(!d.mqtt_connected){$('qrBox').hidden=true;$('qrCanvas').replaceChildren();$('qrStatus').textContent='QR станет доступен после успешного подключения MQTT.';}}
 if(d.error) $('connection').textContent+=' · '+d.error;
 }catch(e){show($('connection'),false,'Не удалось получить состояние: '+e.message);}
 }
 $('refreshBtn').onclick=refresh;
+function hideQr(){$('qrBox').hidden=true;$('qrCanvas').replaceChildren();}
+$('qrBtn').onclick=async function(){
+  if(this.disabled)return;
+  this.disabled=true;$('qrStatus').textContent='Получение параметров...';
+  try{
+    const r=await fetch('/api/cloud/qr-config',{cache:'no-store',credentials:'same-origin'});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+    if(typeof QRCode==='undefined')throw new Error('Библиотека QR недоступна');
+    $('qrCanvas').replaceChildren();
+    new QRCode($('qrCanvas'),{text:JSON.stringify(d),width:280,height:280,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+    $('qrBox').hidden=false;$('qrStatus').textContent='QR-код создан. Он содержит секретные данные доступа к MQTT.';
+  }catch(err){$('qrStatus').textContent='Не удалось создать QR: '+err.message;}
+  finally{this.disabled=!window.__mqttConnected;}
+};
+$('qrHide').onclick=hideQr;
 $('cloudForm').addEventListener('submit',async function(e){
 e.preventDefault();const btn=$('saveBtn');btn.disabled=true;btn.textContent='Сохранение...';
 try{const r=await fetch('/cloud/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(new FormData(this)).toString()});const t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));document.open();document.write(t);document.close();}
@@ -916,6 +943,34 @@ void WebServerManager::begin(bool provisioningMode) {
     d["server"] = c.mqtt_server;
     d["port"] = c.mqtt_port;
     String json; serializeJson(d, json);
+    server.send(200, "application/json", json);
+  });
+  server.on("/api/cloud/qr-config", HTTP_GET, [this]() {
+    if (!configMode && !captivePortalActive && !authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+    }
+    if (!network.isMQTTConnected()) {
+      server.sendHeader("Cache-Control", "no-store");
+      server.send(409, "application/json", "{\"error\":\"MQTT broker is not connected\"}");
+      return;
+    }
+    Config c = config.get();
+    if (c.mqtt_server.isEmpty() || c.mqtt_client_id.isEmpty()) {
+      server.sendHeader("Cache-Control", "no-store");
+      server.send(409, "application/json", "{\"error\":\"MQTT settings are incomplete\"}");
+      return;
+    }
+    StaticJsonDocument<1536> d;
+    d["v"] = 1;
+    d["h"] = c.mqtt_server;
+    d["p"] = c.mqtt_port;
+    d["tls"] = c.mqtt_use_tls;
+    d["u"] = c.mqtt_username;
+    d["pw"] = c.mqtt_password;
+    d["d"] = c.mqtt_client_id;
+    d["t"] = "deye";
+    String json; serializeJson(d, json);
+    server.sendHeader("Cache-Control", "no-store, private");
     server.send(200, "application/json", json);
   });
   server.on("/cloud/save", HTTP_POST, [this]() {
