@@ -629,46 +629,48 @@ class MainActivity : Activity() {
     }
 
     private fun scanCloudQr() {
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .enableAutoZoom()
-            .build()
-        GmsBarcodeScanning.getClient(this, options).startScan()
-            .addOnSuccessListener { barcode ->
-                try {
-                    val raw = barcode.rawValue ?: throw IllegalArgumentException("QR-код пуст")
-                    val cfg = JSONObject(raw)
-                    if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Неподдерживаемая версия QR")
-                    val host = cfg.optString("h", "").trim()
-                    val port = cfg.optInt("p", 0)
-                    val device = cfg.optString("d", "").trim()
-                    val username = cfg.optString("u", "")
-                    val password = cfg.optString("pw", "")
-                    val tls = cfg.optBoolean("tls", true)
-                    if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некорректный адрес брокера")
-                    if (port !in 1..65535) throw IllegalArgumentException("Некорректный порт")
-                    if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некорректный Client ID")
-                    prefs.edit()
-                        .putString("mqtt_host", host)
-                        .putString("mqtt_port", port.toString())
-                        .putString("mqtt_device", device)
-                        .putString("mqtt_user", username)
-                        .putString("mqtt_pass", password)
-                        .putBoolean("mqtt_tls", tls)
-                        .apply()
-                    val safe = JSONObject()
-                        .put("host", host)
-                        .put("port", port)
-                        .put("device", device)
-                        .put("tls", tls)
-                    js("onCloudQrImported", safe)
-                } catch (e: Exception) {
-                    js("onCloudQrError", JSONObject().put("message", e.message ?: "Неверный QR-код"))
+        runOnUiThread {
+            val options = GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build()
+            GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener { barcode ->
+                    try {
+                        val raw = barcode.rawValue ?: throw IllegalArgumentException("QR-код пуст")
+                        val cfg = JSONObject(raw)
+                        if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Неподдерживаемая версия QR")
+                        val host = cfg.optString("h", "").trim()
+                        val port = cfg.optInt("p", 0)
+                        val device = cfg.optString("d", "").trim()
+                        val username = cfg.optString("u", "")
+                        val password = cfg.optString("pw", "")
+                        val tls = cfg.optBoolean("tls", true)
+                        if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некорректный адрес брокера")
+                        if (port !in 1..65535) throw IllegalArgumentException("Некорректный порт")
+                        if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некорректный Client ID")
+                        prefs.edit()
+                            .putString("mqtt_host", host)
+                            .putString("mqtt_port", port.toString())
+                            .putString("mqtt_device", device)
+                            .putString("mqtt_user", username)
+                            .putString("mqtt_pass", password)
+                            .putBoolean("mqtt_tls", tls)
+                            .apply()
+                        val safe = JSONObject()
+                            .put("host", host)
+                            .put("port", port)
+                            .put("device", device)
+                            .put("tls", tls)
+                        js("onCloudQrImported", safe)
+                    } catch (e: Exception) {
+                        js("onCloudQrError", JSONObject().put("message", e.message ?: "Неверный QR-код"))
+                    }
                 }
-            }
-            .addOnFailureListener { error ->
-                js("onCloudQrError", JSONObject().put("message", error.message ?: "Не удалось прочитать QR-код"))
-            }
+                .addOnFailureListener { error ->
+                    js("onCloudQrError", JSONObject().put("message", error.message ?: "Не удалось прочитать QR-код"))
+                }
+        }
     }
 
     inner class Bridge {
