@@ -798,7 +798,10 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/discover", HTTP_POST, [this]() { handleApiDiscover(); });
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
-  server.on("/api/discover/cancel", HTTP_POST, [this]() {\n    if (!configMode && !captivePortalActive && !authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }\n    cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\\\"cancelled\\\":true}");\n  });
+  server.on("/api/discover/cancel", HTTP_POST, [this]() {
+    if (!configMode && !captivePortalActive && !authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\"cancelled\":true}");
+  });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
@@ -1799,6 +1802,7 @@ void WebServerManager::handleOTAUpload() {
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+    setLoggerAutoConfigOtaBusy(true);
     otaSuccess = false;
     otaFailed = false;
     otaError = "";
@@ -1896,7 +1900,8 @@ void WebServerManager::handleOTAResult() {
     return;
   }
 
-  setLoggerAutoConfigOtaBusy(false);\n  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
+  setLoggerAutoConfigOtaBusy(false);
+  String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
   server.send(400, "text/plain; charset=utf-8", msg);
 }
 
