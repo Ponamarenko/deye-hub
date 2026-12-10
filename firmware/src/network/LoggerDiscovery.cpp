@@ -76,8 +76,11 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
         }
         ++next;
         if(diag)diag->scanned++;
-        cleanStreak=0;
-        if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling); budget=autoconfig::scanBudgetMs(hosts.size(),batch,CONNECT_TIMEOUT_MS); cleanStreak=0; }
+        if(socketFailure) cleanStreak=0;
+        else {
+          ++cleanStreak;
+          if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling); budget=autoconfig::scanBudgetMs(hosts.size(),batch,CONNECT_TIMEOUT_MS); cleanStreak=0; }
+        }
         continue;
       }
       pending[n].fd=fd; pending[n].ip=ip; ++n; ++next;
