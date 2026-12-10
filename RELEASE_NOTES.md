@@ -22,6 +22,15 @@
 - На телефоне и с платой не проверено.
 
 ## v1.4.9-firmware
+## LSW5 HTTP identity compatibility (included in firmware 1.4.9)
+
+- Requests explicitly ask for uncompressed HTML; the response cap is 24 KiB instead of 8 KiB.
+- The identity parser accepts both JavaScript assignments (`cover_mid = ...`) and object/JSON properties (`cover_mid: ...`).
+- Logger identity is still accepted only when a real numeric logger serial is extracted. No MAC or serial is fabricated.
+- TCP candidates receive factory Basic Auth only after an explicit HTTP Basic 401 challenge.
+- Modbus polling and register maps are unchanged; all inverter access remains read-only.
+- ESP32-S3 build and host logic tests passed on the PR source. Physical LSW5/AM3 validation remains pending.
+
 
 ### История за 24 часа в памяти
 - Новый модуль `firmware/src/protocol/HistoryBuffer.cpp`: одна точка в минуту, 1440 точек (24 ч).
