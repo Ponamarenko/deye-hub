@@ -102,8 +102,8 @@ static void adaptiveDiscoveryTests(){
   auto plan=makeSubnetPlan("192.168.25.136","255.255.255.0","192.168.25.1");
   auto ordered=orderScanHosts(plan,"192.168.25.14");
   assert(ordered.size()==plan.hosts.size());
-  assert(ordered[0]==0xC0A8190Bu);
-  assert(ordered[1]==0xC0A8190Cu);
+  assert(ordered[0]==0xC0A8190Eu);
+  assert(ordered[1]==0xC0A8190Bu);
   assert(ordered[6]==0xC0A81911u);
   assert(std::find(ordered.begin(),ordered.end(),0xC0A81901u)==ordered.end());
   auto noSaved=orderScanHosts(plan,"");
