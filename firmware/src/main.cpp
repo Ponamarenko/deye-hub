@@ -558,7 +558,7 @@ String loggerAutoConfigStatusJson(){
   String out;serializeJson(doc,out);return out;
 }
 void autoConfigTask(void* pvParameters){
-  (void)pvParameters;DiscoveryGate::begin(60000);vTaskDelay(pdMS_TO_TICKS(250));
+  (void)pvParameters;DiscoveryGate::begin(120000);vTaskDelay(pdMS_TO_TICKS(250));
   const bool locked=transportMutex&&xSemaphoreTake(transportMutex,pdMS_TO_TICKS(20000))==pdTRUE;
   if(!locked){
     if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
@@ -582,8 +582,9 @@ void autoConfigTask(void* pvParameters){
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
-    bool configured=false;String lastReason="V5/Modbus identity check failed";
+    bool configured=false;bool verifiedNoChange=false;String lastReason="V5/Modbus identity check failed";
     for(const String& ip:candidates){
+      DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
       candidate.setTimeout(5000);candidate.setReadOnly(true);
@@ -593,6 +594,11 @@ void autoConfigTask(void* pvParameters){
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
       const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
+        lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
+        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
+        verifiedNoChange=true;break;
+      }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
       if(!config.save(updated)){
         lastReason="config save failed";
@@ -611,7 +617,8 @@ void autoConfigTask(void* pvParameters){
     if(!configured){
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigLastError=autoConfigCancelRequested?"Поиск отменён":lastReason;
-      autoConfigPolicy.failed();xSemaphoreGive(autoConfigMutex);
+      if(verifiedNoChange)autoConfigPolicy.verifiedButUnchanged();else autoConfigPolicy.failed();
+      xSemaphoreGive(autoConfigMutex);
     }
     xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   }
