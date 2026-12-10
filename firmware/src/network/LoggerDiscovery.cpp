@@ -262,7 +262,8 @@ void discoverYzVersion(std::vector<Result>& out) {
   // Collect all broadcast replies before making any blocking HTTP identity checks.
   // Otherwise the first slow status page could hide other loggers in the same LAN.
   for (auto& candidate : candidates) {
-    candidate.identityVerified = verifyStatusPage(candidate, true);
+    // Probe without credentials first; retry with factory credentials only after HTTP Basic 401.
+    candidate.identityVerified = verifyStatusPage(candidate, false);
     Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\n",
                   candidate.ip.c_str(), candidate.version.c_str(),
                   candidate.identityVerified ? "verified" : "unverified",
@@ -352,7 +353,8 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
         r.found = true;
         r.ip = knownIp;
         r.source = "tcp8899";
-        r.identityVerified = verifyStatusPage(r, true);
+        // The configured logger's web UI may be open; never send credentials unless challenged.
+        r.identityVerified = verifyStatusPage(r, false);
         Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
                       knownIp.c_str(), (unsigned)DATA_PORT);
         out.push_back(r);
