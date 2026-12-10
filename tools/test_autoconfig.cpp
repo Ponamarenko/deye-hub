@@ -63,7 +63,6 @@ static void policyTests(){
   assert(disabled.start(1,true,false,false,true,123));
   assert(!disabled.mayChangeIp(false)); assert(disabled.mayChangeIp(true));
   assert(!disabled.start(5000,true,false,true,true,123));
-  assert(!disabled.start(5000,true,false,true,true,123));
   assert(!disabled.start(600001,true,true,true,true,123));
   assert(!disabled.start(600001,false,false,true,true,123));
   std::cout<<"policy: 3 failures, need_sn, retry 1/2/5/10 min, auto=false, cooldown, Wi-Fi/OTA guards PASS\n";
