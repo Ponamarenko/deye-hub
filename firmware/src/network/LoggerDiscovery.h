@@ -18,6 +18,7 @@ struct Result {
 struct ProbeResult { bool ok=false; int err=0; uint32_t ms=0; };
 struct ScanDiagnostics {
   String subnet;
+  std::vector<String> openPorts;
   size_t scanned=0,total=0;
   int batchSize=4;
   uint32_t socketErrors=0,durationMs=0;
