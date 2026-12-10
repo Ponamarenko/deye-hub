@@ -601,6 +601,17 @@ void autoConfigTask(void* pvParameters){
         lastReason=candidate.getLastError();
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
+      autoconfig::CandidateCheck identity;
+      identity.ip=std::string(ip.c_str());
+      identity.loggerSn=candidate.getSerial();
+      identity.tcpOpen=true;
+      identity.v5FrameValid=true; // readHoldingRegisters returned only after a valid V5 frame and matching header SN.
+      identity.modbusCrcValid=true; // Modbus FC03 payload CRC was validated by SolarmanV5Transport.
+      if(!autoconfig::validLoggerCandidate(identity,loggerSn)){
+        lastReason="V5 logger serial/CRC validation failed";
+        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());
+        continue;
+      }
       const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
