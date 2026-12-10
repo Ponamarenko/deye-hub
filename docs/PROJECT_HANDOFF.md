@@ -65,6 +65,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 ### 2026-12-10 — TEXHiKA APK: exact expert password path
 
 - The expert password is **`5555`**; the developer ("Розробникам") password is **`5552`**. Both are plain strings in `classes.dex`.
+- **Confirmed by the owner on 2026-12-10:** both passwords open their sections in the installed app.
 - Code path: JS `assets/expert.js` sends the typed value to `native('unlockExpert', password)`. `MainActivity$r.unlockExpert` posts `i4.run`, which calls `MainActivity$r.L(String)`.
 - `MainActivity$r.L` calls `g6.a("expert", password, SystemClock.elapsedRealtime())`. In `g6.<init>` the expert gate `X$b` is built with `"5555"` and the developer gate with `"5552"`; `g6.a` picks the gate by role string.
 - `X$b.d(password, now)` compares the string, counts errors, and after 5 wrong tries blocks for 30 000 ms. The error text is «Неправильний пароль. Після 5 спроб зачекай 30 секунд».
