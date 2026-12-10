@@ -266,14 +266,18 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
   if (!knownIp.isEmpty()) {
     IPAddress hint;
     if (hint.fromString(knownIp) && (uint32_t)hint != 0 && probeHost(hint, TCP_HINT_MS)) {
-      Result r;
-      r.found = true;
-      r.ip = knownIp;
-      r.source = "tcp8899";
-      r.identityVerified = verifyStatusPage(r);
-      Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
-                    knownIp.c_str(), (unsigned)DATA_PORT);
-      out.push_back(r);
+      bool duplicate = false;
+      for (const auto& old : out) if (old.found && old.ip == knownIp) duplicate = true;
+      if (!duplicate) {
+        Result r;
+        r.found = true;
+        r.ip = knownIp;
+        r.source = "tcp8899";
+        r.identityVerified = verifyStatusPage(r);
+        Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
+                      knownIp.c_str(), (unsigned)DATA_PORT);
+        out.push_back(r);
+      }
     }
   }
 
@@ -429,21 +433,15 @@ std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
 
   udp.stop();
 
-  bool any = false;
-  for (auto& e : out) if (e.found) { any = true; break; }
-  if (!any) {
-    discoverYzVersion(out);
-    for (auto& e : out) if (e.found) { any = true; break; }
-  }
-  if (!any) {
-    out.clear();
-    sweptHosts = 0;
-    openedSockets = 0;
-    Serial.println("LoggerDiscovery: no UDP reply, sweeping TCP 8899");
-    sweepTcp(out, knownIp);
-    Serial.printf("LoggerDiscovery: TCP sweep done, %u hosts, %u sockets, %u found\n",
-                  (unsigned)sweptHosts, (unsigned)openedSockets, (unsigned)out.size());
-  }
+  // Run all discovery paths even when one protocol already answered. A LAN may
+  // contain a mix of older 48899 loggers and newer 6021 devices.
+  discoverYzVersion(out);
+  sweptHosts = 0;
+  openedSockets = 0;
+  Serial.println("LoggerDiscovery: running TCP 8899 identity-aware fallback sweep");
+  sweepTcp(out, knownIp);
+  Serial.printf("LoggerDiscovery: TCP sweep done, %u hosts, %u sockets, %u total candidates\n",
+                (unsigned)sweptHosts, (unsigned)openedSockets, (unsigned)out.size());
 
   if (out.empty()) {
     Result r;
