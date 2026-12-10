@@ -119,7 +119,10 @@ String htmlValue(const String& body, const char* key) {
     while (valueAt < (int)body.length() &&
            (body[valueAt] == ' ' || body[valueAt] == '\t' ||
             body[valueAt] == '\r' || body[valueAt] == '\n')) ++valueAt;
-    if (valueAt >= (int)body.length() || body[valueAt++] != '=') continue;
+    // Accept JavaScript assignments and object/JSON properties.
+    if (valueAt >= (int)body.length() ||
+        (body[valueAt] != '=' && body[valueAt] != ':')) continue;
+    ++valueAt;
     while (valueAt < (int)body.length() &&
            (body[valueAt] == ' ' || body[valueAt] == '\t' ||
             body[valueAt] == '\r' || body[valueAt] == '\n')) ++valueAt;
@@ -147,13 +150,15 @@ String requestStatusPage(const String& ip, const char* path, bool useFactoryAuth
   if (!client.connect(ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return String();
   client.print(String("GET ") + path + " HTTP/1.0\r\nHost: " + ip +
                (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
+               "\r\nAccept: text/html,*/*\r\nAccept-Encoding: identity" +
                "\r\nConnection: close\r\n\r\n");
   String response;
-  response.reserve(4096);
+  response.reserve(8192);
+  constexpr size_t MAX_STATUS_RESPONSE = 24576;
   const uint32_t start = millis();
   while ((client.connected() || client.available()) && millis() - start < STATUS_HTTP_TIMEOUT_MS) {
-    while (client.available() && response.length() < 8192) response += (char)client.read();
-    if (response.length() >= 8192) break;
+    while (client.available() && response.length() < MAX_STATUS_RESPONSE) response += (char)client.read();
+    if (response.length() >= MAX_STATUS_RESPONSE) break;
     delay(1);
   }
   client.stop();

@@ -186,3 +186,11 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Merged OTA workflow repair (PR #5, `2ffd8e8`).
 - Successfully published release `v1.4.3-firmware-r1` with `firmware.bin` and SHA-256 checksum.
 - Hardware installation and physical validation remain pending.
+
+
+### 2026-12-10 — v1.4.9: LSW5 HTTP identity parser compatibility
+
+- Owner's LSW5 web interface opens without prompting for a password; Basic Auth is therefore not assumed to be the cause of failed identity verification.
+- HTTP requests ask for uncompressed HTML, response limit is 24 KiB, and `cover_mid` accepts both JavaScript assignment and object/JSON property syntax.
+- Candidate selection still requires an actually extracted numeric logger SN. MAC/SN are never synthesized; TCP candidates receive factory Basic Auth only after an explicit Basic 401 challenge.
+- Modbus polling, register maps, and read-only safety boundaries are unchanged. ESP32-S3 build and host tests passed; physical installation and LSW5/AM3 validation are pending.
