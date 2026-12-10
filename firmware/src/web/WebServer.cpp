@@ -10,6 +10,7 @@
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
+#include "../protocol/HistoryBuffer.h"
 #include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
@@ -827,6 +828,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
+  server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   // /update is the same upload endpoint under the old name.
@@ -1585,6 +1587,18 @@ void WebServerManager::handleApiLive() {
 
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
+}
+
+// GET /api/history[?points=240] — in-RAM chart data, one point per minute.
+void WebServerManager::handleApiHistory() {
+  uint16_t maxPoints = 240;
+  if (server.hasArg("points")) {
+    const long p = server.arg("points").toInt();
+    if (p >= 2 && p <= HistoryBuffer::CAPACITY) maxPoints = (uint16_t)p;
+  }
+
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", HistoryBuffer::json(maxPoints));
 }
 
 void WebServerManager::handleApiWrites() {

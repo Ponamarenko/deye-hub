@@ -17,6 +17,7 @@
 #include "transport/IModbusTransport.h"
 #include "protocol/DeyeProtocol.h"
 #include "protocol/TelemetryCache.h"
+#include "protocol/HistoryBuffer.h"
 #include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
@@ -416,6 +417,8 @@ void pollerTask(void* pvParameters) {
           // Keep the latest snapshot for the web UI, then fan out to MQTT
           // and HTTP ingest (if configured).
           TelemetryCache::set(telemetryStr);
+          // One history point per minute for the mobile chart.
+          HistoryBuffer::noteTelemetry(telemetry.as<JsonVariantConst>());
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
           ingest.submit(telemetry);
 

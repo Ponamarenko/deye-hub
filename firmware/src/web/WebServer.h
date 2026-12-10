@@ -44,6 +44,7 @@ private:
   void handleApiBleDiscover();
   void handleApiBleScan();
   void handleApiLive();
+  void handleApiHistory();
   void handleApiRegisters();
   void handleApiWrites();
   void handleApiWrite();

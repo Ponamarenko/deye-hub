@@ -218,6 +218,97 @@ function render(payload) {
   }
 }
 
+// ---- History chart -------------------------------------------------------
+
+let historyPayload = null;
+
+function chartWidth() {
+  const canvas = el("chart");
+  return canvas ? canvas.getBoundingClientRect().width : 0;
+}
+
+function drawChart() {
+  const canvas = el("chart");
+  if (!canvas || !historyPayload) return;
+  const width = canvas.getBoundingClientRect().width;
+  const height = 180;
+  if (width < 20) return;  // panel is closed
+
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const points = historyPayload.points || [];
+  if (points.length < 2) {
+    ctx.fillStyle = "#93a1b1";
+    ctx.font = "12px -apple-system, sans-serif";
+    ctx.fillText("Мало данных: плата копит точки раз в минуту.", 8, 24);
+    return;
+  }
+
+  let pvMax = 1;
+  for (const p of points) if (typeof p[1] === "number" && p[1] > pvMax) pvMax = p[1];
+
+  const pad = 6;
+  const w = width - pad * 2;
+  const h = height - 24;
+  const x = (i) => pad + (i / (points.length - 1)) * w;
+  const yPv = (v) => 6 + h - (v / pvMax) * h;
+  const ySoc = (v) => 6 + h - (v / 100) * h;
+
+  ctx.strokeStyle = "#2a313a";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, 6 + h);
+  ctx.lineTo(pad + w, 6 + h);
+  ctx.stroke();
+
+  function line(index, yFn, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    let open = false;
+    for (let i = 0; i < points.length; i++) {
+      const v = points[i][index];
+      if (typeof v !== "number") { open = false; continue; }
+      if (open) ctx.lineTo(x(i), yFn(v));
+      else { ctx.moveTo(x(i), yFn(v)); open = true; }
+    }
+    ctx.stroke();
+  }
+
+  line(5, ySoc, "#4fc3f7");  // battery SOC, right scale 0..100
+  line(1, yPv, "#f2b705");   // PV power, left scale 0..max
+
+  ctx.fillStyle = "#93a1b1";
+  ctx.font = "11px -apple-system, sans-serif";
+  ctx.fillText(Math.round(pvMax) + " Вт", pad, height - 4);
+  ctx.fillText("100 %", pad + w - 34, height - 4);
+  const step = historyPayload.step_s || 60;
+  const hours = Math.round((points.length * step) / 360) / 10;
+  ctx.fillText(hours + " ч", pad + w / 2 - 8, height - 4);
+}
+
+function loadHistory() {
+  if (!bridge) return;
+  try {
+    historyPayload = JSON.parse(bridge.httpGet("/api/history?points=240"));
+  } catch (e) {
+    historyPayload = null;
+  }
+  drawChart();
+}
+
+el("history").addEventListener("toggle", (e) => {
+  if (!e.target.open) return;
+  loadHistory();
+});
+
+window.addEventListener("resize", drawChart);
+
 function tick() {
   let payload = null;
   if (bridge) {

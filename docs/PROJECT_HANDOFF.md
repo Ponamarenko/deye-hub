@@ -64,6 +64,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — v1.4.9 + android-shell 0.3.0: история за 24 часа
+
+- Прошивка: `firmware/src/protocol/HistoryBuffer.cpp` — кольцо на 1440 точек, шаг 60 с. Запись из `main.cpp` после успешного цикла (`noteTelemetry`).
+- В точку идут PV (сумма `pv1_w`…`pv3_w`), `load.power_w`, `grid.power_w`, `battery.power_w`, `battery.soc`. Непрочитанное — `INT16_MIN`/`-1`, в JSON это `null`.
+- История в RAM, флеш не трогаем. Копия для сериализации — статический буфер (1440 точек ≈ 20 KB), не стек: стек веб-задачи меньше.
+- Маршрут `GET /api/history?points=240` (по умолчанию 240 точек). Ответ: `{step_s, count, points:[[ts,pv,load,grid,battery,soc],…]}`. Ограничения доступа — как у `/api/live`.
+- Оболочка: блок «История за 24 часа» с canvas. `app.js` грузит историю при раскрытии и при `resize`, рисует PV на левой шкале и SOC на правой 0–100 %.
+- Проверено: сборка ESP32-S3 — SUCCESS; host-тесты — SUCCESS; `assembleDebug` — SUCCESS; в headless Chrome график рисуется на подставных точках. На плате не проверено.
+
 ### 2026-12-10 — android-shell 0.2.0: карта ТЕХНіКА в своей оболочке
 
 - `card.js` Alpha 0.8.50 лежит в `android/app/src/main/assets/card.js` без изменений. Лицензия CC BY-NC-SA 4.0 (некоммерческое использование), текст рядом в `NOTICE-TEXHiKA.txt`.
