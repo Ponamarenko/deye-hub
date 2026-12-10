@@ -484,13 +484,17 @@ void pollerTask(void* pvParameters) {
           if (transport.isConnected()) {
             reconnectAttempt = 0;
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
             autoConfigPolicy.noteConnectionResult(true);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             identified = false; // Re-identify on new connection
             deyeProtocol->setTransport(transport.getTransport());
           } else {
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
             const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             TelemetryCache::clear();
             if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
