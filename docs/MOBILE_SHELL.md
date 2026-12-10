@@ -1,24 +1,53 @@
 # Мобильная оболочка (Android)
 
-Каталог `android/` — своя оболочка под телефон. Она показывает данные платы
-Deye Hub, а не приложение ТЕХНіКА.
+Каталог `android/` — своя оболочка под телефон. Внутри работает вёрстка карты
+ТЕХНіКА, но данные даёт наша плата Deye Hub, а не Home Assistant.
 
 ## Что уже есть
 
-- `MainActivity.kt` — один `WebView`. Экран — HTML из `app/src/main/assets/`.
-- Мост `Shell` (`window.Shell`), три метода:
+- `MainActivity.kt` — один `WebView`. Страница открывается через
+  `WebViewAssetLoader` по адресу
+  `https://appassets.androidplatform.net/assets/index.html`.
+  - Это нужно потому, что `card.js` — ES-модуль (читает `import.meta.url`), а
+    WebView не грузит модули с `file://`.
+- Мост `Shell` (`window.Shell`):
   - `getBaseUrl()` — адрес платы, по умолчанию `http://192.168.25.136`;
   - `setBaseUrl(value)` — сохраняет адрес в `SharedPreferences`;
-  - `httpGet(path)` — один GET-запрос, возвращает тело ответа или
-    `{"error": "..."}`.
-- Мост нужен потому, что страница открыта из `file://` и не может сама
-  делать запрос к `http://` адресу платы.
-- `assets/index.html`, `assets/app.js`, `assets/style.css` — экран: Солнце,
-  Батарея, Сеть, Нагрузка, входы PV1–PV3 и строка состояния.
-- Данные берутся из `GET /api/live`, поле `fields` (см. `docs/LIVE_FIELDS.md`).
-- Опрос каждые 5 секунд. `null` показывается как «—», не как ноль.
-- Очищенный HTTP разрешён (`usesCleartextTraffic`), потому что плата отдаёт
-  страницу и API по `http`.
+  - `httpGet(path)` — один GET-запрос, возвращает тело или `{"error": "..."}`.
+- `assets/index.html` + `app.js` + `style.css` — экран: карта ТЕХНіКА сверху,
+  ниже раскрывающийся список «Все поля (как пришли с платы)».
+- `assets/card.js` — карта ТЕХНіКА, Alpha 0.8.50, взята из репозитория
+  `hrudkaav/deye-lcd-tehnika` без изменений. Лицензия CC BY-NC-SA 4.0,
+  текст в `assets/NOTICE-TEXHiKA.txt`. Продавать нельзя.
+- Опрос `GET /api/live` каждые 5 секунд.
+
+## Как карта получает данные
+
+Карта ждёт Home Assistant: `hass.states[entity_id]` и `config`, где каждое
+поле связано с `entity_id`. `app.js` строит и то и другое из одного ответа
+`/api/live` → `fields`:
+
+| Поле карты | Поле платы | Единица |
+|---|---|---|
+| `pv_power` | `pv_power` | Вт |
+| `pv_1_power` / `pv_1_voltage` / `pv_1_current` | `pv1_power` / `pv1_voltage` / `pv1_current` | Вт / В / А |
+| `pv_2_*`, `pv_3_*` | `pv2_*`, `pv3_*` | |
+| `pv_energy_today`, `pv_energy_total` | те же | кВт·ч |
+| `grid_power`, `grid_voltage`, `grid_current` | те же | Вт / В / А |
+| `grid_energy_today` | `grid_energy_today` | кВт·ч |
+| `grid_connected` | `grid_connected` | да/нет |
+| `battery_power`, `battery_soc`, `battery_voltage`, `battery_current`, `battery_temperature` | те же | Вт / % / В / А / °C |
+| `load_power`, `load_voltage`, `load_current`, `load_energy_today` | те же | |
+| `generator_*` | те же | |
+| `inverter_status` | `inverter_status` | текст |
+
+Сущности получают имена `sensor.deye_<поле>` и
+`binary_sensor.deye_grid_connected`. Каждый опрос создаёт новый объект
+состояний: карта замечает изменение по новой ссылке.
+
+Карта рисуется в ширине 780 px и уменьшается под экран телефона
+(`fitCard()` в `app.js`). Проверено в Chrome: при ширине 520 px карта видна
+полностью; на телефоне масштаб будет меньше.
 
 ## Сборка
 
@@ -30,14 +59,15 @@ cd android
 APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 - Проверено: `assembleDebug` проходит на JDK 21, Android SDK (platform 34,
-  build-tools 34.0.0), Gradle 8.11.1. Размер debug APK — 820 385 байт.
-- Не проверено: запуск на телефоне, связь с платой, вид экрана.
+  build-tools 34.0.0), Gradle 8.11.1. Размер debug APK — 2 015 071 байт.
+- Проверено в headless Chrome (подставной ответ платы): карта загружается,
+  показывает PV 1.87 кВт и заряд 86 %, поля без данных рисует как «—».
+- Не проверено: запуск на телефоне, связь с платой 192.168.25.136.
 
 ## Чего ещё нет
 
-- Вёрстка ТЕХНіКА (`card.js`, 3D) не подключена. Пока это свой простой экран.
-- Нет настроек инвертора, меню «Експерт», графиков истории, поиска логгера.
-- Нет выбора профиля: плата выдаёт то, что разрешает её профиль.
-- `fields` на AM3 частично пустые (`grid_power`, `battery_power`,
-  `load_power`), пока масштабы этих регистров не подтверждены. Экран покажет
-  «—» вместо выдуманных ватт.
+- Меню «Експерт», настройки инвертора, графики истории, поиск логгера.
+- Тема «3D»: ей нужны файлы `3d-*.webp` из релиза карты, их в приложении нет.
+  Тема по умолчанию — `classic`.
+- `grid_power`, `battery_power`, `load_power` на AM3 пустые, пока масштабы
+  этих регистров не подтверждены. Карта покажет «—».

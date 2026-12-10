@@ -64,6 +64,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — android-shell 0.2.0: карта ТЕХНіКА в своей оболочке
+
+- `card.js` Alpha 0.8.50 лежит в `android/app/src/main/assets/card.js` без изменений. Лицензия CC BY-NC-SA 4.0 (некоммерческое использование), текст рядом в `NOTICE-TEXHiKA.txt`.
+- Слой совместимости `assets/app.js`: строит `hass = {states, user, language}` и `config` из `GET /api/live` → `fields`. Сущности — `sensor.deye_<поле>`, `binary_sensor.deye_grid_connected`. Каждый опрос — новый объект `states`, иначе карта не видит изменений.
+- Ключи `config`: `inverter_count: "1"`, `inverter_model: "12"`, `inverter_phases: "1"`, `pv_inputs: "3"`, `inverter_status`, `pv_power`, `pv_1_power`…`pv_3_current`, `grid_*`, `battery_*`, `load_*`, `generator_*`, энергии. Для одного инвертора `inverterField(0, name)` возвращает имя как есть.
+- Важно: модульные `<script type="module">` не грузятся с `file://` в WebView — карта использует `import.meta.url`. Поэтому страница отдаётся через `WebViewAssetLoader` (`androidx.webkit:webkit:1.12.1`), `android.useAndroidX=true`, адрес `https://appassets.androidplatform.net/assets/index.html`.
+- Карта держит ширину LCD-макета 780 px; `fitCard()` масштабирует её под экран, `card-frame` держит высоту.
+- Проверено: `assembleDebug` — SUCCESS (APK 2 015 071 байт); в headless Chrome с подставным ответом платы карта рисует PV 1.87 кВт и 86 %, пустые поля — «—», целиком видна при ширине 520 px. На телефоне и с платой не проверено.
+- Тема «3D» требует файлов `3d-*.webp` из релиза карты; их нет, тема по умолчанию `classic`. История, меню «Експерт» и настройки инвертора в оболочку не входят.
+
 ### 2026-12-10 — android-shell 0.1.0: своя оболочка
 
 - Шаг 3 плана: новый каталог `android/` — `WebView` + мост `Shell` (`getBaseUrl`, `setBaseUrl`, `httpGet`) + свой экран на `assets/index.html`.

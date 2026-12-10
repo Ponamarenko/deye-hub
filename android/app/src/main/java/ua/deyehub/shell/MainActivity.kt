@@ -5,8 +5,11 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -14,15 +17,24 @@ import java.net.URL
 /**
  * Minimal shell for the local Deye Hub board.
  *
- * The UI is HTML from assets. This class owns one thing the page cannot do on
- * its own: HTTP to the board. A page loaded from file:// cannot fetch
- * http://192.168.25.136, so every request goes through the bridge method
- * httpGet() and the page talks JSON only.
+ * The page is served through WebViewAssetLoader, not file://. The card from
+ * ТЕХНіКА is an ES module (it reads import.meta.url), and WebView blocks
+ * module scripts on a file:// origin. With the asset loader the page has a
+ * normal https://appassets.androidplatform.net origin and the module loads.
+ *
+ * The bridge owns the one thing the page cannot do: HTTP to the board. Every
+ * request goes through httpGet() and the page talks JSON only.
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var prefs: SharedPreferences
+
+    private val assetLoader: WebViewAssetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,9 +43,14 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+        }
         web.addJavascriptInterface(Bridge(), "Shell")
-        web.loadUrl("file:///android_asset/index.html")
+        web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
         setContentView(web, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT))

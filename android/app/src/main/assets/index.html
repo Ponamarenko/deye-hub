@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uk">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -27,34 +27,40 @@
 </section>
 
 <main>
-  <div class="tiles">
-    <article class="tile">
-      <h2>Солнце</h2>
-      <p class="value"><span id="pv_power">—</span><small>Вт</small></p>
-      <p class="sub">Сегодня <span id="pv_energy_today">—</span> кВт·ч · всего <span id="pv_energy_total">—</span> кВт·ч</p>
-    </article>
-
-    <article class="tile">
-      <h2>Батарея</h2>
-      <p class="value"><span id="battery_soc">—</span><small>%</small></p>
-      <p class="sub"><span id="battery_voltage">—</span> В · <span id="battery_power">—</span> Вт · <span id="battery_temperature">—</span> °C</p>
-    </article>
-
-    <article class="tile">
-      <h2>Сеть</h2>
-      <p class="value"><span id="grid_power">—</span><small>Вт</small></p>
-      <p class="sub"><span id="grid_voltage">—</span> В · <span id="grid_frequency">—</span> Гц</p>
-    </article>
-
-    <article class="tile">
-      <h2>Нагрузка</h2>
-      <p class="value"><span id="load_power">—</span><small>Вт</small></p>
-      <p class="sub"><span id="load_voltage">—</span> В · сегодня <span id="load_energy_today">—</span> кВт·ч</p>
-    </article>
+  <div id="card-frame" class="card-frame">
+    <div id="card-host" class="card-host">
+      <p class="meta" id="card-error" hidden>Карта не загрузилась.</p>
+    </div>
   </div>
 
   <details class="more">
-    <summary>Входы PV</summary>
+    <summary>Все поля (как пришли с платы)</summary>
+    <div class="tiles">
+      <article class="tile">
+        <h2>Солнце</h2>
+        <p class="value"><span id="pv_power">—</span><small>Вт</small></p>
+        <p class="sub">Сегодня <span id="pv_energy_today">—</span> кВт·ч · всего <span id="pv_energy_total">—</span> кВт·ч</p>
+      </article>
+
+      <article class="tile">
+        <h2>Батарея</h2>
+        <p class="value"><span id="battery_soc">—</span><small>%</small></p>
+        <p class="sub"><span id="battery_voltage">—</span> В · <span id="battery_power">—</span> Вт · <span id="battery_temperature">—</span> °C</p>
+      </article>
+
+      <article class="tile">
+        <h2>Сеть</h2>
+        <p class="value"><span id="grid_power">—</span><small>Вт</small></p>
+        <p class="sub"><span id="grid_voltage">—</span> В · <span id="grid_frequency">—</span> Гц</p>
+      </article>
+
+      <article class="tile">
+        <h2>Нагрузка</h2>
+        <p class="value"><span id="load_power">—</span><small>Вт</small></p>
+        <p class="sub"><span id="load_voltage">—</span> В · сегодня <span id="load_energy_today">—</span> кВт·ч</p>
+      </article>
+    </div>
+
     <table>
       <thead><tr><th></th><th>В</th><th>А</th><th>Вт</th></tr></thead>
       <tbody>
@@ -68,6 +74,7 @@
   <p id="meta" class="meta">Нет данных</p>
 </main>
 
-<script src="app.js"></script>
+<script type="module" src="card.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

@@ -30,3 +30,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    // WebViewAssetLoader: serves assets on an https origin so ES modules load.
+    implementation("androidx.webkit:webkit:1.12.1")
+}
