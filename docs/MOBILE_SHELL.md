@@ -1,6 +1,6 @@
 # Мобильная оболочка (Android)
 
-Каталог `android/` — своя оболочка под телефон. Внутри работает вёрстка карты
+Каталог `mobile/app/` — своя оболочка под телефон. Внутри работает вёрстка карты
 ТЕХНіКА, но данные даёт наша плата Deye Hub, а не Home Assistant.
 
 ## Что уже есть
@@ -62,11 +62,12 @@
 ## Сборка
 
 ```bash
-cd android
+cd mobile/app
 ./gradlew assembleDebug
 ```
 
-APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+APK: `mobile/app/app/build/outputs/apk/debug/app-debug.apk`. Полный конспект
+приложения: `mobile/app/CONSPECT.md`.
 
 - Проверено: `assembleDebug` проходит на JDK 21, Android SDK (platform 34,
   build-tools 34.0.0), Gradle 8.11.1. Размер debug APK — 2 015 071 байт.

@@ -1,3 +1,14 @@
+## android-shell 0.3.1
+
+### Проект приложения переехал в `mobile/`
+- Весь проект перенесён из `android/` в [`mobile/app/`](mobile/app).
+- В папке два новых документа: [`README.md`](mobile/app/README.md) (сборка и запуск) и [`CONSPECT.md`](mobile/app/CONSPECT.md) (полный конспект: устройство, данные, лицензии, ограничения, журнал версий).
+- `versionName` = `0.3.1`, `versionCode` = `4`.
+
+### Проверено
+- Сборка из нового места: `cd mobile/app && ./gradlew assembleDebug` — SUCCESS.
+- На телефоне не проверено.
+
 ## android-shell 0.3.0
 
 ### График за 24 часа

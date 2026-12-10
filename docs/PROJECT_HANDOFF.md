@@ -64,6 +64,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — android-shell 0.3.1: проект приложения в `mobile/app`
+
+- По просьбе владельца весь Android-проект перенесён из `android/` в [`mobile/app/`](../mobile/app). Старые записи ниже с путём `android/` — исторические.
+- В папке теперь есть [`README.md`](../mobile/app/README.md) и [`CONSPECT.md`](../mobile/app/CONSPECT.md) — полный конспект приложения: структура, мост, поля, история, лицензии, ограничения.
+- `versionName` = `0.3.1`, `versionCode` = `4`.
+- Сборка из нового места проверена: `cd mobile/app && ./gradlew assembleDebug` — SUCCESS. На телефоне не проверено.
+- Пустой каркас `mobile/pubspec.yaml` (Flutter) остаётся и не используется выбранным путём; не удалять без решения владельца.
+
 ### 2026-12-10 — v1.4.9 + android-shell 0.3.0: история за 24 часа
 
 - Прошивка: `firmware/src/protocol/HistoryBuffer.cpp` — кольцо на 1440 точек, шаг 60 с. Запись из `main.cpp` после успешного цикла (`noteTelemetry`).
