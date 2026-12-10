@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (logger discovery and LP1 telemetry work in progress)
+Last updated: 2026-12-10 (v1.4.6 published; owner hardware validation pending)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
