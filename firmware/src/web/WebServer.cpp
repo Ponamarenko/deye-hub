@@ -100,14 +100,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <div class="container">
   <div class="card">
     <h1>Deye Hub</h1>
-    <p class="subtitle">Настройка подключения к инвертору и серверу</p>
+    <p class="subtitle">Настройка инвертора, локального сервера и облака</p>
     
     <div id="status"></div>
     
     <div class="tabs">
       <button type="button" class="tab active" data-tab="wifi" onclick="showTab('wifi')">Wi-Fi</button>
       <button type="button" class="tab" data-tab="inverter" onclick="showTab('inverter')">Инвертор</button>
-      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Сервер</button>
+      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Локальный сервер</button>
+      <button type="button" class="tab" data-tab="cloud" onclick="showTab('cloud')">Cloud</button>
       <button type="button" class="tab" data-tab="network" onclick="showTab('network')">Сеть</button>
       <button type="button" class="tab" data-tab="service" onclick="showTab('service')">Служебное</button>
     </div>
