@@ -10,7 +10,7 @@ private:
   uint32_t inverterSN;
   uint8_t slaveID;
   bool connected = false;
-  uint32_t timeoutMs = 1500;
+  uint32_t timeoutMs = 5000;
   String lastError;
   uint16_t sequenceNumber = 0;
   bool readOnly = true;

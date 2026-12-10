@@ -97,7 +97,7 @@ void ConfigManager::setDefaults() {
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
   config["poll_interval_sec"] = 5;
-  config["transport_timeout_ms"] = 1500;
+  config["transport_timeout_ms"] = 5000;
   config["hostname"] = "";
   config["ap_always_on"] = false;
   config["fallback_ap"] = true;
@@ -161,6 +161,7 @@ bool ConfigManager::load() {
 
   // Миграция: добавить только недостающие ключи, существующие не трогать
   bool knownLoggerSnCorrected = false;
+  bool transportTimeoutMigrated = false;
   if (config["wifi_ssid"].isNull()) config["wifi_ssid"] = "";
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
@@ -233,7 +234,14 @@ bool ConfigManager::load() {
   if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
-  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 1500;
+  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 5000;
+  // 1500 ms was the previous firmware default. Promote only that untouched
+  // default to 5000 ms; user-selected values other than 1500 remain unchanged.
+  if ((config["transport_timeout_ms"] | 0) == 1500) {
+    config["transport_timeout_ms"] = 5000;
+    transportTimeoutMigrated = true;
+    Serial.println("ConfigManager: migrated default Solarman timeout 1500 -> 5000 ms");
+  }
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
   if (config["fallback_ap"].isNull()) config["fallback_ap"] = true;
@@ -257,11 +265,11 @@ bool ConfigManager::load() {
                 (int)config.memoryUsage());
 
   provisioningMode = false;
-  if (knownLoggerSnCorrected) {
+  if (knownLoggerSnCorrected || transportTimeoutMigrated) {
     if (save()) {
-      Serial.println("ConfigManager: corrected logger SN persisted");
+      Serial.println("ConfigManager: startup configuration migration persisted");
     } else {
-      Serial.println("ConfigManager: corrected logger SN is active in RAM; persistence failed");
+      Serial.println("ConfigManager: startup configuration migration active in RAM; persistence failed");
     }
   }
   return true;
@@ -413,7 +421,7 @@ Config ConfigManager::get() const {
   cfg.link_require_sig = config["link_require_sig"] | false;
   cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
   cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
-  cfg.transport_timeout_ms = config["transport_timeout_ms"] | 1500;
+  cfg.transport_timeout_ms = config["transport_timeout_ms"] | 5000;
   cfg.hostname = config["hostname"] | "";
   cfg.ap_always_on = config["ap_always_on"] | false;
   cfg.fallback_ap = config["fallback_ap"] | true;

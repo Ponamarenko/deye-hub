@@ -252,8 +252,8 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
           <div>
             <label for="transport_timeout_ms">Таймаут запроса (мс) *</label>
-            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="1500" min="500" max="10000">
-            <div class="help">Сколько ждать ответа на один блок регистров</div>
+            <input type="number" id="transport_timeout_ms" name="transport_timeout_ms" required value="5000" min="500" max="10000">
+            <div class="help">Время ожидания ответа на блок регистров; для Solarman V5 рекомендуется 5000 мс</div>
           </div>
         </div>
       </fieldset>
