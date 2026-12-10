@@ -34,11 +34,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ### OTA and latest firmware release
 
-- OTA workflow supports tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected source and publishes `firmware.bin` plus `SHA256SUMS.txt`; the v1.4.6 workflow also syncs the built root `firmware.bin` back to `main`.
-- Latest published release on `main`: [`v1.4.5-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware), PR [#7](https://github.com/Ponamarenko/deye-hub/pull/7), merge commit `6a18f7154456977c6748cc8ea3fc1cf7e0e7ecd4`.
-- Firmware asset: [`firmware.bin`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.5-firmware/firmware.bin), 1,467,056 bytes; SHA-256 `278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f`.
-- Release workflow run: [Actions run 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699) — SUCCESS.
-- Owner's physical logger page confirms the hardware identity above. This does **not** mean the new v1.4.6 candidate firmware has been installed; physical verification of PR #8 changes remains pending.
+- OTA workflow supports tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected source, publishes `firmware.bin` plus `SHA256SUMS.txt`, and syncs the root `firmware.bin` to `main`.
+- Latest release: [`v1.4.6-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.6-firmware), PR [#8](https://github.com/Ponamarenko/deye-hub/pull/8), merge commit `226b22b47c757592d4551818a2b85b9febb56305`.
+- Firmware asset: [`firmware.bin`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.6-firmware/firmware.bin), 1,468,736 bytes; SHA-256 `41bfd12c3a25dd161d7c9986a9bdb9a762090e67003651c585e29eb06bf20c65`.
+- Checksum file: [`SHA256SUMS.txt`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.6-firmware/SHA256SUMS.txt).
+- OTA release workflow: [Actions run 48473278876](https://github.com/Ponamarenko/deye-hub/actions/runs/48473278876) — SUCCESS.
+- Build + host tests on merge commit: [Actions run 48473271397](https://github.com/Ponamarenko/deye-hub/actions/runs/48473271397) — SUCCESS.
+- Root `firmware.bin` sync commit: `5928bd5df8a4a35603c590944af3efdcefdf96bb`.
+- Owner has not yet installed v1.4.6; physical logger discovery and expanded telemetry must be verified after manual OTA installation.
 
 ## Safety and implementation constraints
 
@@ -51,12 +54,11 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Next engineering priorities
 
-1. Inspect the merged selector/profile routing and current release source at `main`; do not rely on stale branch snapshots.
-2. Verify the exact AM3 profile's live read set, scaling, MPPT1-3 decoding, and stale-data behavior against evidence already available. Keep the 189 conflict isolated.
-3. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
-4. Only after evidence and tests, activate additional read-only registers. No write support without a separate explicit authorization.
-5. Continue documenting all findings and source provenance in the register matrix and this handoff file.
-6. Publish firmware only after successful build; verify the exact release asset and checksum before asking the owner to install it.
+1. Owner installs [v1.4.6-firmware](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.6-firmware) through the logger OTA web interface.
+2. Verify the scan now identifies logger SN `3576343262`, MAC `74:E9:D8:40:47:12`, and inverter SN `2507245705` rather than leaving the device as an unverified TCP candidate.
+3. Verify the newly exposed state, PV daily energy, and PV1–PV3 voltage/current values against the inverter page; report any absent or implausible field without substituting zeros.
+4. Continue the AM3 register audit, keeping the 189 conflict, scale conflicts, TOU and writes disabled until exact evidence is available.
+5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
 
@@ -67,7 +69,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - TCP candidates are first checked without credentials. Factory Basic Auth is retried only if that candidate's `/status.html` explicitly responds with HTTP 401 and a Basic challenge. Configured-IP and UDP 6021 fingerprinted candidates retain their direct authenticated check. Successful identity still requires a valid numeric logger serial; MAC and inverter serial are extracted when present.
 - SG02LP1 family read-only telemetry now reads the status register (59), PV daily energy and PV1–PV3 voltage/current (108–114), battery voltage/SOC and PV1–PV3 power (183–188), grid voltage (150), and total PV energy (96–97). Contiguous blocks reduce requests from 6/7 individual reads to 4/5 FC03 blocks per fast/slow cycle.
 - Disputed register 189 (0x00BD), grid/CT/load power scale conflicts, battery-current scale conflicts, TOU, and all write paths remain untouched/disabled. PV4 is not exposed for the owner's 3-MPPT AM3.
-- Version bumped to 1.4.6. Build/host-test/CI/release status must be filled in after checks; no physical validation of this firmware has occurred yet.
+- Version bumped to 1.4.6. PR #8 merged as `226b22b47c757592d4551818a2b85b9febb56305`; PR CI build + host tests passed (run 48472972412), merge-commit build + host tests passed (run 48473271397), OTA release passed (run 48473278876). Asset: 1,468,736 bytes, SHA-256 `41bfd12c3a25dd161d7c9986a9bdb9a762090e67003651c585e29eb06bf20c65`. Root binary synced in commit `5928bd5df8a4a35603c590944af3efdcefdf96bb`. Physical installation and device validation remain pending.
 
 
 ### 2026-12-10 — owner field result on 1.4.5: logger found
