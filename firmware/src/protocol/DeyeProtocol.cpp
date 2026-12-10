@@ -138,10 +138,10 @@ bool DeyeProtocol::readIdentityOnly(JsonDocument& out) {
 // occupancy while keeping the three-MPPT LP1 layout within the known ranges.
 bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) {
   uint16_t battery[6] = {0};       // 183..188: voltage, SOC, reserved, PV1..PV3 power
-  uint16_t pv[9] = {0};            // 108..116: daily energy, PV1..PV4 V/A
+  uint16_t pv[7] = {0};            // 108..114: daily energy, PV1..PV3 V/A
   uint16_t gridV = 0, status = 0, energy[2] = {0, 0};
   const bool batteryOk = readBlock(183, 6, battery);
-  const bool pvOk = readBlock(108, 9, pv);
+  const bool pvOk = readBlock(108, 7, pv);
   const bool gridOk = readU16(150, gridV);
   const bool statusOk = readU16(59, status);
   const bool totalOk = includeSlow && readBlock(96, 2, energy);
