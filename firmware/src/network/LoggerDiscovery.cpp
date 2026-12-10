@@ -93,7 +93,7 @@ bool parseVersionReply(const String& payload, String& version) {
 }
 
 String htmlValue(const String& body, const char* key) {
-  String needle = String(key) + "=\\"";
+  String needle = String(key) + "=\"";
   int at = body.indexOf(needle);
   if (at < 0) return String();
   at += needle.length();
@@ -154,7 +154,7 @@ void discoverYzVersion(std::vector<Result>& out) {
   udp.beginPacket(broadcast, YZ_VERSION_PORT);
   udp.write((const uint8_t*)"AT+YZVER", 8);
   udp.endPacket();
-  Serial.printf("LoggerDiscovery: sent AT+YZVER to UDP %u\\n", (unsigned)YZ_VERSION_PORT);
+  Serial.printf("LoggerDiscovery: sent AT+YZVER to UDP %u\n", (unsigned)YZ_VERSION_PORT);
   const uint32_t started = millis();
   while (millis() - started < YZ_VERSION_WINDOW_MS) {
     int packetSize = udp.parsePacket();
@@ -162,7 +162,7 @@ void discoverYzVersion(std::vector<Result>& out) {
       char packet[130];
       const int count = udp.read(packet, sizeof(packet) - 1);
       if (count > 0) {
-        packet[count] = '\\0';
+        packet[count] = '\0';
         String version;
         IPAddress sender = udp.remoteIP();
         if (udp.remotePort() == YZ_VERSION_PORT && parseVersionReply(String(packet), version)) {
@@ -176,7 +176,7 @@ void discoverYzVersion(std::vector<Result>& out) {
             candidate.version = version;
             candidate.source = "udp6021";
             candidate.identityVerified = verifyStatusPage(candidate);
-            Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\\n",
+            Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\n",
                           ip.c_str(), version.c_str(), candidate.identityVerified ? "verified" : "unverified",
                           candidate.mac.c_str(), (unsigned)candidate.sn);
             out.push_back(candidate);
