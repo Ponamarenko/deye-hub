@@ -322,6 +322,11 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           <div class="help">Передаётся заголовком Authorization: Bearer</div>
         </div>
       </fieldset>
+      <fieldset class="section">
+        <legend>EMQX Cloud</legend>
+        <div class="help">Отдельная страница подключения к облачному MQTT-брокеру: Host, TLS-порт, учётные данные и CA-сертификат.</div>
+        <button type="button" class="btn-secondary" onclick="location.href='/cloud'">Настроить EMQX Cloud / MQTT</button>
+      </fieldset>
 
       </div>
 
@@ -1177,7 +1182,7 @@ async function scan(){
     html += "<p class='ok'><b>Wi‑Fi подключен:</b> " + staSsid + "</p>";
     html += "<p><b>IP адрес устройства:</b> <code>" + ip + "</code></p>";
     html += "<p>Для настройки инвертора и MQTT откройте <a class='btn' href='/config'>Открыть настройки</a></p>";
-    html += "<p><a class='btn' href='/cloud'>Облачные сервисы / EMQX MQTT</a></p>";
+
     // Rollback must not hide behind /ota: the switch is on the main page.
     html += "<div class='slotbox'><b>Раздел прошивки:</b> <span id='sl'>проверка...</span>"
             "<button type='button' class='sw' id='sw' disabled>Переключить раздел</button>"
