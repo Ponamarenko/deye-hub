@@ -530,6 +530,7 @@ bool startLoggerAutoConfig(bool manual) {
   if(!autoConfigMutex)return false;
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   const Config cfg=config.get();
+  autoConfigPolicy.inverterAuto=cfg.inverter_auto;
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
