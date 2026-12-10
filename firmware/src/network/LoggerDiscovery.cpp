@@ -145,9 +145,9 @@ String requestStatusPage(const String& ip, bool useFactoryAuth) {
   WiFiClient client;
   client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
   if (!client.connect(ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return String();
-  client.print(String("GET /status.html HTTP/1.0\\r\\nHost: ") + ip +
-               (useFactoryAuth ? "\\r\\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
-               "\\r\\nConnection: close\\r\\n\\r\\n");
+  client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + ip +
+               (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
+               "\r\nConnection: close\r\n\r\n");
   String response;
   response.reserve(4096);
   const uint32_t start = millis();
@@ -165,9 +165,9 @@ bool verifyStatusPage(Result& result, bool useFactoryAuth) {
   // A TCP/8899 candidate is not trusted with credentials merely because its
   // data port is open. Retry with factory credentials only when its own
   // /status.html endpoint explicitly challenges with HTTP Basic authentication.
-  if (!useFactoryAuth && response.startsWith("HTTP/1.0 401") ||
-      (!useFactoryAuth && response.startsWith("HTTP/1.1 401"))) {
-    const int headerEnd = response.indexOf("\\r\\n\\r\\n");
+  if (!useFactoryAuth &&
+      (response.startsWith("HTTP/1.0 401") || response.startsWith("HTTP/1.1 401"))) {
+    const int headerEnd = response.indexOf("\r\n\r\n");
     if (headerEnd > 0) {
       String headers = response.substring(0, headerEnd);
       headers.toLowerCase();
@@ -177,7 +177,7 @@ bool verifyStatusPage(Result& result, bool useFactoryAuth) {
     }
   }
   if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) return false;
-  const int split = response.indexOf("\\r\\n\\r\\n");
+  const int split = response.indexOf("\r\n\r\n");
   if (split < 0) return false;
   const String body = response.substring(split + 4);
   String serialText = htmlValue(body, "cover_mid");
@@ -248,7 +248,7 @@ void discoverYzVersion(std::vector<Result>& out) {
   // Otherwise the first slow status page could hide other loggers in the same LAN.
   for (auto& candidate : candidates) {
     candidate.identityVerified = verifyStatusPage(candidate, true);
-    Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\\n",
+    Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\n",
                   candidate.ip.c_str(), candidate.version.c_str(),
                   candidate.identityVerified ? "verified" : "unverified",
                   candidate.mac.c_str(), (unsigned)candidate.sn);
