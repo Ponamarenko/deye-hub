@@ -799,7 +799,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/cancel", HTTP_POST, [this]() {
-    if (!configMode && !captivePortalActive && !authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
     cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\"cancelled\":true}");
   });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
@@ -918,7 +918,7 @@ void WebServerManager::handleConfig() {
     "var model=document.getElementById('inverter_model');if(model){if(!C.inverter_model){model.value=C.inverter_profile==='deye_sg02lp1_family_candidate'?'sg02lp1_family':(C.inverter_profile==='identity_only'?'unknown_model':'legacy_map');}var hint=document.getElementById('inverter_model_status');var showHint=function(){var opt=model.options[model.selectedIndex];if(hint&&opt)hint.textContent=opt.getAttribute('data-status')||'';};model.addEventListener('change',showHint);showHint();}"
     "updateFields();</script></body>";
   html.replace("</body>", inj);
-  server.send(200, "text/html", html);
+  server.send(200, "text/html; charset=utf-8", html);
 }
 
 String WebServerManager::renderConfigPage() {
@@ -1322,7 +1322,7 @@ void WebServerManager::handleApiSettingsRefresh() {
 
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
-  StaticJsonDocument<3072> doc;
+  StaticJsonDocument<8192> doc;
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
@@ -1337,7 +1337,7 @@ void WebServerManager::handleStatus() {
   doc["transport_connected"] = st.transportConnected;
   doc["transport_error"] = st.transportError;
   doc["inverter_ip"] = config.getInverterIP();
-  DynamicJsonDocument autoDoc(1536);
+  DynamicJsonDocument autoDoc(6144);
   deserializeJson(autoDoc, loggerAutoConfigStatusJson());
   doc["autoconfig"].set(autoDoc.as<JsonObjectConst>());
   // Keep the two serial namespaces separate: the V5 header uses the logger SN,
@@ -1403,7 +1403,7 @@ void WebServerManager::handleStatus() {
 }
 
 void WebServerManager::handleApiDiscover() {
-  if (!configMode && !captivePortalActive && !authenticate()) {
+  if (!authenticate()) {
     server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
   }
   if (startLoggerAutoConfig(true)) {
