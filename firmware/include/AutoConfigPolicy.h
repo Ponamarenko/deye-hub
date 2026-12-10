@@ -56,6 +56,8 @@ class AutoConfigPolicy {
   }
 
   void failed() { state=State::failed; }
+  bool mayChangeIp(bool manual) const { return inverterAuto || manual; }
+  void verifiedButUnchanged() { state=State::idle; }
 
   void markNotFound(uint32_t now) {
     state=State::not_found;
