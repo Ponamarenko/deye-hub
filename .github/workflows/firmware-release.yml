@@ -59,7 +59,8 @@ jobs:
           name: "Deye Hub ${{ env.RELEASE_TAG }}"
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: RELEASE_NOTES.md
           files: |
             release/firmware.bin
             release/SHA256SUMS.txt
