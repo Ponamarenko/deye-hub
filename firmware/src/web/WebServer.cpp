@@ -100,14 +100,15 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
 <div class="container">
   <div class="card">
     <h1>Deye Hub</h1>
-    <p class="subtitle">Настройка подключения к инвертору и серверу</p>
+    <p class="subtitle">Настройка инвертора, локального сервера и облака</p>
     
     <div id="status"></div>
     
     <div class="tabs">
       <button type="button" class="tab active" data-tab="wifi" onclick="showTab('wifi')">Wi-Fi</button>
       <button type="button" class="tab" data-tab="inverter" onclick="showTab('inverter')">Инвертор</button>
-      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Сервер</button>
+      <button type="button" class="tab" data-tab="server" onclick="showTab('server')">Локальный сервер</button>
+      <button type="button" class="tab" data-tab="cloud" onclick="showTab('cloud')">Cloud</button>
       <button type="button" class="tab" data-tab="network" onclick="showTab('network')">Сеть</button>
       <button type="button" class="tab" data-tab="service" onclick="showTab('service')">Служебное</button>
     </div>
@@ -251,71 +252,37 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
       </div>
 
       <div class="tab-pane hidden" id="pane-server">
-      <!-- MQTT/Server Section -->
-      <fieldset class="section">
-        <legend>MQTT Сервер (куда слать данные)</legend>
-        <div>
-          <label for="link_secret">Секрет подписи команд (HMAC)</label>
-          <input type="password" id="link_secret" name="link_secret" autocomplete="off">
-          <div class="help">Сервер подписывает команды этим секретом (HMAC-SHA256). Пусто — команды принимаются без подписи.</div>
-        </div>
-        <div class="checkbox">
-          <input type="checkbox" id="link_require_sig" name="link_require_sig" value="1">
-          <label for="link_require_sig">Требовать подписанные команды (если секрет пуст, все команды отклоняются)</label>
-        </div>
-        <div class="checkbox">
-          <input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure" value="1">
-          <label for="mqtt_allow_insecure">TLS без проверки сертификата (только для тестов)</label>
-        </div>
-        <div>
-          <label for="mqtt_server">Адрес сервера</label>
-          <input type="text" id="mqtt_server" name="mqtt_server" placeholder="mqtt.example.com">
-        </div>
-        <div class="row">
-          <div>
-            <label for="mqtt_port">Порт *</label>
-            <input type="number" id="mqtt_port" name="mqtt_port" required value="8883" min="1" max="65535">
-          </div>
-          <div>
-            <label for="mqtt_use_tls">TLS/SSL</label>
-            <select id="mqtt_use_tls" name="mqtt_use_tls">
-              <option value="1">Да (рекомендуется, порт 8883)</option>
-              <option value="0">Нет (порт 1883)</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label for="mqtt_client_id">Device ID / Client ID</label>
-          <input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX (авто из MAC)">
-          <div class="help">Уникальный идентификатор: deye-XXXXXX — последние 6 hex-цифр MAC-адреса Wi-Fi. Оставьте пустым для автоопределения, можно переопределить вручную.</div>
-        </div>
-        <div>
-          <label for="mqtt_username">Username</label>
-          <input type="text" id="mqtt_username" name="mqtt_username" placeholder="device_user">
-        </div>
-        <div>
-          <label for="mqtt_password">Password / API Key</label>
-          <input type="password" id="mqtt_password" name="mqtt_password" autocomplete="current-password">
-        </div>
-        <div>
-          <label for="ingest_url">HTTP-приём данных (вместо MQTT)</label>
-          <input type="text" id="ingest_url" name="ingest_url" placeholder="https://server/api/v1/ingest">
-          <div class="help">Пусто — HTTP-отправка выключена. Отправляется конверт device_id/fw/boot_id/seq/ts/ts_quality и агрегаты за 5 минут.</div>
-        </div>
-        <div>
-          <label for="ota_manifest_url">URL манифеста OTA (автообновление)</label>
-          <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
-          <div class="help">Манифест проверяется раз в 6 часов. Пусто — только ручная загрузка через /ota.</div>
-        </div>
-        <div>
-          <label for="ingest_token">Токен устройства</label>
-          <input type="password" id="ingest_token" name="ingest_token" autocomplete="off">
-          <div class="help">Передаётся заголовком Authorization: Bearer</div>
-        </div>
+      <fieldset class="section"><legend>Локальный сервер (HTTP API)</legend>
+        <div><label for="ingest_url">Адрес локального HTTP-приёмника</label>
+        <input type="text" id="ingest_url" name="ingest_url" placeholder="https://sunlink.example/api/v1/ingest">
+        <div class="help">Пусто — HTTP-отправка выключена. Передаются телеметрия и агрегаты устройства.</div></div>
+        <div><label for="ingest_token">Токен устройства</label>
+        <input type="password" id="ingest_token" name="ingest_token" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять сохранённый токен">
+        <div class="help">Передаётся локальному серверу как Bearer token. Сохранённое значение повторно не показывается.</div></div>
+        <div><label for="ota_manifest_url">URL манифеста OTA</label>
+        <input type="text" id="ota_manifest_url" name="ota_manifest_url" placeholder="https://server/api/v1/ota/manifest">
+        <div class="help">Пусто — автоматическая проверка обновлений отключена. Проверка выполняется раз в 6 часов.</div></div>
+      </fieldset></div>
+      <div class="tab-pane hidden" id="pane-cloud">
+      <fieldset class="section"><legend>Cloud · MQTT broker</legend>
+        <div class="help">Пустой адрес брокера отключает облачную отправку. Локальный опрос инвертора продолжает работать независимо.</div>
+        <div><label for="mqtt_server">Адрес брокера</label><input type="text" id="mqtt_server" name="mqtt_server" placeholder="j177d124.aka.eu-central-1.emqxsl.com"></div>
+        <div class="row"><div><label for="mqtt_port">Порт</label><input type="number" id="mqtt_port" name="mqtt_port" value="8883" min="1" max="65535"></div>
+        <div><label for="mqtt_use_tls">TLS</label><select id="mqtt_use_tls" name="mqtt_use_tls"><option value="1">Включено (8883)</option><option value="0">Отключено (только тестовая сеть)</option></select></div></div>
+        <div><label for="mqtt_client_id">Client ID устройства</label><input type="text" id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-XXXXXX"><div class="help">Уникальное имя клиента MQTT. По умолчанию используется Device ID платы.</div></div>
+        <div><label for="mqtt_username">Username</label><input type="text" id="mqtt_username" name="mqtt_username" autocomplete="username"></div>
+        <div><label for="mqtt_password">Password / API Key</label><input type="password" id="mqtt_password" name="mqtt_password" autocomplete="new-password" placeholder="Введите пароль; сохранённый пароль не показывается"><div class="help">Пароль хранится во внутренней конфигурации платы и не возвращается в диагностических ответах.</div></div>
       </fieldset>
-
-      </div>
-
+      <fieldset class="section"><legend>Сертификат TLS (CA)</legend>
+        <div class="help">Для TLS требуется доверенный CA-сертификат EMQX в формате PEM/CRT. Непроверенное TLS-соединение не используется.</div>
+        <label for="cloud_ca_file">Файл CA certificate (.pem / .crt)</label><input type="file" id="cloud_ca_file" accept=".pem,.crt,application/x-pem-file">
+        <button type="button" class="btn-secondary" id="cloudCaUploadBtn" onclick="uploadCloudCa()">Загрузить CA-сертификат</button><div class="help" id="cloudCaStatus">Выберите CA-файл для загрузки.</div>
+      </fieldset>
+      <fieldset class="section"><legend>Защита MQTT-команд</legend>
+        <div><label for="link_secret">Секрет подписи команд (HMAC-SHA256)</label><input type="password" id="link_secret" name="link_secret" autocomplete="new-password" placeholder="Необязательно"></div>
+        <div class="checkbox"><input type="checkbox" id="link_require_sig" name="link_require_sig" value="1"><label for="link_require_sig">Принимать только подписанные команды</label></div>
+        <div class="help">Защита входящих MQTT-команд. Режим чтения инвертора остаётся отдельным ограничением.</div>
+      </fieldset></div>
       <div class="tab-pane hidden" id="pane-network">
       <!-- Network Section -->
       <fieldset class="section">
@@ -500,6 +467,15 @@ async function discoverLogger(){
   btn.disabled=false; btn.textContent='Найти BLE логгер';
 }
 
+async function uploadCloudCa(){
+  const input=document.getElementById('cloud_ca_file'), btn=document.getElementById('cloudCaUploadBtn'), status=document.getElementById('cloudCaStatus');
+  if(!input.files || !input.files[0]){status.textContent='Сначала выберите PEM/CRT файл.';return;}
+  const file=input.files[0]; if(file.size===0 || file.size>8192){status.textContent='Размер CA-сертификата должен быть от 1 до 8192 байт.';return;}
+  btn.disabled=true; btn.textContent='Загрузка...';
+  try{const body=new FormData(); body.append('ca_file',file,file.name); const response=await fetch('/cloud/ca',{method:'POST',body:body,cache:'no-store'}); const data=await response.json(); status.textContent=data.message || (response.ok?'CA-сертификат сохранён.':'Ошибка загрузки.'); status.style.color=response.ok?'#245b35':'#9b1c1c';}
+  catch(e){status.textContent='Ошибка загрузки: '+e;}
+  btn.disabled=false; btn.textContent='Загрузить CA-сертификат';
+}
 // Form submission feedback
 document.getElementById('configForm').addEventListener('submit', function(e) {
   const btn = document.getElementById('submitBtn');
@@ -812,6 +788,18 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/", HTTP_GET, [this]() { handleRoot(); });
   server.on("/config", HTTP_GET, [this]() { handleConfig(); });
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
+  server.on("/cloud/ca", HTTP_POST,
+    [this]() {
+      if (!configMode && !captivePortalActive && !authenticate()) {
+        server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+        return;
+      }
+      server.sendHeader("Cache-Control", "no-store");
+      server.send(caUploadValid ? 200 : 400, "application/json",
+        caUploadValid ? "{\"ok\":true,\"message\":\"CA-сертификат проверен и сохранён.\"}"
+                      : "{\"ok\":false,\"message\":\"CA-сертификат не принят: проверьте PEM/CRT файл.\"}");
+    },
+    [this]() { handleCloudCaUpload(); });
   server.on("/finish", HTTP_POST, [this]() {
     server.send(200, "text/html; charset=utf-8", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
     delay(800);
@@ -883,7 +871,6 @@ void WebServerManager::handleConfig() {
   Config c = config.get();
   StaticJsonDocument<3072> d;
   d["wifi_ssid"] = c.wifi_ssid;
-  d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
   d["inverter_profile"] = c.inverter_profile;
   d["inverter_model"] = c.inverter_model;
@@ -902,11 +889,8 @@ void WebServerManager::handleConfig() {
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
   d["mqtt_client_id"] = c.mqtt_client_id;
   d["mqtt_username"] = c.mqtt_username;
-  d["mqtt_password"] = c.mqtt_password;
   d["ingest_url"] = c.ingest_url;
-  d["ingest_token"] = c.ingest_token;
   d["ota_manifest_url"] = c.ota_manifest_url;
-  d["link_secret"] = c.link_secret;
   d["link_require_sig"] = c.link_require_sig;
   d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
   d["poll_interval_sec"] = c.poll_interval_sec;
@@ -919,7 +903,6 @@ void WebServerManager::handleConfig() {
   d["subnet"] = c.subnet;
   d["dns1"] = c.dns1;
   d["web_username"] = c.web_username;
-  d["web_password"] = c.web_password;
 
   if (d.overflowed()) {
     server.send(500, "text/plain", "Config too large");
@@ -1077,7 +1060,7 @@ void WebServerManager::handleSave() {
   Serial.printf("handleSave: wifiOnly=%d ssid='%s' pass_len=%d\n", wifiOnly ? 1 : 0, ssidArg.c_str(), passLen);
 
   if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = ssidArg;
-  if (server.hasArg("wifi_password")) newCfg.wifi_password = server.arg("wifi_password");
+  if (server.hasArg("wifi_password") && !server.arg("wifi_password").isEmpty()) newCfg.wifi_password = server.arg("wifi_password");
 
   if (!wifiOnly) {
     if (server.hasArg("transport_mode")) {
@@ -1141,12 +1124,12 @@ void WebServerManager::handleSave() {
       newCfg.mqtt_client_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
     }
     if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
-    if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
+    if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) newCfg.mqtt_password = server.arg("mqtt_password");
     if (server.hasArg("ingest_url")) {
       newCfg.ingest_url = server.arg("ingest_url");
       newCfg.ingest_url.trim();
     }
-    if (server.hasArg("ingest_token")) {
+    if (server.hasArg("ingest_token") && !server.arg("ingest_token").isEmpty()) {
       newCfg.ingest_token = server.arg("ingest_token");
       newCfg.ingest_token.trim();
     }
@@ -1191,8 +1174,8 @@ void WebServerManager::handleSave() {
       newCfg.dns1.trim();
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
-    if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
-    if (server.hasArg("link_secret")) {
+    if (server.hasArg("web_password") && !server.arg("web_password").isEmpty()) newCfg.web_password = server.arg("web_password");
+    if (server.hasArg("link_secret") && !server.arg("link_secret").isEmpty()) {
       newCfg.link_secret = server.arg("link_secret");
       newCfg.link_secret.trim();
       if (newCfg.link_secret.length() > 64) {
@@ -1201,7 +1184,7 @@ void WebServerManager::handleSave() {
       }
     }
     newCfg.link_require_sig = server.hasArg("link_require_sig");
-    newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    newCfg.mqtt_allow_insecure = false; // TLS verification is mandatory for Cloud connections.
     if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
       server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
       return;
@@ -1244,6 +1227,38 @@ void WebServerManager::handleSave() {
   } else {
     Serial.println("Config save failed!");
     server.send(400, "text/plain; charset=utf-8", "Ошибка сохранения конфига (проверьте SSID)");
+  }
+}
+void WebServerManager::handleCloudCaUpload() {
+  if (!configMode && !captivePortalActive && !authenticate()) return;
+  HTTPUpload& upload = server.upload();
+  static size_t uploadedBytes = 0;
+  if (upload.status == UPLOAD_FILE_START) {
+    uploadedBytes = 0; caUploadValid = false;
+    if (upload.filename.length() < 4 ||
+        (!upload.filename.endsWith(".pem") && !upload.filename.endsWith(".PEM") &&
+         !upload.filename.endsWith(".crt") && !upload.filename.endsWith(".CRT"))) return;
+    if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
+    if (LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+    caUploadFile = LittleFS.open("/certs/ca.crt.tmp", "w");
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!caUploadFile || uploadedBytes + upload.currentSize > 8192) { if (caUploadFile) caUploadFile.close(); return; }
+    size_t written = caUploadFile.write(upload.buf, upload.currentSize); uploadedBytes += written;
+    if (written != upload.currentSize) caUploadFile.close();
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (caUploadFile) caUploadFile.close();
+    File check = LittleFS.open("/certs/ca.crt.tmp", "r"); String pem;
+    if (check && check.size() > 0 && check.size() <= 8192) pem = check.readString();
+    if (check) check.close();
+    if (pem.indexOf("-----BEGIN CERTIFICATE-----") >= 0 && pem.indexOf("-----END CERTIFICATE-----") >= 0) {
+      if (LittleFS.exists("/certs/ca.crt")) LittleFS.remove("/certs/ca.crt");
+      caUploadValid = LittleFS.rename("/certs/ca.crt.tmp", "/certs/ca.crt");
+    }
+    if (!caUploadValid && LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (caUploadFile) caUploadFile.close();
+    if (LittleFS.exists("/certs/ca.crt.tmp")) LittleFS.remove("/certs/ca.crt.tmp");
+    caUploadValid = false;
   }
 }
 void WebServerManager::handleScan() {
@@ -1346,6 +1361,7 @@ void WebServerManager::handleStatus() {
 
   doc["device_id"] = config.getMqttClientId();
   doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["cloud_ca_installed"] = LittleFS.exists("/certs/ca.crt");
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
   doc["hostname"] = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
