@@ -9,6 +9,8 @@
 #include "../link/LinkCrypto.h"
 #include "version.h"
 
+extern void setLoggerAutoConfigOtaBusy(bool busy);
+
 namespace {
 
 constexpr uint32_t kCheckIntervalMs = 6UL * 60 * 60 * 1000;  // 6 hours
@@ -97,6 +99,7 @@ bool OtaClient::checkNow(String& message) {
     return false;
   }
 
+  setLoggerAutoConfigOtaBusy(true);
   state = "checking";
   ota::Manifest fresh = {};
   String error;
@@ -249,7 +252,9 @@ bool OtaClient::applyFromUrl(const String& url, const String& sha256Hex, const S
   state = "downloading";
   // The command carries no size; install() takes it from the response and the
   // SHA-256 still decides whether the image is activated.
-  return install(url, 0, sha256Hex.c_str(), error);
+  const bool ok = install(url, 0, sha256Hex.c_str(), error);
+  setLoggerAutoConfigOtaBusy(false);
+  return ok;
 }
 
 void OtaClient::loop() {

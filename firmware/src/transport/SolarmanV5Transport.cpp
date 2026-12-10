@@ -32,7 +32,7 @@ bool SolarmanV5Transport::connect() {
   lastError = "";
   Serial.printf("Solarman: Connecting to %s:8899 (SN: %u)\n", inverterIP.c_str(), inverterSN);
   
-  if (!tcpClient.connect(inverterIP.c_str(), 8899)) {
+  if (!tcpClient.connect(inverterIP.c_str(), 8899, timeoutMs)) {
     lastError = "TCP connection failed";
     Serial.println("Solarman: " + lastError);
     connected = false;

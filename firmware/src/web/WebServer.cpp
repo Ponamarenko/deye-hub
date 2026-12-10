@@ -17,6 +17,10 @@
 
 // Implemented in main.cpp.
 extern DeyeProtocol* deyeProtocol;
+extern bool startLoggerAutoConfig(bool manual);
+extern String loggerAutoConfigStatusJson();
+extern void cancelLoggerAutoConfig();
+extern void setLoggerAutoConfigOtaBusy(bool busy);
 
 // Implemented in main.cpp: queues a register write for the writer task.
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err);
@@ -177,12 +181,14 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="text" id="inverter_ip" name="inverter_ip" placeholder="192.168.1.100">
           </div>
           <div>
-            <label for="inverter_sn">SN логгера (не инвертора)</label>
+            <label for="inverter_sn">SN логгера (10 цифр, не SN инвертора)</label>
             <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
-            <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
+            <div class="help">Для LSW5 введите 10-значный Device serial number с наклейки/страницы логгера. Без SN будут показаны только TCP-кандидаты; IP не изменится.</div>
           </div>
-          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
-          <div class="help" id="discoverMsg">Поиск: UDP 48899, затем UDP 6021 (AT+YZVER), затем резервный TCP 8899. Для каждого ответа показываются IP, MAC, SN и уровень подтверждения. На время поиска опрос инвертора останавливается.</div>
+          <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
+            <label for="inverter_auto">Автоматически искать и менять IP после проверки SN</label></div>
+          <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер</button>
+          <div class="help" id="discoverMsg">Сканируется только своя /24 по TCP/8899. Каждый кандидат проверяется Solarman V5 с заранее заданным SN логгера и Modbus CRC. Открытый порт не означает, что это логгер.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -402,8 +408,8 @@ function updateFields() {
   rs485Fields.classList.toggle('hidden', mode !== '2');
   
   // Required fields handling
-  document.getElementById('inverter_ip').required = (mode === '1');
-  document.getElementById('inverter_sn').required = (mode === '1');
+  document.getElementById('inverter_ip').required = false;
+  document.getElementById('inverter_sn').required = false;
 }
 
 transportSelect.addEventListener('change', updateFields);
@@ -426,59 +432,28 @@ function showTab(name) {
 })();
 
 async function discoverLogger(){
-  const btn=document.getElementById('discoverBtn');
-  const msg=document.getElementById('discoverMsg');
-  btn.disabled=true; btn.textContent='Поиск...';
-  msg.textContent='Поиск логгеров: UDP 48899 и UDP 6021, затем резервная проверка TCP 8899. Подождите...';
+  const btn=document.getElementById('discoverBtn'),msg=document.getElementById('discoverMsg');
+  btn.disabled=true;btn.textContent='Поиск...';msg.textContent='Проверка своей /24 по TCP/8899. UDP не используется.';
   try{
-    const r=await fetch('/api/discover/all',{cache:'no-store'}); const data=await r.json();
-    const list=Array.isArray(data) ? data : (data.devices || []);
-    if(Array.isArray(list) && list.length){
-      msg.textContent='';
-      list.forEach((item,index)=>{
-        const card=document.createElement('div');
-        card.style.cssText='border:1px solid #d8dee8;border-radius:9px;padding:10px;margin-top:8px;background:#fff;color:#263247';
-        const title=document.createElement('strong');
-        title.textContent='Deye Logger '+(index+1)+(item.identity_verified?' · личность подтверждена':' · кандидат, нужна проверка');
-        card.appendChild(title);
-        const details=document.createElement('div');
-        details.style.cssText='font-size:.82rem;line-height:1.55;margin:5px 0 8px;white-space:pre-line';
-        details.textContent='IP: '+(item.ip||'—')+'\nMAC: '+(item.mac||'не получен')+'\nSN логгера: '+(item.sn||'не получен')+
-          (item.inverter_sn?'\nSN инвертора: '+item.inverter_sn:'')+(item.version?'\nПрошивка логгера: '+item.version:'')+
-          '\nМетод: '+(item.source||'неизвестен');
-        card.appendChild(details);
-        if(item.identity_verified === true && item.sn){
-          const choose=document.createElement('button');
-          choose.type='button'; choose.textContent='Выбрать подтверждённый логгер';
-          choose.style.cssText='padding:9px 12px;font-size:.88rem';
-          choose.addEventListener('click',()=>{
-            document.getElementById('inverter_ip').value=item.ip||'';
-            document.getElementById('inverter_sn').value=item.sn;
-            msg.textContent='Выбран подтверждённый логгер '+(item.ip||'')+' · MAC '+(item.mac||'не получен')+
-              ' · SN '+item.sn+'. Проверьте настройки и сохраните.';
-            msg.style.color='#245b35';
-          });
-          card.appendChild(choose);
-        } else {
-          const blocked=document.createElement('div');
-          blocked.style.cssText='font-size:.82rem;color:#8a5a00;font-weight:600';
-          blocked.textContent='Выбор заблокирован: серийный номер логгера не подтверждён.';
-          card.appendChild(blocked);
-        }
-        msg.appendChild(card);
-      });
-      if(list.some(x=>!x.identity_verified)){
-        const note=document.createElement('div');
-        note.style.cssText='margin-top:8px;color:#8a5a00';
-        note.textContent='Важно: UDP-ответ с версией или открытый TCP-порт сами по себе не подтверждают серийный номер. Для таких кандидатов MAC/SN могут быть недоступны.';
-        msg.appendChild(note);
+    const start=await fetch('/api/discover',{method:'POST',cache:'no-store'});
+    const accepted=await start.json();
+    if(!start.ok){msg.textContent=accepted.message||'Поиск не запущен.';btn.disabled=false;btn.textContent='Найти логгер';return;}
+    for(let i=0;i<35;i++){
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      const r=await fetch('/api/discover/all',{cache:'no-store'}),d=await r.json();
+      const state=d.state||'idle';
+      msg.textContent='Состояние: '+state+'; кандидаты: '+((d.candidates||[]).join(', ')||'пока нет');
+      if(state!=='scanning'&&state!=='verifying'){
+        if(state==='need_sn')msg.textContent+=' — введите SN логгера с наклейки (10 цифр). IP не изменён.';
+        else if(state==='configured')msg.textContent+=' — IP подтверждён по Solarman V5 и сохранён.';
+        else if(d.last_error)msg.textContent+=' — '+d.last_error;
+        break;
       }
-    } else {
-      msg.textContent='Логгер не найден: '+(data.error || 'проверьте, что плата и логгер находятся в одной локальной сети.');
     }
-  }catch(e){ msg.textContent='Ошибка поиска: '+e; }
-  btn.disabled=false; btn.textContent='Найти логгер в сети';
-}async function discoverBleLogger(){
+  }catch(e){msg.textContent='Ошибка поиска: '+e;}
+  btn.disabled=false;btn.textContent='Найти логгер';
+}
+async function discoverBleLogger(){
   const btn=document.getElementById('bleDiscoverBtn');
   const msg=document.getElementById('bleDiscoverMsg');
   btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Сканирование BLE до 5 секунд...';
@@ -820,8 +795,13 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/scan", HTTP_GET, [this]() { handleScan(); });
   server.on("/reboot", HTTP_GET, [this]() { handleReboot(); });
   server.on("/status", HTTP_GET, [this]() { handleStatus(); });
-  server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscover(); });
+  server.on("/api/discover", HTTP_POST, [this]() { handleApiDiscover(); });
+  server.on("/api/discover", HTTP_GET, [this]() { handleApiDiscoverAll(); });
   server.on("/api/discover/all", HTTP_GET, [this]() { handleApiDiscoverAll(); });
+  server.on("/api/discover/cancel", HTTP_POST, [this]() {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\"cancelled\":true}");
+  });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
@@ -889,6 +869,7 @@ void WebServerManager::handleConfig() {
   d["inverter_model"] = c.inverter_model;
   d["protocol_version"] = c.protocol_version;
   d["inverter_ip"] = c.inverter_ip;
+  d["inverter_auto"] = c.inverter_auto;
   d["inverter_sn"] = c.inverter_sn;
   d["modbus_slave_id"] = c.modbus_slave_id;
   d["rs485_baud"] = c.rs485_baud;
@@ -937,7 +918,7 @@ void WebServerManager::handleConfig() {
     "var model=document.getElementById('inverter_model');if(model){if(!C.inverter_model){model.value=C.inverter_profile==='deye_sg02lp1_family_candidate'?'sg02lp1_family':(C.inverter_profile==='identity_only'?'unknown_model':'legacy_map');}var hint=document.getElementById('inverter_model_status');var showHint=function(){var opt=model.options[model.selectedIndex];if(hint&&opt)hint.textContent=opt.getAttribute('data-status')||'';};model.addEventListener('change',showHint);showHint();}"
     "updateFields();</script></body>";
   html.replace("</body>", inj);
-  server.send(200, "text/html", html);
+  server.send(200, "text/html; charset=utf-8", html);
 }
 
 String WebServerManager::renderConfigPage() {
@@ -1107,6 +1088,7 @@ void WebServerManager::handleSave() {
         newCfg.inverter_model = profile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (profile == "identity_only" ? "unknown_model" : "legacy_map");
       } else { server.send(400, "text/plain; charset=utf-8", "Неизвестный профиль инвертора"); return; }
     }
+    newCfg.inverter_auto = server.hasArg("inverter_auto");
     if (server.hasArg("inverter_ip")) {
       newCfg.inverter_ip = server.arg("inverter_ip");
       newCfg.inverter_ip.trim();
@@ -1340,7 +1322,7 @@ void WebServerManager::handleApiSettingsRefresh() {
 
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
-  StaticJsonDocument<3072> doc;
+  DynamicJsonDocument doc(8192);
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
@@ -1355,6 +1337,9 @@ void WebServerManager::handleStatus() {
   doc["transport_connected"] = st.transportConnected;
   doc["transport_error"] = st.transportError;
   doc["inverter_ip"] = config.getInverterIP();
+  DynamicJsonDocument autoDoc(6144);
+  deserializeJson(autoDoc, loggerAutoConfigStatusJson());
+  doc["autoconfig"].set(autoDoc.as<JsonObjectConst>());
   // Keep the two serial namespaces separate: the V5 header uses the logger SN,
   // while the inverter SN is read from the inverter's Modbus identity registers.
   const uint32_t loggerSn = st.transportSn ? st.transportSn : config.getInverterSN();
@@ -1414,32 +1399,28 @@ void WebServerManager::handleStatus() {
   String output;
   serializeJsonPretty(doc, output);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", output);
+  server.send(200, "application/json; charset=utf-8", output);
 }
 
 void WebServerManager::handleApiDiscover() {
-  if (!configMode && !captivePortalActive) {
-    if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-      return;
-    }
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
   }
+  if (startLoggerAutoConfig(true)) {
+    server.send(202, "application/json; charset=utf-8",
+                "{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}");
+    return;
+  }
+  server.send(409, "application/json; charset=utf-8",
+              "{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
+}
 
-  LoggerDiscovery::Result r = LoggerDiscovery::discover(5000);
-  RuntimeStats::noteDiscovery(r.found, r.ip, r.sn, r.error);
-
-  StaticJsonDocument<256> doc;
-  doc["found"] = r.found;
-  doc["ip"] = r.ip;
-  doc["sn"] = r.sn;
-  doc["mac"] = r.mac;
-  doc["replies"] = r.replies;
-  doc["error"] = r.error;
-
-  String out;
-  serializeJson(doc, out);
+void WebServerManager::handleApiDiscoverAll() {
+  if (!configMode && !captivePortalActive && !authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+  }
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.send(200, "application/json; charset=utf-8", loggerAutoConfigStatusJson());
 }
 
 void WebServerManager::handleApiBleDiscover() {
@@ -1483,64 +1464,6 @@ void WebServerManager::handleApiBleScan() {
     o["mac"] = d.mac;
     o["name"] = d.name;
     o["rssi"] = d.rssi;
-  }
-  String out;
-  serializeJson(doc, out);
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
-}
-
-void WebServerManager::handleApiDiscoverAll() {
-  if (!configMode && !captivePortalActive) {
-    if (!authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-      return;
-    }
-  }
-
-  const String configured = config.getInverterIP();
-  const bool configuredWasLive = RuntimeStats::get().transportConnected;
-
-  // Some loggers accept only a few TCP clients, and polling keeps one busy. The
-  // poller releases its connection so the probe reaches the logger.
-  DiscoveryGate::begin();
-  for (int i = 0; i < 40 && RuntimeStats::get().transportConnected; i++) delay(100);
-
-  auto all = LoggerDiscovery::discoverAll(5000, configured);
-  DiscoveryGate::end();
-
-  DynamicJsonDocument doc(4096);
-  JsonObject root = doc.to<JsonObject>();
-  JsonArray arr = root.createNestedArray("devices");
-  bool configuredListed = false;
-  for (auto& r : all) {
-    if (!r.found) continue;
-    JsonObject o = arr.createNestedObject();
-    o["ip"] = r.ip;
-    o["mac"] = r.mac;
-    o["sn"] = r.sn;
-    o["inverter_sn"] = r.inverterSerial;
-    o["version"] = r.version;
-    o["source"] = r.source;
-    o["identity_verified"] = r.identityVerified;
-    if (!configured.isEmpty() && r.ip == configured) configuredListed = true;
-  }
-
-  // The gateway already polls this address, so it is a logger even when the
-  // probe is refused.
-  if (!configuredListed && configuredWasLive && !configured.isEmpty()) {
-    JsonObject o = arr.createNestedObject();
-    o["ip"] = configured;
-    o["mac"] = "";
-    o["sn"] = config.getInverterSN();
-    o["note"] = "configured logger in use";
-    o["source"] = "configured-live";
-    o["identity_verified"] = true;
-  }
-  if (arr.size() == 0) {
-    String err = all.empty() ? String("No result") : all[0].error;
-    if (err.isEmpty()) err = "No logger answered on UDP 48899, UDP 6021 or TCP 8899";
-    root["error"] = err;
   }
   String out;
   serializeJson(doc, out);
@@ -1821,6 +1744,7 @@ void WebServerManager::handleOTAUpload() {
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+    setLoggerAutoConfigOtaBusy(true);
     otaSuccess = false;
     otaFailed = false;
     otaError = "";
@@ -1918,6 +1842,7 @@ void WebServerManager::handleOTAResult() {
     return;
   }
 
+  setLoggerAutoConfigOtaBusy(false);
   String msg = otaError.isEmpty() ? String("Обновление не удалось") : otaError;
   server.send(400, "text/plain; charset=utf-8", msg);
 }
@@ -1954,8 +1879,10 @@ void WebServerManager::handleApiOtaApply() {
   }
 
   String error;
+  setLoggerAutoConfigOtaBusy(true);
   const bool ok = otaApplyUpdate(error);
   if (!ok) {
+    setLoggerAutoConfigOtaBusy(false);
     StaticJsonDocument<192> doc;
     doc["ok"] = false;
     doc["error"] = error.isEmpty() ? String("update failed") : error;

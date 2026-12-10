@@ -106,3 +106,19 @@ const char* TransportManager::getTransportName() const {
     default: return "Unknown";
   }
 }
+bool TransportManager::setInverterIP(const String& ip) {
+  if (currentMode != TRANSPORT_WIFI_SOLARMAN) return false;
+  if (!solarmanTransport) {
+    solarmanTransport = new SolarmanV5Transport(ip, config.getInverterSN(), config.getModbusSlaveId());
+  } else {
+    solarmanTransport->setIP(ip);
+  }
+  if (currentTransport && currentTransport != solarmanTransport) currentTransport->disconnect();
+  currentTransport = solarmanTransport;
+  currentTransport->setTimeout(config.getTransportTimeoutMs());
+  currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  const bool ok = currentTransport->connect();
+  if (!ok) lastError = currentTransport->getLastError();
+  else lastError = "";
+  return ok;
+}

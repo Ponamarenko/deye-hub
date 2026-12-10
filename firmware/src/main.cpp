@@ -22,6 +22,8 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
+#include "../include/AutoConfigPolicy.h"
+#include "../include/LoggerIdentity.h"
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
 #include "ota/OtaClient.h"
@@ -54,6 +56,15 @@ QueueHandle_t commandQueue = nullptr;
 QueueHandle_t ackQueue = nullptr;
 // Serialises access to the single Modbus transport between poller and writer.
 SemaphoreHandle_t transportMutex = nullptr;
+SemaphoreHandle_t autoConfigMutex = nullptr;
+static autoconfig::AutoConfigPolicy autoConfigPolicy;
+static std::vector<String> autoConfigCandidates;
+static String autoConfigLastError;
+static volatile bool autoConfigCancelRequested = false;
+static volatile bool autoConfigOtaBusy = false;
+static bool autoConfigTaskRunning = false;
+static bool autoConfigManualRequest = false;
+static TaskHandle_t autoConfigTaskHandle = nullptr;
 
 // Command structure for inter-task communication (queued by value: no heap).
 struct InverterCommand {
@@ -86,6 +97,11 @@ void networkTask(void* pvParameters);
 void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
+void autoConfigTask(void* pvParameters);
+bool startLoggerAutoConfig(bool manual);
+void cancelLoggerAutoConfig();
+void setLoggerAutoConfigOtaBusy(bool busy);
+String loggerAutoConfigStatusJson();
 
 bool executeCommand(IModbusTransport* transport, DeyeProtocol* protocol, const InverterCommand& cmd);
 void publishAckNow(const String& cmdId, bool ok, const char* error,
@@ -194,6 +210,7 @@ void setup() {
   commandQueue = xQueueCreate(8, sizeof(InverterCommand));
   ackQueue = xQueueCreate(8, sizeof(CommandAck));
   transportMutex = xSemaphoreCreateMutex();
+  autoConfigMutex = xSemaphoreCreateMutex();
   
   Serial.println("Step 6: WebServer...");
   // Start web server / captive portal first so user can configure WiFi
@@ -207,15 +224,18 @@ void setup() {
   ArduinoOTA.setHostname(otaHostname.c_str());
   ArduinoOTA.setPassword(config.getWebPassword().c_str());
   ArduinoOTA.onStart([]() {
+    setLoggerAutoConfigOtaBusy(true);
     Serial.println("OTA Start");
   });
   ArduinoOTA.onEnd([]() {
+    setLoggerAutoConfigOtaBusy(false);
     Serial.println("\nOTA End");
   });
   ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
     Serial.printf("OTA Progress: %u%%\n", (progress / (total / 100)));
   });
   ArduinoOTA.onError([](unsigned int error) {
+    setLoggerAutoConfigOtaBusy(false);
     Serial.printf("OTA Error: %u\n", error);
   });
   ArduinoOTA.begin();
@@ -328,23 +348,12 @@ void pollerTask(void* pvParameters) {
     // Create the configured transport once WiFi is up. Without this call the
     // TransportManager keeps currentTransport == nullptr and every read fails.
     if (!transport.getTransport()) {
-      // No IP yet: ask the logger itself (UDP 48899) before giving up. This is
-      // what makes "flash it and it works" possible on a fresh board.
+      // No synchronous UDP discovery: launch bounded asynchronous TCP/8899 search.
       if (config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN &&
           config.getInverterIP().isEmpty() &&
-          (lastDiscoveryAttempt == 0 || millis() - lastDiscoveryAttempt >= 60000)) {
+          (lastDiscoveryAttempt == 0 || millis() - lastDiscoveryAttempt >= 10000)) {
         lastDiscoveryAttempt = millis();
-        Serial.println("Poller: no inverter IP, running logger discovery...");
-        LoggerDiscovery::Result d = LoggerDiscovery::discover(3000);
-        RuntimeStats::noteDiscovery(d.found, d.ip, d.sn, d.error);
-        if (d.found) {
-          Config c = config.get();
-          c.inverter_ip = d.ip;
-          if (c.inverter_sn == 0) c.inverter_sn = d.sn;
-          config.save(c);
-          Serial.printf("Poller: discovery saved %s / SN %u\n",
-                        d.ip.c_str(), (unsigned)d.sn);
-        }
+        startLoggerAutoConfig(false);
       }
 
       // BLE: if no target MAC configured, scan for a nearby logger.
@@ -474,10 +483,24 @@ void pollerTask(void* pvParameters) {
                                      transport.isConnected() ? "" : transport.getLastError());
           if (transport.isConnected()) {
             reconnectAttempt = 0;
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            autoConfigPolicy.noteConnectionResult(true);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             identified = false; // Re-identify on new connection
             deyeProtocol->setTransport(transport.getTransport());
           } else {
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+            const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
+            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             TelemetryCache::clear();
+            if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
+              Serial.println("AutoConfig: three consecutive connection failures; scheduling scan");
+              startLoggerAutoConfig(false);
+            }
           }
         }
       }
@@ -508,6 +531,119 @@ void pollerTask(void* pvParameters) {
     
     vTaskDelay(pdMS_TO_TICKS(100));
   }
+}
+
+
+bool startLoggerAutoConfig(bool manual) {
+  if(!autoConfigMutex)return false;
+  xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+  const Config cfg=config.get();
+  autoConfigPolicy.inverterAuto=cfg.inverter_auto;
+  const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
+      autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
+  if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
+  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigLastError="";
+  if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
+      &autoConfigTaskHandle,1)!=pdPASS){
+    autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
+    autoConfigLastError="Не удалось запустить задачу поиска";
+    xSemaphoreGive(autoConfigMutex);return false;
+  }
+  xSemaphoreGive(autoConfigMutex);return true;
+}
+void cancelLoggerAutoConfig(){autoConfigCancelRequested=true;}
+void setLoggerAutoConfigOtaBusy(bool busy){autoConfigOtaBusy=busy;if(busy)cancelLoggerAutoConfig();}
+String loggerAutoConfigStatusJson(){
+  DynamicJsonDocument doc(6144);
+  if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+  doc["state"]=autoconfig::stateName(autoConfigPolicy.state);
+  JsonArray list=doc.createNestedArray("candidates");
+  for(const auto& ip:autoConfigCandidates)list.add(ip);
+  if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(millis()-autoConfigPolicy.lastScan())/1000;
+  else doc["last_scan_s_ago"]=nullptr;
+  doc["ip_changes"]=autoConfigPolicy.ipChanges;doc["last_error"]=autoConfigLastError;
+  if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
+  String out;serializeJson(doc,out);return out;
+}
+void autoConfigTask(void* pvParameters){
+  (void)pvParameters;DiscoveryGate::begin(120000);vTaskDelay(pdMS_TO_TICKS(250));
+  const bool locked=transportMutex&&xSemaphoreTake(transportMutex,pdMS_TO_TICKS(20000))==pdTRUE;
+  if(!locked){
+    if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+    autoConfigLastError="Транспорт занят; поиск отменён";autoConfigPolicy.failed();
+    autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
+    if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
+    DiscoveryGate::end();vTaskDelete(nullptr);return;
+  }
+  const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask(),gateway=WiFi.gatewayIP();
+  std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
+      local.toString(),mask.toString(),gateway.toString(),&autoConfigCancelRequested);
+  const uint32_t loggerSn=config.getInverterSN();
+  if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+  autoConfigCandidates=candidates;
+  if(autoConfigCancelRequested||autoConfigOtaBusy){
+    autoConfigLastError="Поиск отменён (OTA или запрос отмены)";autoConfigPolicy.failed();
+  }else if(candidates.empty()){
+    autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
+  }else if(loggerSn==0){
+    autoConfigLastError="Введите 10-значный SN логгера с наклейки";autoConfigPolicy.candidatesFound(candidates.size(),0);
+  }else{
+    autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
+    xSemaphoreGive(autoConfigMutex);
+    bool configured=false;bool verifiedNoChange=false;String lastReason="V5/Modbus identity check failed";
+    for(const String& ip:candidates){
+      DiscoveryGate::begin(120000);
+      if(autoConfigCancelRequested||autoConfigOtaBusy)break;
+      SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
+      candidate.setTimeout(5000);candidate.setReadOnly(true);
+      uint16_t regs[8]={0};
+      if(!candidate.readHoldingRegisters(0,8,regs,8)){
+        lastReason=candidate.getLastError();
+        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
+      }
+      autoconfig::CandidateCheck identity;
+      identity.ip=std::string(ip.c_str());
+      identity.loggerSn=candidate.getSerial();
+      identity.tcpOpen=true;
+      identity.v5FrameValid=true; // readHoldingRegisters returned only after a valid V5 frame and matching header SN.
+      identity.modbusCrcValid=true; // Modbus FC03 payload CRC was validated by SolarmanV5Transport.
+      if(!autoconfig::validLoggerCandidate(identity,loggerSn)){
+        lastReason="V5 logger serial/CRC validation failed";
+        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());
+        continue;
+      }
+      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
+        lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
+        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
+        verifiedNoChange=true;break;
+      }
+      Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
+      if(!config.save(updated)){
+        lastReason="config save failed";
+        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
+      }
+      const bool applied=transport.setInverterIP(ip);
+      if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
+      RuntimeStats::noteDiscovery(true,ip,loggerSn,"verified Solarman V5 + Modbus CRC");
+      Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
+          ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
+      xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+      autoConfigPolicy.configured(changed);
+      autoConfigLastError=applied?"":"IP verified and saved; transport reconnect pending";
+      configured=true;xSemaphoreGive(autoConfigMutex);break;
+    }
+    if(!configured){
+      xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+      autoConfigLastError=autoConfigCancelRequested?"Поиск отменён":lastReason;
+      if(verifiedNoChange)autoConfigPolicy.verifiedButUnchanged();else autoConfigPolicy.failed();
+      xSemaphoreGive(autoConfigMutex);
+    }
+    xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
+  }
+  autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
+  if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
+  xSemaphoreGive(transportMutex);DiscoveryGate::end();vTaskDelete(nullptr);
 }
 
 // ============================================================================

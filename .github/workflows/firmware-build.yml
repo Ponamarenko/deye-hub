@@ -36,6 +36,10 @@ jobs:
         run: pio run -e esp32-s3-supermini
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
+      - name: Run auto configuration g++ tests
+        run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
+      - name: Validate host TCP scanner script
+        run: python -m py_compile tools/scan8899.py
       - name: Upload firmware build artifact
         if: success()
         uses: actions/upload-artifact@v4

@@ -73,6 +73,7 @@ void ConfigManager::setDefaults() {
   config["inverter_model"] = "legacy_map";
   config["protocol_version"] = 0;
   config["inverter_ip"] = "";
+  config["inverter_auto"] = true;
   config["inverter_sn"] = 0;
   config["modbus_slave_id"] = 1;
   config["rs485_baud"] = 9600;
@@ -168,6 +169,7 @@ bool ConfigManager::load() {
     config["inverter_model"] = oldProfile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (oldProfile == "identity_only" ? "unknown_model" : "legacy_map");
   }
   // --- ИСПРАВЛЕНИЕ: миграция inverter_sn в строку ---
+  if (config["inverter_auto"].isNull()) config["inverter_auto"] = true;
   if (config["inverter_sn"].isNull()) {
     Serial.println("ConfigManager::load: inverter_sn is null, setting to \"\"");
     config["inverter_sn"] = "";
@@ -265,6 +267,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["inverter_model"] = cfg.inverter_model;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
+  doc["inverter_auto"] = cfg.inverter_auto;
   // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
   doc["inverter_sn"] = String(cfg.inverter_sn);
   // --- Конец исправления ---
@@ -344,6 +347,7 @@ Config ConfigManager::get() const {
   cfg.inverter_model = config["inverter_model"] | "legacy_map";
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
+  cfg.inverter_auto = config["inverter_auto"] | true;
   // --- ИСПРАВЛЕНИЕ: читаем inverter_sn как строку и парсим через strtoul ---
   String sn_str = config["inverter_sn"] | "";
   if (sn_str.length() > 0) {
