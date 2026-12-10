@@ -10,7 +10,7 @@ def main():
     args=ap.parse_args()
     try:
         local=ipaddress.ip_address(args.local_ip)
-        if not isinstance(local,ipaddress.IPv4Address) or not local.is_private: raise ValueError('local address must be RFC1918 IPv4')
+        if not isinstance(local,ipaddress.IPv4Address) or not (local in ipaddress.ip_network('10.0.0.0/8') or local in ipaddress.ip_network('172.16.0.0/12') or local in ipaddress.ip_network('192.168.0.0/16')): raise ValueError('local address must be RFC1918 IPv4')
         net=ipaddress.ip_network(str(local)+'/24',strict=False)
         gateway=ipaddress.ip_address(args.gateway) if args.gateway else None
         hosts=[str(ip) for ip in net.hosts() if ip!=local and ip!=gateway]
