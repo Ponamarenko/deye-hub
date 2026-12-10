@@ -3,11 +3,12 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <errno.h>
 #include "SubnetScanPlan.h"
 
 namespace autoconfig {
 inline bool resourceSocketError(int e) {
-  return e==23 /* ENFILE */ || e==24 /* EMFILE */ || e==12 /* ENOMEM */ || e==105 /* ENOBUFS */;
+  return e==ENFILE || e==EMFILE || e==ENOMEM || e==ENOBUFS;
 }
 inline int initialScanBatch() { return 4; }
 inline int nextScanBatchAfterPressure(int current) { return current>1 ? std::max(1,current/2) : 1; }
