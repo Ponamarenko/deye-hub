@@ -2,17 +2,30 @@ name: ESP32-S3 OTA release
 
 on:
   create:
+  push:
+    tags:
+      - "v*-firmware*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (for example v1.4.3-firmware)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.ref_type == 'branch' && startsWith(github.ref, 'refs/heads/release/')
+    if: github.event_name != 'create' || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-firmware'))
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - name: Checkout
+      - name: Checkout release source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -31,8 +44,8 @@ jobs:
       - name: Publish OTA firmware
         uses: softprops/action-gh-release@v2
         with:
-          name: "Deye Hub v1.4.0"
-          tag_name: v1.4.0-firmware
+          name: "Deye Hub ${{ env.RELEASE_TAG }}"
+          tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
