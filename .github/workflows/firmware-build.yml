@@ -38,8 +38,16 @@ jobs:
         working-directory: firmware
         shell: bash
         run: |
-          echo "=== LWIP socket config from generated PlatformIO build ==="
-          grep -Rns --include='sdkconfig.h' --include='sdkconfig' -E 'CONFIG_LWIP_MAX_SOCKETS|CONFIG_LWIP_MAX_ACTIVE_TCP|CONFIG_LWIP_MAX_LISTENING_TCP' .pio || echo "LWIP_MAX_SOCKETS_NOT_FOUND"
+          echo "=== LWIP socket config from generated PlatformIO build and installed ESP32-S3 framework ==="
+          found=0
+          for root in .pio "$HOME/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3"; do
+            if [ -d "$root" ]; then
+              while IFS= read -r -d '' file; do
+                if grep -nH -E 'CONFIG_LWIP_MAX_SOCKETS|CONFIG_LWIP_MAX_ACTIVE_TCP|CONFIG_LWIP_MAX_LISTENING_TCP' "$file"; then found=1; fi
+              done < <(find "$root" -type f \( -name 'sdkconfig.h' -o -name 'sdkconfig' -o -name 'lwipopts.h' \) -print0)
+            fi
+          done
+          if [ "$found" -eq 0 ]; then echo "LWIP_MAX_SOCKETS_NOT_FOUND"; fi
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
       - name: Run auto configuration g++ tests
