@@ -601,7 +601,8 @@ void autoConfigTask(void* pvParameters){
   }else if(candidates.empty()){
     autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
   }else if(loggerSn==0){
-    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);\n    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\\n",(unsigned)candidates.size());
+    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);
+    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\n",(unsigned)candidates.size());
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
