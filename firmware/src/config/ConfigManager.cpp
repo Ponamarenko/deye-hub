@@ -70,6 +70,7 @@ void ConfigManager::setDefaults() {
   config["wifi_password"] = "";
   config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   config["inverter_profile"] = "deye_single_phase_hybrid_legacy_candidate";
+  config["inverter_model"] = "legacy_map";
   config["protocol_version"] = 0;
   config["inverter_ip"] = "";
   config["inverter_sn"] = 0;
@@ -162,6 +163,10 @@ bool ConfigManager::load() {
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
   if (config["protocol_version"].isNull()) config["protocol_version"] = 0;
   if (config["inverter_profile"].isNull()) config["inverter_profile"] = "deye_single_phase_hybrid_legacy_candidate";
+  if (config["inverter_model"].isNull()) {
+    const String oldProfile = config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate";
+    config["inverter_model"] = oldProfile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (oldProfile == "identity_only" ? "unknown_model" : "legacy_map");
+  }
   // --- ИСПРАВЛЕНИЕ: миграция inverter_sn в строку ---
   if (config["inverter_sn"].isNull()) {
     Serial.println("ConfigManager::load: inverter_sn is null, setting to \"\"");
@@ -257,6 +262,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
   doc["inverter_profile"] = cfg.inverter_profile;
+  doc["inverter_model"] = cfg.inverter_model;
   doc["protocol_version"] = cfg.protocol_version;
   doc["inverter_ip"] = cfg.inverter_ip;
   // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
@@ -335,6 +341,7 @@ Config ConfigManager::get() const {
   cfg.wifi_password = config["wifi_password"] | "";
   cfg.transport_mode = TransportMode(config["transport_mode"] | TRANSPORT_WIFI_SOLARMAN);
   cfg.inverter_profile = config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate";
+  cfg.inverter_model = config["inverter_model"] | "legacy_map";
   cfg.protocol_version = config["protocol_version"] | 0;
   cfg.inverter_ip = config["inverter_ip"] | "";
   // --- ИСПРАВЛЕНИЕ: читаем inverter_sn как строку и парсим через strtoul ---
