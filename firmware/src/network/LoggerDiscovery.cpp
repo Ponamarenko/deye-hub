@@ -164,6 +164,7 @@ void discoverYzVersion(std::vector<Result>& out) {
   udp.write((const uint8_t*)"AT+YZVER", 8);
   udp.endPacket();
   Serial.printf("LoggerDiscovery: sent AT+YZVER to UDP %u\n", (unsigned)YZ_VERSION_PORT);
+  std::vector<Result> candidates;
   const uint32_t started = millis();
   while (millis() - started < YZ_VERSION_WINDOW_MS) {
     int packetSize = udp.parsePacket();
@@ -197,6 +198,16 @@ void discoverYzVersion(std::vector<Result>& out) {
     }
   }
   udp.stop();
+  // Collect all broadcast replies before making any blocking HTTP identity checks.
+  // Otherwise the first slow status page could hide other loggers in the same LAN.
+  for (auto& candidate : candidates) {
+    candidate.identityVerified = verifyStatusPage(candidate, true);
+    Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\\n",
+                  candidate.ip.c_str(), candidate.version.c_str(),
+                  candidate.identityVerified ? "verified" : "unverified",
+                  candidate.mac.c_str(), (unsigned)candidate.sn);
+    out.push_back(candidate);
+  }
 }
 
 // Non-blocking connect to one host. Returns the socket, or -1 when the host
