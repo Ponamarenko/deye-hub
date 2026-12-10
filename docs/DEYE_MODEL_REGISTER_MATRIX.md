@@ -87,7 +87,7 @@ addresses for three-phase devices.
 | Battery power | 590 | 0x024E | S16 ×1 W (LV) / ×10 W (HV) | |
 | Battery current | 591 (and secondary 594) | 0x024F (0x0252) | S16 ×0.01 A | |
 | Grid L1/L2/L3 voltage | 598–600 | 0x0256–0x0258 | U16 ×0.1 V | |
-| Grid frequency | 609 | 0x0261 | U16 (see YAML scale) | |
+| Grid frequency | 609 | 0x0261 | U16 ×0.01 Hz | |
 | Grid total power | 625 + 690 | 0x0271 + 0x02B2 | S16 pair / rule 4 | Multi-register signed composition; use YAML decoder |
 | PV1–PV4 power | 672–675 | 0x02A0–0x02A3 | U16 ×1 W (LV) / ×10 W (HV) | |
 | PV5–PV8 power | 727–730 | 0x02D7–0x02DA | U16 ×1/×10 W | Only models with these MPPTs |
