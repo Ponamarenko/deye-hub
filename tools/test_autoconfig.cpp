@@ -1,5 +1,6 @@
 #include "../firmware/include/AutoConfigPolicy.h"
 #include "../firmware/include/SubnetScanPlan.h"
+#include "../firmware/include/LoggerIdentity.h"
 #include <cassert>
 #include <iostream>
 #include <algorithm>
@@ -22,12 +23,18 @@ static void subnetTests(){
   std::cout<<"subnet: /24, wide mask, narrow mask, RFC1918 and exclusions PASS\n";
 }
 static void candidateTests(){
-  int verified=0; std::vector<int> candidates={1,2};
-  for(int c:candidates) if(c==1) ++verified;
-  assert(verified==1); // invalid logger SN is ignored
-  assert(candidates.size()==2);
-  assert(std::vector<int>{}.empty());
-  std::cout<<"candidates: zero, one, two; wrong logger SN ignored PASS\n";
+  CandidateCheck good{"192.168.25.14",3576343262u,true,true,true,"2507245705"};
+  CandidateCheck wrongSn{"192.168.25.15",1234567890u,true,true,true,"1111111111"};
+  CandidateCheck badCrc{"192.168.25.16",3576343262u,true,true,false,"2507245705"};
+  assert(selectVerifiedCandidates({},3576343262u).empty());
+  assert(selectVerifiedCandidates({good},3576343262u).size()==1);
+  assert(selectVerifiedCandidates({good,wrongSn,good},3576343262u).size()==2);
+  assert(selectVerifiedCandidates({good},0).empty());
+  assert(!validLoggerCandidate(wrongSn,3576343262u));
+  assert(!validLoggerCandidate(badCrc,3576343262u));
+  uint16_t regs[8]={0,0,0,0x3235,0x3037,0x3234,0x3537,0x3035};
+  assert(inverterSerialFromRegisters(regs)=="2507245705");
+  std::cout<<"candidates: zero, one, two; wrong logger SN and CRC ignored; inverter ASCII serial PASS\\n";
 }
 static void policyTests(){
   AutoConfigPolicy p;
