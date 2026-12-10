@@ -445,7 +445,7 @@ async function discoverLogger(){
       await new Promise(resolve=>setTimeout(resolve,1000));
       const r=await fetch('/api/discover/all',{cache:'no-store'}),d=await r.json();
       const state=d.state||'idle';
-      msg.textContent='Состояние: '+state+'; кандидаты: '+((d.candidates||[]).join(', ')||'пока нет');
+      msg.textContent='Состояние: '+state+'; проверено '+(d.scanned||0)+'/'+(d.total||0)+'; пачка '+(d.batch_size||0)+'; socket_errors '+(d.socket_errors||0)+'; кандидаты: '+((d.candidate_ips||[]).join(', ')||'пока нет');
       if(state!=='scanning'&&state!=='verifying'){
         if(state==='need_sn')msg.textContent+=' — введите SN логгера с наклейки (10 цифр). IP не изменён.';
         else if(state==='configured')msg.textContent+=' — IP подтверждён по Solarman V5 и сохранён.';
