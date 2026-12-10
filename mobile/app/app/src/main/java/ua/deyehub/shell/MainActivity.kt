@@ -101,5 +101,30 @@ class MainActivity : Activity() {
                 JSONObject().put("error", e.javaClass.simpleName + ": " + (e.message ?: "")).toString()
             }
         }
+
+        /**
+         * One POST request (no body). Returns the response body, or {"error": "..."}.
+         */
+        @JavascriptInterface
+        fun httpPost(path: String): String {
+            val base = getBaseUrl()
+            val url = if (path.startsWith("http")) path else base + path
+            return try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 8000
+                    requestMethod = "POST"
+                    doOutput = false
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                if (code in 200..299) body
+                else JSONObject().put("error", "HTTP $code").put("body", body).toString()
+            } catch (e: Exception) {
+                JSONObject().put("error", e.javaClass.simpleName + ": " + (e.message ?: "")).toString()
+            }
+        }
     }
 }

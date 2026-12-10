@@ -339,5 +339,210 @@ el("save").addEventListener("click", () => {
   tick();
 });
 
+// ---- Expert / developer menus -------------------------------------------
+
+function storageGet(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) {}
+}
+
+const EXPERT_PASS = "5555";
+const DEV_PASS = "5552";
+const MAX_ATTEMPTS = 5;
+const LOCK_MS = 30000;
+
+function gateState(role) {
+  return {
+    attempts: parseInt(storageGet(role + "_attempts", "0"), 10) || 0,
+    lockUntil: parseInt(storageGet(role + "_lock_until", "0"), 10) || 0,
+    unlocked: storageGet(role + "_unlocked", "") === "true"
+  };
+}
+
+function setGate(role, patch) {
+  if (patch.attempts !== undefined) storageSet(role + "_attempts", String(patch.attempts));
+  if (patch.lockUntil !== undefined) storageSet(role + "_lock_until", String(patch.lockUntil));
+  if (patch.unlocked !== undefined) storageSet(role + "_unlocked", patch.unlocked ? "true" : "false");
+}
+
+function tryPassword(role, password, pass, onSuccess) {
+  const st = gateState(role);
+  const now = Date.now();
+  if (now < st.lockUntil) {
+    const sec = Math.ceil((st.lockUntil - now) / 1000);
+    return { ok: false, text: "Зачекайте " + sec + " с." };
+  }
+  if (password === pass) {
+    setGate(role, { attempts: 0, lockUntil: 0, unlocked: true });
+    onSuccess();
+    return { ok: true };
+  }
+  const attempts = st.attempts + 1;
+  if (attempts >= MAX_ATTEMPTS) {
+    setGate(role, { attempts: 0, lockUntil: now + LOCK_MS });
+    return { ok: false, text: "Неправильний пароль. Після 5 спроб зачекай 30 секунд." };
+  }
+  setGate(role, { attempts: attempts });
+  return { ok: false, text: "Неправильний пароль." };
+}
+
+// Expert password dialog
+const expertBtn = el("expertBtn");
+const expertPasswordDialog = el("expertPasswordDialog");
+const expertDialog = el("expertDialog");
+const devBtn = el("devBtn");
+const devDialog = el("devDialog");
+
+let expertAuthPending = false;
+
+function openExpertPassword() {
+  const st = gateState("expert");
+  if (st.unlocked) { openExpertDialog(); return; }
+  el("expertPassword").value = "";
+  el("expertPasswordError").textContent = "";
+  if (!expertPasswordDialog.open) expertPasswordDialog.showModal();
+  el("expertPassword").focus();
+}
+
+expertBtn.addEventListener("click", openExpertPassword);
+
+document.getElementById("expertPasswordForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (expertAuthPending) return;
+  const password = el("expertPassword").value;
+  if (!password) return;
+  expertAuthPending = true;
+  el("unlockExpert").disabled = true;
+  el("expertPassword").value = "";
+  const res = tryPassword("expert", password, EXPERT_PASS, () => {
+    expertPasswordDialog.close();
+    openExpertDialog();
+  });
+  expertAuthPending = false;
+  el("unlockExpert").disabled = false;
+  if (!res.ok) {
+    el("expertPasswordError").textContent = res.text || "Неправильний пароль";
+    el("expertPassword").focus();
+  }
+});
+
+document.getElementById("closeExpertPassword").addEventListener("click", () => expertPasswordDialog.close());
+expertPasswordDialog.addEventListener("cancel", (e) => { e.preventDefault(); expertPasswordDialog.close(); });
+
+function openExpertDialog() {
+  if (!expertDialog.open) expertDialog.showModal();
+  loadExpertSettings();
+}
+
+document.getElementById("closeExpert").addEventListener("click", () => expertDialog.close());
+expertDialog.addEventListener("cancel", (e) => { e.preventDefault(); expertDialog.close(); });
+
+document.getElementById("expertRefresh").addEventListener("click", () => {
+  if (!bridge) return;
+  try { bridge.httpPost("/api/settings/refresh"); } catch (e) {}
+  el("expertStatus").textContent = "Читання...";
+  setTimeout(loadExpertSettings, 5000);
+});
+
+function loadExpertSettings() {
+  if (!bridge) {
+    el("expertFields").textContent = "Міст Android недоступний.";
+    return;
+  }
+  try {
+    const data = JSON.parse(bridge.httpGet("/api/settings"));
+    const fields = el("expertFields");
+    fields.replaceChildren();
+    if (!data.available) {
+      fields.textContent = "Налаштування ще не прочитані. Натисніть «Оновити».";
+      el("expertStatus").textContent = "Немає даних";
+      return;
+    }
+    if (data.settings) {
+      for (const [k, v] of Object.entries(data.settings)) {
+        const row = document.createElement("div");
+        row.className = "expert-row";
+        const key = document.createElement("span");
+        key.className = "expert-key";
+        key.textContent = k;
+        const val = document.createElement("span");
+        val.className = "expert-val";
+        val.textContent = (v === null || v === undefined) ? "—" : String(v);
+        row.appendChild(key);
+        row.appendChild(val);
+        fields.appendChild(row);
+      }
+    }
+    el("expertStatus").textContent = data.age_sec >= 0 ? ("Прочитано " + data.age_sec + " с тому") : "—";
+    el("expertProfile").textContent = "Профіль: " + (data.read_only ? "тільки читання" : "запис дозволено") +
+      (data.local_lock ? " · локальне блокування" : "");
+  } catch (e) {
+    el("expertFields").textContent = "Помилка: " + e;
+  }
+}
+
+// Developer dialog
+const devPasswordDialog = el("devPasswordDialog");
+let devAuthPending = false;
+
+function openDevPassword() {
+  const st = gateState("dev");
+  if (st.unlocked) { openDevDialog(); return; }
+  el("devPassword").value = "";
+  el("devPasswordError").textContent = "";
+  if (!devPasswordDialog.open) devPasswordDialog.showModal();
+  el("devPassword").focus();
+}
+
+devBtn.addEventListener("click", openDevPassword);
+
+document.getElementById("devPasswordForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (devAuthPending) return;
+  const password = el("devPassword").value;
+  if (!password) return;
+  devAuthPending = true;
+  el("unlockDev").disabled = true;
+  el("devPassword").value = "";
+  const res = tryPassword("dev", password, DEV_PASS, () => {
+    devPasswordDialog.close();
+    openDevDialog();
+  });
+  devAuthPending = false;
+  el("unlockDev").disabled = false;
+  if (!res.ok) {
+    el("devPasswordError").textContent = res.text || "Неправильний пароль";
+    el("devPassword").focus();
+  }
+});
+
+document.getElementById("closeDevPassword").addEventListener("click", () => devPasswordDialog.close());
+devPasswordDialog.addEventListener("cancel", (e) => { e.preventDefault(); devPasswordDialog.close(); });
+
+function openDevDialog() {
+  const info = el("devInfo");
+  info.replaceChildren();
+  const base = bridge ? bridge.getBaseUrl() : "—";
+  const rows = [
+    ["Адреса плати", base],
+    ["Стан інвертора", el("state").textContent],
+    ["Дані", el("meta").textContent],
+    ["Версія додатку", "0.3.1"]
+  ];
+  for (const [k, v] of rows) {
+    const div = document.createElement("div");
+    const a = document.createElement("span"); a.textContent = k;
+    const b = document.createElement("span"); b.textContent = v;
+    div.appendChild(a); div.appendChild(b);
+    info.appendChild(div);
+  }
+  if (!devDialog.open) devDialog.showModal();
+}
+
+document.getElementById("closeDev").addEventListener("click", () => devDialog.close());
+devDialog.addEventListener("cancel", (e) => { e.preventDefault(); devDialog.close(); });
+
 mountCard();
 tick();

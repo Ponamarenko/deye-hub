@@ -13,7 +13,11 @@
     <h1>Deye Hub</h1>
     <span id="state" class="state">—</span>
   </div>
-  <button id="settings" type="button" class="icon" aria-label="Адрес платы">⚙</button>
+  <div class="header-actions">
+    <button id="expertBtn" type="button" class="icon" aria-label="Експерт">Е</button>
+    <button id="devBtn" type="button" class="icon" aria-label="Розробникам">Р</button>
+    <button id="settings" type="button" class="icon" aria-label="Адрес платы">⚙</button>
+  </div>
 </header>
 
 <section id="setup" class="setup" hidden>
@@ -79,6 +83,53 @@
 
   <p id="meta" class="meta">Нет данных</p>
 </main>
+
+<dialog id="expertPasswordDialog" class="dlg">
+  <form id="expertPasswordForm" method="dialog">
+    <h2>Експерт</h2>
+    <p class="hint">Введіть пароль для доступу до читання налаштувань інвертора.</p>
+    <input id="expertPassword" type="password" inputmode="numeric" autocomplete="off" placeholder="Пароль">
+    <p id="expertPasswordError" class="error"></p>
+    <div class="row">
+      <button id="unlockExpert" type="submit" class="primary">Відкрити</button>
+      <button id="closeExpertPassword" type="button">Скасувати</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="devPasswordDialog" class="dlg">
+  <form id="devPasswordForm" method="dialog">
+    <h2>Розробникам</h2>
+    <p class="hint">Введіть пароль для доступу до налагоджувальних даних.</p>
+    <input id="devPassword" type="password" inputmode="numeric" autocomplete="off" placeholder="Пароль">
+    <p id="devPasswordError" class="error"></p>
+    <div class="row">
+      <button id="unlockDev" type="submit" class="primary">Відкрити</button>
+      <button id="closeDevPassword" type="button">Скасувати</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="expertDialog" class="dlg dlg-wide">
+  <div class="dlg-head">
+    <h2>Читання налаштувань інвертора</h2>
+    <button id="closeExpert" type="button" class="icon">×</button>
+  </div>
+  <p id="expertProfile" class="hint">Підключіть інвертор, щоб визначити профіль.</p>
+  <p id="expertStatus" class="hint">—</p>
+  <div id="expertFields" class="expert-fields"></div>
+  <div class="row">
+    <button id="expertRefresh" type="button" class="primary">Оновити</button>
+  </div>
+</dialog>
+
+<dialog id="devDialog" class="dlg dlg-wide">
+  <div class="dlg-head">
+    <h2>Розробникам</h2>
+    <button id="closeDev" type="button" class="icon">×</button>
+  </div>
+  <div id="devInfo" class="dev-info"></div>
+</dialog>
 
 <script type="module" src="card.js"></script>
 <script type="module" src="app.js"></script>

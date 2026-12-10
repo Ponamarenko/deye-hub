@@ -829,6 +829,8 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
+  server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
+  server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
   server.on("/ota", HTTP_GET, [this]() { handleOTA(); });
   server.on("/ota", HTTP_POST, [this]() { handleOTAResult(); }, [this]() { handleOTAUpload(); });
   // /update is the same upload endpoint under the old name.

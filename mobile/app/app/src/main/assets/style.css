@@ -25,6 +25,60 @@ header {
   padding: 14px 2px 10px;
 }
 
+.header-actions { display: flex; gap: 6px; }
+
+.dlg {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  padding: 16px;
+  width: min(92vw, 460px);
+}
+
+.dlg::backdrop { background: rgba(0,0,0,.5); }
+
+.dlg-wide { width: min(92vw, 560px); }
+
+.dlg h2 { margin: 0 0 8px; font-size: 16px; }
+
+.dlg .row { display: flex; gap: 8px; margin-top: 10px; }
+
+.dlg input[type="password"] {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #11151a;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.error { color: #ff6b6b; font-size: 12px; min-height: 1em; margin: 6px 0 0; }
+
+.expert-fields { margin: 10px 0; max-height: 50vh; overflow: auto; }
+
+.expert-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.expert-row:last-child { border-bottom: 0; }
+
+.expert-key { color: var(--dim); }
+
+.expert-val { font-variant-numeric: tabular-nums; }
+
+.dev-info { font-size: 13px; line-height: 1.6; }
+
+.dev-info div { display: flex; justify-content: space-between; gap: 8px; }
+
+.dev-info span:first-child { color: var(--dim); }
+
 .brand { display: flex; align-items: baseline; gap: 10px; }
 
 h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }

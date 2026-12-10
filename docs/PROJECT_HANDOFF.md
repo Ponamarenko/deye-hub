@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.8 prepared: flat `/api/live` field layer for the map card)
+Last updated: 2026-12-10 (v1.4.10 + android-shell 0.4.0: меню Експерт/Розробникам)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -63,6 +63,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-10 — v1.4.10 + android-shell 0.4.0: меню Експерт/Розробникам
+
+- Прошивка: зарегистрированы `GET /api/settings` и `POST /api/settings/refresh` в `WebServer::begin()`; версия 1.4.10. Чтение настроек по-прежнему отключено для семейного профиля (политика).
+- Приложение: добавлены кнопки «Е» и «Р» в шапку. Пароли 5555 и 5552, 5 попыток, блок 30 000 мс, хранение разблокировки в `localStorage`.
+- «Експерт» открывает экран чтения настроек через `/api/settings` (только чтение). «Розробникам» показывает отладочную информацию.
+- В мост `Shell` добавлен `httpPost`. `versionName` = `0.4.0`, `versionCode` = `5`.
+- Сборка: PlatformIO SUCCESS, host-тесты SUCCESS, `assembleDebug` SUCCESS. На телефоне и плате не проверено.
 
 ### 2026-12-10 — android-shell 0.3.1: проект приложения в `mobile/app`
 
