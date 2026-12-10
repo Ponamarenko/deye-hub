@@ -21,6 +21,8 @@ private:
   bool otaSuccess = false;
   bool otaFailed = false;
   String otaError;
+  File caUploadFile;
+  bool caUploadValid = false;
   size_t otaWritten = 0;
   
   // HTML template stored in flash
@@ -31,6 +33,7 @@ private:
   void handleRoot();
   void handleConfig();
   void handleSave();
+  void handleCloudCaUpload();
   void handleScan();
   void handleReboot();
   void handleNotFound();
