@@ -170,14 +170,11 @@ bool hasBasicChallenge(const String& response) {
 }
 
 bool verifyStatusPage(Result& result, bool useFactoryAuth) {
-  // Some LSW5 firmware exposes the identity variables on /index_cn.html,
-  // while /status.html may be absent or contain only a redirect/login shell.
-  // Try the dedicated status endpoint first, then the UI page and root.
   const char* paths[] = {"/status.html", "/index_cn.html", "/"};
   for (const char* path : paths) {
     String response = requestStatusPage(result.ip, path, useFactoryAuth);
-    // Never send factory credentials to an arbitrary TCP/8899 host unless
-    // that same host explicitly requested HTTP Basic authentication.
+    // For unconfigured TCP candidates, credentials are sent only after an
+    // explicit Basic challenge from that same host and path.
     if (!useFactoryAuth && hasBasicChallenge(response)) {
       response = requestStatusPage(result.ip, path, true);
     }

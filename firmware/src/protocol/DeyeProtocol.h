@@ -34,7 +34,6 @@ private:
   bool havePvTotal = false;
   bool haveAlarms = false;
 
-  // Slow read-only counters for the SG02LP1 family candidate profile.
   uint16_t cachedSg02PvTotal[2];
   uint16_t cachedSg02Meters[17];
   uint16_t cachedSg02BatteryTemp = 0;
