@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <WiFiClient.h>
 #include <lwip/sockets.h>
 
 namespace LoggerDiscovery {
@@ -424,6 +425,10 @@ std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
 
   bool any = false;
   for (auto& e : out) if (e.found) { any = true; break; }
+  if (!any) {
+    discoverYzVersion(out);
+    for (auto& e : out) if (e.found) { any = true; break; }
+  }
   if (!any) {
     out.clear();
     sweptHosts = 0;
