@@ -441,7 +441,7 @@ async function discoverLogger(){
     const start=await fetch('/api/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({logger_sn:sn}),cache:'no-store'});
     const accepted=await start.json();
     if(!start.ok){msg.textContent=accepted.message||'Поиск не запущен.';btn.disabled=false;btn.textContent='Найти логгер';return;}
-    for(let i=0;i<35;i++){
+    for(let i=0;i<65;i++){
       await new Promise(resolve=>setTimeout(resolve,1000));
       const r=await fetch('/api/discover/all',{cache:'no-store'}),d=await r.json();
       const state=d.state||'idle';
