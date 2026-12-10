@@ -69,13 +69,13 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
       if(fd<0) {
         if(diag)diag->socketErrors++;
         if(pressureError(err)) {
-          retry=true; retryAt=next; batch=autoconfig::nextScanBatchAfterPressure(batch);
+          retry=true; retryAt=batchStart; batch=autoconfig::nextScanBatchAfterPressure(batch);
           Serial.printf("AutoConfig stage=socket_pressure errno=%d batch=%d retry=%s\n",err,batch,autoconfig::formatIPv4(ip).c_str());
           break;
         }
         ++next;
         if(diag)diag->scanned++;
-        ++cleanStreak;
+        cleanStreak=0;
         if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling); cleanStreak=0; }
         continue;
       }
@@ -103,7 +103,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     }
     if(resource) {
       if(diag)diag->socketErrors++;
-      retryAt=batchStart+resourceIndex;
+      retryAt=batchStart;
       closeBatch(pending,n);
       next=retryAt; batch=autoconfig::nextScanBatchAfterPressure(batch);
       Serial.printf("AutoConfig stage=connect_pressure errno=%d batch=%d retry=%s\n",resourceErr,batch,autoconfig::formatIPv4(hosts[retryAt]).c_str());
