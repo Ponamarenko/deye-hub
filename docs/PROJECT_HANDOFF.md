@@ -159,3 +159,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Merged OTA workflow repair (PR #5, `2ffd8e8`).
 - Successfully published release `v1.4.3-firmware-r1` with `firmware.bin` and SHA-256 checksum.
 - Hardware installation and physical validation remain pending.
+
+
+### 2026-12-10 — v1.4.9: дополнительная совместимость HTTP-идентификации LSW5
+
+- После сообщения владельца, что веб-интерфейс LSW5 открывается без запроса пароля, Basic Auth не считается доказанной причиной.
+- HTTP-клиент запрашивает несжатый HTML, лимит ответа увеличен до 24 KiB, парсер принимает JS-присваивание и свойства объекта/JSON.
+- Подтверждение выполняется только по фактически извлечённому SN; известные данные владельца не подставляются.
