@@ -53,7 +53,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
       if(fd<0) continue;
       fds[n]=fd; ips[n]=ip; ++n;
     }
-    if(n==0) break;
+    if(n==0) { esp_task_wdt_reset(); vTaskDelay(1); continue; }
     fd_set writable; FD_ZERO(&writable); int maxFd=-1;
     for(int i=0;i<n;i++){FD_SET(fds[i],&writable);if(fds[i]>maxFd)maxFd=fds[i];}
     timeval tv{}; tv.tv_sec=0; tv.tv_usec=CONNECT_TIMEOUT_MS*1000;
