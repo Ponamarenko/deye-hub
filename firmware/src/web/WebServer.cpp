@@ -159,7 +159,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
           </div>
           <button type="button" class="btn-secondary" id="discoverBtn" onclick="discoverLogger()">Найти логгер в сети</button>
-          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 15 секунд.</div>
+          <div class="help" id="discoverMsg">Сначала спрашивает UDP 48899. У LSW5 (прошивка 5406) этот порт закрыт, тогда плата проверяет порт 8899 на всех адресах подсети. Поиск занимает до 25 секунд.</div>
         </div>
 
         <div id="ble_fields" class="hidden">
@@ -405,7 +405,7 @@ function showTab(name) {
 async function discoverLogger(){
   const btn=document.getElementById('discoverBtn');
   const msg=document.getElementById('discoverMsg');
-  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Ищу логгер: UDP 48899, затем порт 8899 по подсети. До 15 секунд...';
+  btn.disabled=true; btn.textContent='Поиск...'; msg.textContent='Ищу логгер: UDP 48899, затем порт 8899 по подсети. До 25 секунд...';
   try{
     const r=await fetch('/api/discover/all'); const data=await r.json();
     const list=Array.isArray(data) ? data : (data.devices || []);
@@ -1413,7 +1413,7 @@ void WebServerManager::handleApiDiscoverAll() {
     }
   }
 
-  auto all = LoggerDiscovery::discoverAll(5000);
+  auto all = LoggerDiscovery::discoverAll(5000, config.getInverterIP());
   DynamicJsonDocument doc(4096);
   JsonObject root = doc.to<JsonObject>();
   JsonArray arr = root.createNestedArray("devices");
@@ -1423,6 +1423,20 @@ void WebServerManager::handleApiDiscoverAll() {
     o["ip"] = r.ip;
     o["mac"] = r.mac;
     o["sn"] = r.sn;
+  }
+  if (arr.size() == 0) {
+    // The gateway may already poll the configured logger. Some loggers accept
+    // only one TCP client, so the probe is refused: report the address the
+    // board is talking to.
+    RuntimeStats::Snapshot st = RuntimeStats::get();
+    String configured = config.getInverterIP();
+    if (st.transportConnected && !configured.isEmpty()) {
+      JsonObject o = arr.createNestedObject();
+      o["ip"] = configured;
+      o["mac"] = "";
+      o["sn"] = config.getInverterSN();
+      o["note"] = "configured logger in use";
+    }
   }
   if (arr.size() == 0) {
     String err = all.empty() ? String("No result") : all[0].error;

@@ -13,8 +13,15 @@ constexpr uint16_t DATA_PORT = 8899;
 const char* PROBES[] = {"WIFIKIT-214028-READ", "HF-A11ASSISTHREAD"};
 
 // TCP sweep pacing: several sockets connect at once, one select per round.
-constexpr int TCP_BATCH = 6;
-constexpr uint32_t TCP_ROUND_MS = 200;
+// A weak Wi-Fi link (the test board hears the router at -76 dBm) needs more
+// than 200 ms for ARP and the TCP handshake, so one round is longer now.
+constexpr int TCP_BATCH = 8;
+constexpr uint32_t TCP_ROUND_MS = 500;
+constexpr uint32_t TCP_HINT_MS = 1500;
+
+// Sweep counters: they go into the error text, so a field report is useful.
+uint16_t sweptHosts = 0;
+uint8_t openedSockets = 0;
 
 void collectBroadcasts(IPAddress out[2], uint8_t& count) {
   count = 0;
@@ -72,6 +79,10 @@ bool parseReply(const String& line, Result& res) {
 int startConnect(const IPAddress& ip, uint16_t port) {
   int fd = lwip_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (fd < 0) return -1;
+  if (fd >= FD_SETSIZE) {  // select() cannot watch it
+    lwip_close(fd);
+    return -1;
+  }
   lwip_fcntl(fd, F_SETFL, O_NONBLOCK);
 
   sockaddr_in addr;
@@ -92,8 +103,34 @@ int startConnect(const IPAddress& ip, uint16_t port) {
 bool connectOk(int fd) {
   int err = 0;
   socklen_t len = sizeof(err);
-  if (lwip_getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) return false;
-  return err == 0;
+  if (lwip_getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0) {
+    return false;
+  }
+  // SO_ERROR alone is not enough here: ask for the peer address. It fails when
+  // the handshake did not finish.
+  sockaddr_in peer;
+  socklen_t peerLen = sizeof(peer);
+  return lwip_getpeername(fd, (struct sockaddr*)&peer, &peerLen) == 0;
+}
+
+bool selectWritable(int fd, uint32_t timeoutMs) {
+  fd_set set;
+  FD_ZERO(&set);
+  FD_SET(fd, &set);
+  timeval tv;
+  tv.tv_sec = timeoutMs / 1000;
+  tv.tv_usec = (timeoutMs % 1000) * 1000;
+  return lwip_select(fd + 1, nullptr, &set, nullptr, &tv) > 0;
+}
+
+// Connect to one address and wait for the handshake.
+bool probeHost(const IPAddress& ip, uint32_t timeoutMs) {
+  int fd = startConnect(ip, DATA_PORT);
+  if (fd < 0) return false;
+  openedSockets++;
+  bool ok = selectWritable(fd, timeoutMs) && connectOk(fd);
+  lwip_close(fd);
+  return ok;
 }
 
 // The LSW5 with firmware 5406 (and other newer loggers) close UDP 48899, so the
@@ -101,9 +138,24 @@ bool connectOk(int fd) {
 // open, because that is the port used for polling. A TCP connect to 8899 across
 // the local /24 therefore finds them. Six sockets connect at the same time, so
 // a full sweep takes about 8 seconds instead of minutes.
-void sweepTcp(std::vector<Result>& out) {
+void sweepTcp(std::vector<Result>& out, const String& knownIp) {
   IPAddress local = WiFi.localIP();
   if ((uint32_t)local == 0) return;
+
+  // The configured logger goes first: one connect, no subnet walk. The transport
+  // may already hold that address, so this also finds a busy logger without a
+  // full sweep.
+  if (!knownIp.isEmpty()) {
+    IPAddress hint;
+    if (hint.fromString(knownIp) && (uint32_t)hint != 0 && probeHost(hint, TCP_HINT_MS)) {
+      Result r;
+      r.found = true;
+      r.ip = knownIp;
+      Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
+                    knownIp.c_str(), (unsigned)DATA_PORT);
+      out.push_back(r);
+    }
+  }
 
   const uint8_t self = local[3];
   int next = 1;
@@ -115,13 +167,11 @@ void sweepTcp(std::vector<Result>& out) {
     while (n < TCP_BATCH && next <= 254) {
       uint8_t h = (uint8_t)next++;
       if (h == self) continue;
+      sweptHosts++;
       IPAddress ip(local[0], local[1], local[2], h);
       int f = startConnect(ip, DATA_PORT);
       if (f < 0) continue;
-      if (f >= FD_SETSIZE) {  // select() cannot watch it
-        lwip_close(f);
-        continue;
-      }
+      openedSockets++;
       fd[n] = f;
       hostOf[n] = h;
       n++;
@@ -167,7 +217,7 @@ void sweepTcp(std::vector<Result>& out) {
 
 }  // namespace
 
-std::vector<Result> discoverAll(uint32_t timeoutMs) {
+std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
   std::vector<Result> out;
   Result res;
   if (WiFi.status() != WL_CONNECTED) {
@@ -261,20 +311,28 @@ std::vector<Result> discoverAll(uint32_t timeoutMs) {
   for (auto& e : out) if (e.found) { any = true; break; }
   if (!any) {
     out.clear();
+    sweptHosts = 0;
+    openedSockets = 0;
     Serial.println("LoggerDiscovery: no UDP reply, sweeping TCP 8899");
-    sweepTcp(out);
+    sweepTcp(out, knownIp);
+    Serial.printf("LoggerDiscovery: TCP sweep done, %u hosts, %u sockets, %u found\n",
+                  (unsigned)sweptHosts, (unsigned)openedSockets, (unsigned)out.size());
   }
 
   if (out.empty()) {
     Result r;
-    r.error = "No logger answered on UDP 48899 or TCP 8899";
+    char msg[96];
+    snprintf(msg, sizeof(msg),
+             "No logger answered on UDP 48899 or TCP 8899 (%u hosts, %u sockets)",
+             (unsigned)sweptHosts, (unsigned)openedSockets);
+    r.error = msg;
     out.push_back(r);
   }
   return out;
 }
 
-Result discover(uint32_t timeoutMs) {
-  auto all = discoverAll(timeoutMs);
+Result discover(uint32_t timeoutMs, const String& knownIp) {
+  auto all = discoverAll(timeoutMs, knownIp);
   for (auto& r : all) if (r.found) return r;
   Result r;
   r.error = all.empty() ? "No logger answered on UDP 48899 or TCP 8899" : all[0].error;

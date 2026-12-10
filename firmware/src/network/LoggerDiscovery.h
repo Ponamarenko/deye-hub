@@ -21,9 +21,11 @@ struct Result {
 
 // Broadcasts both known probe strings and waits up to timeoutMs for a reply.
 // Must be called with Wi-Fi connected; returns found == false otherwise.
-Result discover(uint32_t timeoutMs = 3000);
+Result discover(uint32_t timeoutMs = 3000, const String& knownIp = String());
 
-// Like discover(), but returns every logger that answered.
-std::vector<Result> discoverAll(uint32_t timeoutMs = 3000);
+// Like discover(), but returns every logger that answered. When knownIp is not
+// empty, that address is checked first (the logger already in the config).
+std::vector<Result> discoverAll(uint32_t timeoutMs = 3000,
+                                const String& knownIp = String());
 
 }  // namespace LoggerDiscovery
