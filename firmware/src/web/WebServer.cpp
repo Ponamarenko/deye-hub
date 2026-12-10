@@ -1937,8 +1937,10 @@ void WebServerManager::handleApiOtaApply() {
   }
 
   String error;
+  setLoggerAutoConfigOtaBusy(true);
   const bool ok = otaApplyUpdate(error);
   if (!ok) {
+    setLoggerAutoConfigOtaBusy(false);
     StaticJsonDocument<192> doc;
     doc["ok"] = false;
     doc["error"] = error.isEmpty() ? String("update failed") : error;
