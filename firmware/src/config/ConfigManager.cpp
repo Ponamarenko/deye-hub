@@ -201,7 +201,7 @@ bool ConfigManager::load() {
       if (correctedSn != static_cast<uint32_t>(parsedSn)) {
         config["inverter_sn"] = String(correctedSn);
         knownLoggerSnCorrected = true;
-        Serial.printf("ConfigManager: corrected known LSW5 SN typo for %s: %lu -> %u\\n",
+        Serial.printf("ConfigManager: corrected known LSW5 SN typo for %s: %lu -> %u\n",
                       loggerIp.c_str(), parsedSn, static_cast<unsigned>(correctedSn));
       }
     }
