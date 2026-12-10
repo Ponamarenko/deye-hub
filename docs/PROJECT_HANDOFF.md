@@ -64,6 +64,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — android-shell 0.1.0: своя оболочка
+
+- Шаг 3 плана: новый каталог `android/` — `WebView` + мост `Shell` (`getBaseUrl`, `setBaseUrl`, `httpGet`) + свой экран на `assets/index.html`.
+- Данные: `GET /api/live` → `fields` (`docs/LIVE_FIELDS.md`), опрос 5 с, `null` показывается как «—».
+- Мост нужен потому, что страница открыта из `file://`: прямой `fetch` к `http://192.168.25.136` запрещён.
+- Вёрстка ТЕХНіКА не подключена. Её мост — другой: десятки методов `window.Native.<имя>`, свои колбэки (`onLoggerSetupState`, `onNotice`, `uiEvent`). Чтобы подключить `card.js`, нужен отдельный слой совместимости и фейковый `hass` (`states`), это следующая работа.
+- Сборка: `cd android && ./gradlew assembleDebug`; JDK 21 + SDK 34 (build-tools 34.0.0) + Gradle 8.11.1. APK 820 385 байт. Запуск на телефоне и связь с платой не проверены.
+- Кэшированный Gradle 8.13 на этой машине падает на старте (`HelpTasksPlugin`), 8.11.1 работает. Не переключайте wrapper на 8.13.
+
 ### 2026-12-10 — v1.4.7 implementation
 
 - Owner reports v1.4.6 installed; PV1/PV2/PV3 remain visible, while logger search still returns unverified candidates at 192.168.25.14 and 192.168.25.1.

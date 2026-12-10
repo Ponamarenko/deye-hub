@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Deye Hub</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Deye Hub</h1>
+    <span id="state" class="state">—</span>
+  </div>
+  <button id="settings" type="button" class="icon" aria-label="Адрес платы">⚙</button>
+</header>
+
+<section id="setup" class="setup" hidden>
+  <label for="base">Адрес платы</label>
+  <input id="base" type="url" inputmode="url" placeholder="http://192.168.25.136">
+  <div class="row">
+    <button id="save" type="button" class="primary">Сохранить</button>
+    <button id="cancel" type="button">Отмена</button>
+  </div>
+  <p class="hint">Адрес платы ESP32-S3 с прошивкой Deye Hub. Порт не нужен, если он 80.</p>
+</section>
+
+<main>
+  <div class="tiles">
+    <article class="tile">
+      <h2>Солнце</h2>
+      <p class="value"><span id="pv_power">—</span><small>Вт</small></p>
+      <p class="sub">Сегодня <span id="pv_energy_today">—</span> кВт·ч · всего <span id="pv_energy_total">—</span> кВт·ч</p>
+    </article>
+
+    <article class="tile">
+      <h2>Батарея</h2>
+      <p class="value"><span id="battery_soc">—</span><small>%</small></p>
+      <p class="sub"><span id="battery_voltage">—</span> В · <span id="battery_power">—</span> Вт · <span id="battery_temperature">—</span> °C</p>
+    </article>
+
+    <article class="tile">
+      <h2>Сеть</h2>
+      <p class="value"><span id="grid_power">—</span><small>Вт</small></p>
+      <p class="sub"><span id="grid_voltage">—</span> В · <span id="grid_frequency">—</span> Гц</p>
+    </article>
+
+    <article class="tile">
+      <h2>Нагрузка</h2>
+      <p class="value"><span id="load_power">—</span><small>Вт</small></p>
+      <p class="sub"><span id="load_voltage">—</span> В · сегодня <span id="load_energy_today">—</span> кВт·ч</p>
+    </article>
+  </div>
+
+  <details class="more">
+    <summary>Входы PV</summary>
+    <table>
+      <thead><tr><th></th><th>В</th><th>А</th><th>Вт</th></tr></thead>
+      <tbody>
+        <tr><th>PV1</th><td id="pv1_voltage">—</td><td id="pv1_current">—</td><td id="pv1_power">—</td></tr>
+        <tr><th>PV2</th><td id="pv2_voltage">—</td><td id="pv2_current">—</td><td id="pv2_power">—</td></tr>
+        <tr><th>PV3</th><td id="pv3_voltage">—</td><td id="pv3_current">—</td><td id="pv3_power">—</td></tr>
+      </tbody>
+    </table>
+  </details>
+
+  <p id="meta" class="meta">Нет данных</p>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
