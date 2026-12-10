@@ -185,11 +185,7 @@ void discoverYzVersion(std::vector<Result>& out) {
             candidate.ip = ip;
             candidate.version = version;
             candidate.source = "udp6021";
-            candidate.identityVerified = verifyStatusPage(candidate, true);
-            Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\n",
-                          ip.c_str(), version.c_str(), candidate.identityVerified ? "verified" : "unverified",
-                          candidate.mac.c_str(), (unsigned)candidate.sn);
-            out.push_back(candidate);
+            candidates.push_back(candidate);
           }
         }
       }
