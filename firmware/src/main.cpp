@@ -563,7 +563,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
     JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;
-    ips.add(item.ip);open.add(item.ip);
+    ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
   doc["started_s_ago"]=autoConfigTaskRunning?(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000):0;
