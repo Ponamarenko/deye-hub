@@ -23,6 +23,16 @@ inline uint32_t scanBudgetMs(size_t addresses,int batch,uint32_t timeoutMs) {
   uint64_t calculated=((addresses+(size_t)batch-1)/(size_t)batch)*(uint64_t)(timeoutMs+50u)+5000u;
   return (uint32_t)std::min<uint64_t>(60000u,calculated);
 }
+inline bool validTcpStatus(const std::string& s) {
+  return s=="ok" || s=="refused" || s=="timeout";
+}
+inline bool validV5Status(const std::string& s) {
+  return s=="ok" || s=="timeout" || s=="bad_frame" || s=="bad_sn" ||
+         s=="bad_crc" || s=="not_tried";
+}
+inline bool validDiscoveryResult(const std::string& s) {
+  return s=="found" || s=="not_found" || s=="need_sn" || s=="cancelled";
+}
 inline bool validLoggerSn(const std::string& s,uint32_t& out) {
   if(s.empty()) return false;
   uint64_t value=0;
