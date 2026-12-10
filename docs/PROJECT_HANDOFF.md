@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (logger search confirmed on hardware)
+Last updated: 2026-12-10 (logger discovery and LP1 telemetry work in progress)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -8,7 +8,9 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 - Repository: `Ponamarenko/deye-hub`.
 - Device used by the owner: **Deye SUN-12K-SG02LP1-EU-AM3**, single-phase LV hybrid, three MPPT.
-- Controller/logger: ESP32-S3; the owner installs firmware manually using the device's OTA web interface.
+- Controller/logger: ESP32-S3 with a Deye/Solarman LSW5 Wi-Fi logger; the owner installs firmware manually using the device's OTA web interface.
+- Confirmed physical logger identity supplied by the owner: logger SN `3576343262`, firmware `LSW5_32_5406_SS_04_00.00.00.0D`, STA IP `192.168.25.14`, MAC `74:E9:D8:40:47:12`; inverter SN shown by the logger page: `2507245705`. Do not confuse the logger SN with inverter SN.
+- Logger page also reports AP SSID `AP_DEYA`, AP IP `10.10.100.1`, router SSID `F4A`, signal quality 100%, Remote Server A connected and B not connected.
 - Agents are expected to implement, build, test, document, and publish. They do not physically flash the controller.
 - Do not introduce Home Assistant into the deployed architecture. Third-party projects may be used as protocol research sources only.
 
@@ -32,17 +34,11 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ### OTA and latest firmware release
 
-- PR [#5 — repair OTA release workflow](https://github.com/Ponamarenko/deye-hub/pull/5) merged into `main`.
-- Merge commit: `2ffd8e82211f228d4073dfaa55b03971f1ed628e`.
-- Release workflow now supports firmware tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected tag and publishes `firmware.bin` plus `SHA256SUMS.txt`.
-- The release workflow completed successfully for **[`v1.4.3-firmware-r1`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.3-firmware-r1)**.
-- Firmware asset: [`firmware.bin`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.3-firmware-r1/firmware.bin)
-- Asset size: 1,458,528 bytes.
-- SHA-256: `e7f9b92dbd1f76eb148f2e0a24354198f4eace86194e6fbb2b2ff0e6803281b7`.
-- Checksum file: [`SHA256SUMS.txt`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.3-firmware-r1/SHA256SUMS.txt)
-- Release workflow run: [Actions run 48468369081](https://github.com/Ponamarenko/deye-hub/actions/runs/48468369081).
-- A normal firmware build on merge commit `2ffd8e8` was also triggered; check its run before citing it as passed.
-- **Physical installation and inverter validation are not confirmed.** The release existing does not mean the owner has flashed it or that telemetry/profile behavior has been verified on the inverter.
+- OTA workflow supports tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected source and publishes `firmware.bin` plus `SHA256SUMS.txt`; the v1.4.6 workflow also syncs the built root `firmware.bin` back to `main`.
+- Latest published release on `main`: [`v1.4.5-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware), PR [#7](https://github.com/Ponamarenko/deye-hub/pull/7), merge commit `6a18f7154456977c6748cc8ea3fc1cf7e0e7ecd4`.
+- Firmware asset: [`firmware.bin`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.5-firmware/firmware.bin), 1,467,056 bytes; SHA-256 `278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f`.
+- Release workflow run: [Actions run 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699) — SUCCESS.
+- Owner's physical logger page confirms the hardware identity above. This does **not** mean the new v1.4.6 candidate firmware has been installed; physical verification of PR #8 changes remains pending.
 
 ## Safety and implementation constraints
 
@@ -64,11 +60,21 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — v1.4.6: LSW5 identity verification and SG02LP1 read-only telemetry
+
+- The owner's LSW5 page is HTTP Basic Auth protected. TCP 8899 finds the logger, but the previous TCP fallback requested `/status.html` without credentials and therefore left it as an unverified candidate.
+- The status parser previously stopped at the first occurrence of a key. The page can contain an HTML element ID before the JavaScript assignment (for example `id="cover_mid"` before `var cover_mid = ...`), causing the parser to miss the actual serial. The parser now scans for a real assignment rather than failing on the first textual occurrence.
+- TCP candidates are first checked without credentials. Factory Basic Auth is retried only if that candidate's `/status.html` explicitly responds with HTTP 401 and a Basic challenge. Configured-IP and UDP 6021 fingerprinted candidates retain their direct authenticated check. Successful identity still requires a valid numeric logger serial; MAC and inverter serial are extracted when present.
+- SG02LP1 family read-only telemetry now reads the status register (59), PV daily energy and PV1–PV3 voltage/current (108–114), battery voltage/SOC and PV1–PV3 power (183–188), grid voltage (150), and total PV energy (96–97). Contiguous blocks reduce requests from 6/7 individual reads to 4/5 FC03 blocks per fast/slow cycle.
+- Disputed register 189 (0x00BD), grid/CT/load power scale conflicts, battery-current scale conflicts, TOU, and all write paths remain untouched/disabled. PV4 is not exposed for the owner's 3-MPPT AM3.
+- Version bumped to 1.4.6. Build/host-test/CI/release status must be filled in after checks; no physical validation of this firmware has occurred yet.
+
+
 ### 2026-12-10 — owner field result on 1.4.5: logger found
 
 - Owner ran the search button on the board with firmware `1.4.5`. The Wi-Fi logger `192.168.25.14` was found and listed as `Deye Logger 1 · кандидат, нужна проверка`, method `tcp8899`.
-- So the TCP 8899 sweep plus the polling pause from `1.4.4` do work on the hardware. MAC and logger SN are empty, so the identity is not verified yet.
-- Cause in the source: a TCP candidate is checked with `verifyStatusPage(r, false)` in `firmware/src/network/LoggerDiscovery.cpp`, which sends `GET /status.html` with no `Authorization` header. The owner's LSW5 web page needs Basic Auth `admin/admin`, so the check cannot read `cover_mid`.
+- The owner then opened the physical logger page and supplied the exact identity: SN `3576343262`, MAC `74:E9:D8:40:47:12`, firmware `LSW5_32_5406_SS_04_00.00.00.0D`, inverter SN `2507245705`.
+- Source diagnosis: TCP candidates were checked using `verifyStatusPage(r, false)`, which sent `GET /status.html` without Authorization. The page is Basic Auth protected, so the TCP search could find the device but could not confirm its identity.
 - The page name can also differ: the LSW5 web UI opens on `/index_cn.html`.
 - `docs/firmware-roadmap.md` now has a dated state section and a checked plan (1.1 done; next 1.2 identity by SN).
 - No firmware change in this step; version stays `1.4.5`.
@@ -80,7 +86,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - OTA release [\`v1.4.5-firmware\`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware) published successfully: [release workflow run 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699).
 - \`firmware.bin\`: 1,467,056 bytes; SHA-256 \`278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f\`.
 - \`SHA256SUMS.txt\` is attached to the GitHub Release.
-- No physical ESP32-S3/LSW5 installation or discovery result has been confirmed yet; the owner must install OTA and report what the scan returns.
+- This release predates the owner's subsequent confirmation of the LSW5 identity. The v1.4.5 search found the logger IP but did not authenticate its status page; PR #8 addresses that gap.
 
 
 ### 2026-12-10 — расширение поиска Wi-Fi логгеров (v1.4.5, PR pending)
