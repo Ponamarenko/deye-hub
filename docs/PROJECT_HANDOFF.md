@@ -202,3 +202,12 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - HTTP requests ask for uncompressed HTML, response limit is 24 KiB, and `cover_mid` accepts both JavaScript assignment and object/JSON property syntax.
 - Candidate selection still requires an actually extracted numeric logger SN. MAC/SN are never synthesized; TCP candidates receive factory Basic Auth only after an explicit Basic 401 challenge.
 - Modbus polling, register maps, and read-only safety boundaries are unchanged. ESP32-S3 build and host tests passed; physical installation and LSW5/AM3 validation are pending.
+
+### 2026-12-10 — android-shell 0.5.0: диагностика связи
+
+- Приложение показывает причину устаревания данных: при устаревших/отсутствующих данных запрашивается `/status` и в строку состояния добавляется `transport_error` и признак отсутствия связи с логгером.
+- Статус кэшируется на 30 секунд.
+- Экран графика показывает текстовую причину, если `/api/history` недоступен.
+- Версия приложения в меню «Розробникам» обновлена до `0.5.0`; `versionName` = `0.5.0`, `versionCode` = `6`.
+- Прошивка синхронизирована: `firmware.bin` обновлён до `1.4.10` (сборка ESP32-S3 — SUCCESS).
+- Проверено: `./gradlew assembleDebug` — SUCCESS, `node --check app.js` — OK, сборка прошивки — SUCCESS. На телефоне и плате не проверено.

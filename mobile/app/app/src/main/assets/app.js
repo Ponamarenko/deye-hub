@@ -180,6 +180,21 @@ function renderFields(fields) {
   }
 }
 
+let statusCache = null;
+let statusCacheAt = 0;
+function loadStatus() {
+  if (!bridge) return null;
+  const now = Date.now();
+  if (statusCache && now - statusCacheAt < 30000) return statusCache;
+  try {
+    statusCache = JSON.parse(bridge.httpGet("/status"));
+    statusCacheAt = now;
+  } catch (e) {
+    statusCache = null;
+  }
+  return statusCache;
+}
+
 function render(payload) {
   document.body.classList.remove("stale");
   const state = el("state");
@@ -203,6 +218,16 @@ function render(payload) {
     } else {
       const seconds = Math.round(payload.age_ms / 1000);
       meta.textContent = "Данные " + seconds + " с назад" + (payload.stale ? " · устарели" : "");
+    }
+    // If data are stale or missing, show why (transport error) from /status.
+    if (payload.stale || !fields) {
+      const st = loadStatus();
+      if (st) {
+        const err = (st.transport_error && String(st.transport_error).trim()) ||
+          (st.poll && st.poll.last_error && String(st.poll.last_error).trim()) || "";
+        if (err) meta.textContent += " · " + err;
+        if (st.transport_connected === false) meta.textContent += " · нет связи с логгером";
+      }
     }
   }
 
@@ -230,6 +255,20 @@ function chartWidth() {
 function drawChart() {
   const canvas = el("chart");
   if (!canvas || !historyPayload) return;
+  if (historyPayload._error) {
+    const ctx = canvas.getContext("2d");
+    const width = canvas.getBoundingClientRect().width || 300;
+    const height = 180;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#93a1b1";
+    ctx.font = "12px -apple-system, sans-serif";
+    ctx.fillText("Історія недоступна: " + historyPayload._error, 8, 24);
+    return;
+  }
   const width = canvas.getBoundingClientRect().width;
   const height = 180;
   if (width < 20) return;  // panel is closed
@@ -296,8 +335,9 @@ function loadHistory() {
   if (!bridge) return;
   try {
     historyPayload = JSON.parse(bridge.httpGet("/api/history?points=240"));
+    if (historyPayload) historyPayload._error = null;
   } catch (e) {
-    historyPayload = null;
+    historyPayload = { points: [], _error: String(e) };
   }
   drawChart();
 }
@@ -529,7 +569,7 @@ function openDevDialog() {
     ["Адреса плати", base],
     ["Стан інвертора", el("state").textContent],
     ["Дані", el("meta").textContent],
-    ["Версія додатку", "0.3.1"]
+    ["Версія додатку", "0.5.0"]
   ];
   for (const [k, v] of rows) {
     const div = document.createElement("div");
