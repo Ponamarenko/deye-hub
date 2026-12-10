@@ -1,6 +1,7 @@
 name: ESP32-S3 OTA release
 
 on:
+  create:
   push:
     tags:
       - "v*-firmware*"
@@ -16,6 +17,7 @@ permissions:
 
 jobs:
   release:
+    if: github.event_name != 'create' || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-firmware'))
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
