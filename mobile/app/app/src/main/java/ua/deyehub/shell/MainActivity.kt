@@ -525,9 +525,10 @@ class MainActivity : Activity() {
 
     private fun mqttRefreshAsync() {
         val deviceId = prefs.getString("mqtt_device", "") ?: ""
+        val topicPrefix = prefs.getString("mqtt_topic_prefix", "deye") ?: "deye"
         if (deviceId.isEmpty()) return
         Thread {
-            mqttConnectAndRead(deviceId, "deye/$deviceId/telemetry",
+            mqttConnectAndRead(deviceId, "$topicPrefix/$deviceId/telemetry",
                 onPayload = { payload ->
                     try {
                         val root = JSONObject(payload)
@@ -643,16 +644,19 @@ class MainActivity : Activity() {
                         val host = cfg.optString("h", "").trim()
                         val port = cfg.optInt("p", 0)
                         val device = cfg.optString("d", "").trim()
+                        val topicPrefix = cfg.optString("t", "deye").trim()
                         val username = cfg.optString("u", "")
                         val password = cfg.optString("pw", "")
                         val tls = cfg.optBoolean("tls", true)
                         if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некорректный адрес брокера")
                         if (port !in 1..65535) throw IllegalArgumentException("Некорректный порт")
                         if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некорректный Client ID")
+                        if (!topicPrefix.matches(Regex("[A-Za-z0-9_/-]{1,64}"))) throw IllegalArgumentException("Некорректный префикс MQTT-топика")
                         prefs.edit()
                             .putString("mqtt_host", host)
                             .putString("mqtt_port", port.toString())
                             .putString("mqtt_device", device)
+                            .putString("mqtt_topic_prefix", topicPrefix)
                             .putString("mqtt_user", username)
                             .putString("mqtt_pass", password)
                             .putBoolean("mqtt_tls", tls)
