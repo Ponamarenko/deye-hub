@@ -9,6 +9,7 @@
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
+#include "LiveFields.h"
 #include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
 #include <esp_system.h>
@@ -1569,13 +1570,17 @@ void WebServerManager::handleApiLive() {
   uint32_t age = TelemetryCache::ageMs();
 
   String out;
-  out.reserve(cached.length() + 96);
+  out.reserve(cached.length() + 1600);
   out += "{\"age_ms\":";
   out += (age == UINT32_MAX) ? String(-1) : String((long)age);
   out += ",\"stale\":";
   out += (age == UINT32_MAX || age > 30000) ? "true" : "false";
   out += ",\"telemetry\":";
   out += cached.isEmpty() ? String("null") : cached;
+  // Flat field names for the map card and the mobile shell. Missing values
+  // stay null: a card field never becomes a made-up zero.
+  out += ",\"fields\":";
+  out += buildLiveFields(cached);
   out += "}";
 
   server.sendHeader("Cache-Control", "no-store");

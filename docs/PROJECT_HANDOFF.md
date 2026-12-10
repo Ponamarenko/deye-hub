@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.6 installed by owner; v1.4.7 implementation in PR)
+Last updated: 2026-12-10 (v1.4.8 prepared: flat `/api/live` field layer for the map card)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -71,6 +71,17 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - LSW5 identity lookup tries `/status.html`, `/index_cn.html`, and `/`; Basic Auth remains challenge-gated for TCP candidates.
 - Added slow FC03 read-only counters for battery temperature and battery/grid/load energy. These remain LP1 family reference values, not exact AM3-confirmed values. No write operations or disputed addresses were enabled.
 - PR #9 CI and hardware validation are pending.
+
+### 2026-12-10 — v1.4.8: плоские поля `/api/live` для карты ТЕХНіКА
+
+- Цель шага 1 плана переделки под себя: `GET /api/live` должен отдавать значения под теми именами, которые ищет карта (`pv_power`, `grid_power`, `battery_power`, `load_power`, `battery_soc`, `pv_energy_today` и др.), чтобы карта работала без правок своих исходников.
+- Имена взяты из самого файла карты `deye-lcd-tehnika.js` (репозиторий `hrudkaav/deye-lcd-tehnika`, ветка `main`, 754 729 Б) и совпадают со слагами имён профилей `ha-solarman`. Проверялись ключи `gaugeLayout`, `gridLayouts` и `energyKwh`/`gridValue`.
+- Новый модуль [`firmware/src/web/LiveFields.cpp`](../firmware/src/web/LiveFields.cpp) только переименовывает уже прочитанный снимок: второго опроса регистров нет, `telemetry` в ответе не меняется, добавлен объект `fields`.
+- Правило прежнее: непрочитанное значение — `null`, не ноль. Набор ключей постоянный.
+- Таблица соответствия «поле карты → группа снимка → регистр → единица»: [`docs/LIVE_FIELDS.md`](LIVE_FIELDS.md).
+- Снимок семейного профиля и старого профиля по-разному называет две группы ключей (`battery.temperature_c` против `battery.temp_c`, `grid.import_today_kwh` против `grid.today_import_kwh`). Слой читает оба варианта.
+- На AM3 (профиль `deye_sg02lp1_family_candidate`, v1.4.7) заполнены PV-поля, `battery_soc`, `battery_voltage`, `battery_temperature`, `grid_voltage`, `pv_energy_today`, `pv_energy_total`, `grid_energy_today`, `load_energy_today`, `inverter_status`, `serial_number`. `grid_power`, `battery_power`, `load_power`, частоты, токи, генератор остаются `null`: эти регистры профиль не читает.
+- Версия `1.4.8`. Сборка ESP32-S3 и host-тесты — см. `RELEASE_NOTES.md`; на плате и логгере не проверено.
 
 ### 2026-12-10 — TEXHiKA APK: exact expert password path
 
