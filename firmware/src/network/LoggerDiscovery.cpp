@@ -79,7 +79,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
         if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling); cleanStreak=0; }
         continue;
       }
-      pending[n++]={fd,ip}; ++next;
+      pending[n].fd=fd; pending[n].ip=ip; ++n; ++next;
     }
     if(retry) { closeBatch(pending,n); next=retryAt; vTaskDelay(pdMS_TO_TICKS(200)); continue; }
     if(n==0) { if(cancel&&*cancel)break; esp_task_wdt_reset(); vTaskDelay(1); continue; }
