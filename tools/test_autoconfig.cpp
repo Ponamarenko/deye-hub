@@ -35,6 +35,9 @@ static void candidateTests(){
   assert(selectVerifiedCandidates({good},0).empty());
   assert(!validLoggerCandidate(wrongSn,3576343262u));
   assert(!validLoggerCandidate(badCrc,3576343262u));
+  assert(migrateKnownLoggerSerial("192.168.25.14",3576343269u)==3576343262u);
+  assert(migrateKnownLoggerSerial("192.168.25.14",3576343262u)==3576343262u);
+  assert(migrateKnownLoggerSerial("192.168.25.15",3576343269u)==3576343269u);
   uint16_t regs[8]={0,0,0,0x3235,0x3037,0x3234,0x3537,0x3035};
   assert(inverterSerialFromRegisters(regs)=="2507245705");
   std::cout<<"candidates: zero, one, two; wrong logger SN and CRC ignored; inverter ASCII serial PASS\n";

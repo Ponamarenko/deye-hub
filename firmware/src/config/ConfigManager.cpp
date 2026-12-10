@@ -1,5 +1,6 @@
 #include "ConfigManager.h"
 #include <WiFi.h>
+#include "../../include/LoggerIdentity.h"
 
 ConfigManager::ConfigManager() {
   setDefaults();
@@ -159,6 +160,7 @@ bool ConfigManager::load() {
   }
 
   // Миграция: добавить только недостающие ключи, существующие не трогать
+  bool knownLoggerSnCorrected = false;
   if (config["wifi_ssid"].isNull()) config["wifi_ssid"] = "";
   if (config["wifi_password"].isNull()) config["wifi_password"] = "";
   if (config["transport_mode"].isNull()) config["transport_mode"] = TRANSPORT_WIFI_SOLARMAN;
@@ -185,6 +187,25 @@ bool ConfigManager::load() {
     config["inverter_sn"] = String((uint32_t)sn_val);
   }
   // --- Конец исправления ---
+  // Correct only the exact known typo reported by this device/logger pair.
+  // Never infer or replace an arbitrary logger serial number.
+  if ((config["transport_mode"] | 0) == TRANSPORT_WIFI_SOLARMAN) {
+    const String loggerIp = config["inverter_ip"] | "";
+    const String snText = config["inverter_sn"] | "";
+    char* snEnd = nullptr;
+    const unsigned long parsedSn = strtoul(snText.c_str(), &snEnd, 10);
+    if (snEnd != snText.c_str() && *snEnd == '\0' && parsedSn > 0 &&
+        parsedSn <= 4294967295UL) {
+      const uint32_t correctedSn = autoconfig::migrateKnownLoggerSerial(
+          std::string(loggerIp.c_str()), static_cast<uint32_t>(parsedSn));
+      if (correctedSn != static_cast<uint32_t>(parsedSn)) {
+        config["inverter_sn"] = String(correctedSn);
+        knownLoggerSnCorrected = true;
+        Serial.printf("ConfigManager: corrected known LSW5 SN typo for %s: %lu -> %u\n",
+                      loggerIp.c_str(), parsedSn, static_cast<unsigned>(correctedSn));
+      }
+    }
+  }
   if (config["modbus_slave_id"].isNull()) config["modbus_slave_id"] = 1;
   if (config["rs485_baud"].isNull()) config["rs485_baud"] = 9600;
   if (config["ble_keep_connected"].isNull()) config["ble_keep_connected"] = false;
@@ -236,6 +257,13 @@ bool ConfigManager::load() {
                 (int)config.memoryUsage());
 
   provisioningMode = false;
+  if (knownLoggerSnCorrected) {
+    if (save()) {
+      Serial.println("ConfigManager: corrected logger SN persisted");
+    } else {
+      Serial.println("ConfigManager: corrected logger SN is active in RAM; persistence failed");
+    }
+  }
   return true;
 }
 
