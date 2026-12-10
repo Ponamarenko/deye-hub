@@ -32,6 +32,11 @@ import java.nio.charset.StandardCharsets
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 class MainActivity : Activity() {
 
@@ -169,7 +174,17 @@ class MainActivity : Activity() {
         if (host.isEmpty()) { onError("MQTT host is empty"); return }
         var socket: Socket? = null
         try {
-            socket = Socket(host, port)
+            socket = if (prefs.getBoolean("mqtt_tls", false)) {
+                val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                    .createSocket(host, port) as SSLSocket
+                val params = ssl.sslParameters
+                params.endpointIdentificationAlgorithm = "HTTPS"
+                ssl.sslParameters = params
+                ssl.startHandshake()
+                ssl
+            } else {
+                Socket(host, port)
+            }
             socket.soTimeout = 0
             val rawOut = socket.getOutputStream()
             val input = socket.getInputStream()
@@ -613,6 +628,49 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scanCloudQr() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .enableAutoZoom()
+            .build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { barcode ->
+                try {
+                    val raw = barcode.rawValue ?: throw IllegalArgumentException("QR-код пуст")
+                    val cfg = JSONObject(raw)
+                    if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Неподдерживаемая версия QR")
+                    val host = cfg.optString("h", "").trim()
+                    val port = cfg.optInt("p", 0)
+                    val device = cfg.optString("d", "").trim()
+                    val username = cfg.optString("u", "")
+                    val password = cfg.optString("pw", "")
+                    val tls = cfg.optBoolean("tls", true)
+                    if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некорректный адрес брокера")
+                    if (port !in 1..65535) throw IllegalArgumentException("Некорректный порт")
+                    if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некорректный Client ID")
+                    prefs.edit()
+                        .putString("mqtt_host", host)
+                        .putString("mqtt_port", port.toString())
+                        .putString("mqtt_device", device)
+                        .putString("mqtt_user", username)
+                        .putString("mqtt_pass", password)
+                        .putBoolean("mqtt_tls", tls)
+                        .apply()
+                    val safe = JSONObject()
+                        .put("host", host)
+                        .put("port", port)
+                        .put("device", device)
+                        .put("tls", tls)
+                    js("onCloudQrImported", safe)
+                } catch (e: Exception) {
+                    js("onCloudQrError", JSONObject().put("message", e.message ?: "Неверный QR-код"))
+                }
+            }
+            .addOnFailureListener { error ->
+                js("onCloudQrError", JSONObject().put("message", error.message ?: "Не удалось прочитать QR-код"))
+            }
+    }
+
     inner class Bridge {
 
         @JavascriptInterface
@@ -693,7 +751,15 @@ class MainActivity : Activity() {
                             var h = host.trim()
                             if (kind == "mqtt") {
                                 val portPart = form.optString("port", "")
-                                prefs.edit().putString("mqtt_host", h.removePrefix("mqtt://").removePrefix("tcp://").substringBefore(":")).putString("mqtt_port", if (portPart.isNotEmpty()) portPart else "1883").putString("mqtt_device", form.optString("deviceId", form.optString("serial", ""))).apply()
+                                val mqttHost = h.removePrefix("mqtt://").removePrefix("mqtts://").removePrefix("tcp://").substringBefore(":")
+                                prefs.edit()
+                                    .putString("mqtt_host", mqttHost)
+                                    .putString("mqtt_port", if (portPart.isNotEmpty()) portPart else "8883")
+                                    .putString("mqtt_device", form.optString("deviceId", form.optString("serial", "")))
+                                    .putString("mqtt_user", form.optString("mqttUsername", prefs.getString("mqtt_user", "") ?: ""))
+                                    .putString("mqtt_pass", form.optString("mqttPassword", prefs.getString("mqtt_pass", "") ?: ""))
+                                    .putBoolean("mqtt_tls", form.optBoolean("mqttTls", prefs.getBoolean("mqtt_tls", true)))
+                                    .apply()
                             } else if (kind == "inverter-direct") {
                                 prefs.edit().putString("direct_host", h).apply()
                                 if (!h.startsWith("http")) h = "http://$h"
@@ -715,8 +781,9 @@ class MainActivity : Activity() {
                     this@MainActivity.refreshAsync()
                     ""
                 }
+                "scanCloudQr" -> { this@MainActivity.scanCloudQr(); "" }
                 "getSourceKind" -> sourceKind()
-                "getMqttConfig" -> JSONObject().put("host", prefs.getString("mqtt_host", "") ?: "").put("port", prefs.getString("mqtt_port", "1883") ?: "1883").put("device", prefs.getString("mqtt_device", "") ?: "").toString()
+                "getMqttConfig" -> JSONObject().put("host", prefs.getString("mqtt_host", "") ?: "").put("port", prefs.getString("mqtt_port", "8883") ?: "8883").put("device", prefs.getString("mqtt_device", "") ?: "").put("tls", prefs.getBoolean("mqtt_tls", true)).toString()
                 "resumeMonitoring" -> { this@MainActivity.refreshAsync(); "" }
                 "pauseMonitoring" -> ""
                 "disconnect" -> ""
