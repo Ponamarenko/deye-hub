@@ -58,8 +58,9 @@ static void policyTests(){
   assert(retry.start(1800001,true,false,false,true,0));
   retry.markNotFound(1800001); assert(retry.retryAt()==2400001);
   AutoConfigPolicy disabled; disabled.inverterAuto=false;
-  assert(!disabled.start(1,true,false,false,true,123));
-  assert(disabled.start(1,true,false,true,true,123));
+  assert(disabled.start(1,true,false,false,true,123));
+  assert(!disabled.mayChangeIp(false)); assert(disabled.mayChangeIp(true));
+  assert(!disabled.start(5000,true,false,true,true,123));
   assert(!disabled.start(5000,true,false,true,true,123));
   assert(!disabled.start(600001,true,true,true,true,123));
   assert(!disabled.start(600001,false,false,true,true,123));
