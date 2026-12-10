@@ -5,6 +5,7 @@
 #include <lwip/sockets.h>
 #include <esp_task_wdt.h>
 #include <errno.h>
+#include <algorithm>
 
 namespace LoggerDiscovery {
 namespace {
@@ -66,8 +67,8 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
       uint32_t ip=hosts[next]; int err=0;
       int fd=startConnect(ip,DATA_PORT,err);
       if(fd<0) {
+        if(diag)diag->socketErrors++;
         if(pressureError(err)) {
-          if(diag)diag->socketErrors++;
           retry=true; retryAt=next; batch=autoconfig::nextScanBatchAfterPressure(batch);
           Serial.printf("AutoConfig stage=socket_pressure errno=%d batch=%d retry=%s\n",err,batch,autoconfig::formatIPv4(ip).c_str());
           break;
