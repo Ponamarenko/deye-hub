@@ -179,9 +179,9 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
             <input type="text" id="inverter_ip" name="inverter_ip" placeholder="192.168.1.100">
           </div>
           <div>
-            <label for="inverter_sn">SN логгера (не инвертора)</label>
+            <label for="inverter_sn">SN логгера (10 цифр, не SN инвертора)</label>
             <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
-            <div class="help">Для LSW5 — «Device serial number» на странице самого логгера. Пусто — прошивка возьмёт SN из ответа.</div>
+            <div class="help">Для LSW5 введите 10-значный Device serial number с наклейки/страницы логгера. Без SN будут показаны только TCP-кандидаты; IP не изменится.</div>
           </div>
           <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
             <label for="inverter_auto">Автоматически искать и менять IP после проверки SN</label></div>
