@@ -64,6 +64,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-10 — TEXHiKA APK: exact expert password path
+
+- The expert password is **`5555`**; the developer ("Розробникам") password is **`5552`**. Both are plain strings in `classes.dex`.
+- Code path: JS `assets/expert.js` sends the typed value to `native('unlockExpert', password)`. `MainActivity$r.unlockExpert` posts `i4.run`, which calls `MainActivity$r.L(String)`.
+- `MainActivity$r.L` calls `g6.a("expert", password, SystemClock.elapsedRealtime())`. In `g6.<init>` the expert gate `X$b` is built with `"5555"` and the developer gate with `"5552"`; `g6.a` picks the gate by role string.
+- `X$b.d(password, now)` compares the string, counts errors, and after 5 wrong tries blocks for 30 000 ms. The error text is «Неправильний пароль. Після 5 спроб зачекай 30 секунд».
+- On success the app writes `expert_unlocked = true` to `SharedPreferences`, so the unlock survives restarts; clearing app data or reinstalling resets the gate state.
+- A separate `X$b("8888")` gate is stored in `MainActivity.C1` and is not the expert dialog.
+- Re-checked by decompiling `classes.dex` from `mobile/test-apk/TEXHiKA-alfa` (build 58) with androguard 4.1.4.
+
 ### 2026-12-10 — owner field result on 1.4.5: logger found
 
 - Owner ran the search button on the board with firmware `1.4.5`. The Wi-Fi logger `192.168.25.14` was found and listed as `Deye Logger 1 · кандидат, нужна проверка`, method `tcp8899`.
