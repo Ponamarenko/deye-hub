@@ -70,6 +70,17 @@ static void policyTests(){
 }
 
 static void adaptiveDiscoveryTests(){
+  assert(validTcpStatus("ok") && validTcpStatus("refused") && validTcpStatus("timeout"));
+  assert(!validTcpStatus("bad_sn"));
+  assert(validV5Status("ok") && validV5Status("timeout") && validV5Status("bad_frame") &&
+         validV5Status("bad_sn") && validV5Status("bad_crc") && validV5Status("not_tried"));
+  assert(!validV5Status("refused"));
+  assert(validDiscoveryResult("found") && validDiscoveryResult("not_found") &&
+         validDiscoveryResult("need_sn") && validDiscoveryResult("cancelled"));
+  assert(!validDiscoveryResult("scanning"));
+  assert(resourceSocketError(ENFILE) && resourceSocketError(EMFILE) &&
+         resourceSocketError(ENOMEM) && resourceSocketError(ENOBUFS));
+  assert(!resourceSocketError(EINVAL));
   assert(initialScanBatch()==4);
   assert(nextScanBatchAfterPressure(4)==2);
   assert(nextScanBatchAfterPressure(2)==1);
