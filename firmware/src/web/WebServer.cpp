@@ -851,7 +851,6 @@ void WebServerManager::handleConfig() {
   d["transport_mode"] = (int)c.transport_mode;
   d["inverter_profile"] = c.inverter_profile;
   d["inverter_model"] = c.inverter_model;
-  d["inverter_model"] = c.inverter_model;
   d["protocol_version"] = c.protocol_version;
   d["inverter_ip"] = c.inverter_ip;
   d["inverter_sn"] = c.inverter_sn;
