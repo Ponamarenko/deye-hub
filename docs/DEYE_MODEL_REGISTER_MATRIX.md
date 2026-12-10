@@ -80,7 +80,7 @@ addresses for three-phase devices.
 |---|---:|---:|---|---|
 | Device type | 0 | 0x0000 | U16 | 0x0500 LV 3-phase hybrid; 0x0006 HV 3-phase hybrid |
 | Serial number | 3–7 | 0x0003–0x0007 | ASCII words | |
-| Device rated power | 20–21 | 0x0014–0x0015 | U32 ×0.1 kW/W representation per profile | See source YAML |
+| Device rated power | 20–21 | 0x0014–0x0015 | U32 ×0.1 W (per source YAML) | See source YAML |
 | Device state | 500 | 0x01F4 | U16 enum | |
 | Battery temperature | 586 | 0x024A | U16, (raw−1000)×0.1 °C | |
 | Battery voltage / SOC | 587 / 588 | 0x024B / 0x024C | U16 ×0.01 V (LV) / ×0.1 V (HV); SOC ×1% | |
@@ -104,7 +104,16 @@ The three-phase catalog also contains BMS telemetry blocks for up to 20 battery 
 (roughly 10,500+ decimal addresses). Those rows are present in the CSV, but must not
 be polled wholesale: query only blocks supported by the actual BMS topology.
 
-## 5. Model-specific facts and limits
+## 5. Register conflicts identified during cross-check
+
+| Profile/address | Source A | Source B | Safe handling |
+|---|---|---|---|
+| LP1 `0x00BD` (decimal 189) | TEXHiKA's p1 catalog lists it as PV4 power. The independent LP1 YAML also lists PV4 at this address. | The current Deye Hub legacy decoder interprets the same word as battery status. The independent YAML derives battery state from battery power and does not use 0x00BD for that state. | **CONFLICT.** Do not decode this address as battery status. Treat PV4 as applicable only when the detected inverter actually has a fourth MPPT; otherwise leave it unused. Do not change the firmware decoder until the exact model profile is validated. |
+| LP1 `0x0100–0x0117` (decimal 256–279) | Independent family maps describe the TOU block (slot power begins at 256; slot SOC begins at 268). | Older legacy material labels 256 as SOC. | **CONFLICT** for exact AM3. Keep all TOU semantics read-only/disabled pending exact protocol evidence. |
+| LP1 `0x00E6 / 0x00E8` (decimal 230 / 232) | Independent LP1 map describes grid-charge current / grid-charge enable. | Legacy gateway documentation assigns different meanings to some nearby settings. | Do not enable writes or infer setting meaning from the address alone. |
+| LP1 `0x00A9 / 0x00AC / 0x00B2` (decimal 169 / 172 / 178) | YAML gives scale arrays [1,10,10] by mod. | Older project notes sometimes treat scale as a simple 1-or-10 heuristic. | Use an evidence-selected mod only; no runtime power-balance autodetection. |
+
+## 6. Model-specific facts and limits
 
 - Official Deye product documentation identifies the SG02LP1 AM2/AM3 lineup and its
   2/3 MPPT variants. In the 10/12 kW AM3 models, the datasheet specifies three MPPTs;
@@ -122,7 +131,7 @@ be polled wholesale: query only blocks supported by the actual BMS topology.
   official manual; TOU 256–279 and settings 230/232/233 have conflicts. These settings
   remain read-only/disabled. This catalogue does not resolve those conflicts.
 
-## 6. Firmware integration policy
+## 7. Firmware integration policy
 
 1. Identify device type, rated phase count, MPPT count, and model/SKU before selecting
    a telemetry map. Do not select from the model dropdown label alone.
@@ -138,7 +147,7 @@ be polled wholesale: query only blocks supported by the actual BMS topology.
    grid/charge limits and work-mode controls remain blocked unless separately proven
    against the exact model and firmware.
 
-## 7. Sources
+## 8. Sources
 
 - TEXHiKA Deye 0.9.27-alpha build 58, supplied by the repository owner:
   `mobile/test-apk/TEXHiKA-alfa/...`
