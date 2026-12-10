@@ -34,7 +34,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ### OTA and latest firmware release
 
-- OTA workflow supports tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected tag and publishes `firmware.bin` plus `SHA256SUMS.txt`.
+- OTA workflow supports tags matching `v*-firmware*` and manual dispatch with an explicit tag. It builds from the selected source and publishes `firmware.bin` plus `SHA256SUMS.txt`; the v1.4.6 workflow also syncs the built root `firmware.bin` back to `main`.
 - Latest published release on `main`: [`v1.4.5-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware), PR [#7](https://github.com/Ponamarenko/deye-hub/pull/7), merge commit `6a18f7154456977c6748cc8ea3fc1cf7e0e7ecd4`.
 - Firmware asset: [`firmware.bin`](https://github.com/Ponamarenko/deye-hub/releases/download/v1.4.5-firmware/firmware.bin), 1,467,056 bytes; SHA-256 `278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f`.
 - Release workflow run: [Actions run 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699) — SUCCESS.
