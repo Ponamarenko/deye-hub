@@ -104,12 +104,13 @@ String htmlValue(const String& body, const char* key) {
   return body.substring(at, end);
 }
 
-bool verifyStatusPage(Result& result) {
+bool verifyStatusPage(Result& result, bool useFactoryAuth) {
   WiFiClient client;
   client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
   if (!client.connect(result.ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return false;
   client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + result.ip +
-               "\r\nAuthorization: Basic YWRtaW46YWRtaW4=\r\nConnection: close\r\n\r\n");
+               (useFactoryAuth ? "\r\nAuthorization: Basic YWRtaW46YWRtaW4=" : "") +
+               "\r\nConnection: close\r\n\r\n");
   String response;
   response.reserve(4096);
   const uint32_t start = millis();
@@ -177,7 +178,7 @@ void discoverYzVersion(std::vector<Result>& out) {
             candidate.ip = ip;
             candidate.version = version;
             candidate.source = "udp6021";
-            candidate.identityVerified = verifyStatusPage(candidate);
+            candidate.identityVerified = verifyStatusPage(candidate, true);
             Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\n",
                           ip.c_str(), version.c_str(), candidate.identityVerified ? "verified" : "unverified",
                           candidate.mac.c_str(), (unsigned)candidate.sn);
@@ -273,7 +274,7 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
         r.found = true;
         r.ip = knownIp;
         r.source = "tcp8899";
-        r.identityVerified = verifyStatusPage(r);
+        r.identityVerified = verifyStatusPage(r, true);
         Serial.printf("LoggerDiscovery: configured logger %s answered on TCP %u\n",
                       knownIp.c_str(), (unsigned)DATA_PORT);
         out.push_back(r);
@@ -332,7 +333,7 @@ void sweepTcp(std::vector<Result>& out, const String& knownIp) {
       r.found = true;
       r.ip = ipStr;  // TCP reachability only; logger identity is not yet verified
       r.source = "tcp8899";
-      r.identityVerified = verifyStatusPage(r);
+      r.identityVerified = verifyStatusPage(r, false);
       Serial.printf("LoggerDiscovery: %s answered on TCP %u\n",
                     ipStr.c_str(), (unsigned)DATA_PORT);
       out.push_back(r);
