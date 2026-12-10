@@ -871,7 +871,6 @@ void WebServerManager::handleConfig() {
   Config c = config.get();
   StaticJsonDocument<3072> d;
   d["wifi_ssid"] = c.wifi_ssid;
-  d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
   d["inverter_profile"] = c.inverter_profile;
   d["inverter_model"] = c.inverter_model;
@@ -890,11 +889,8 @@ void WebServerManager::handleConfig() {
   d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
   d["mqtt_client_id"] = c.mqtt_client_id;
   d["mqtt_username"] = c.mqtt_username;
-  d["mqtt_password"] = c.mqtt_password;
   d["ingest_url"] = c.ingest_url;
-  d["ingest_token"] = c.ingest_token;
   d["ota_manifest_url"] = c.ota_manifest_url;
-  d["link_secret"] = c.link_secret;
   d["link_require_sig"] = c.link_require_sig;
   d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
   d["poll_interval_sec"] = c.poll_interval_sec;
@@ -907,7 +903,6 @@ void WebServerManager::handleConfig() {
   d["subnet"] = c.subnet;
   d["dns1"] = c.dns1;
   d["web_username"] = c.web_username;
-  d["web_password"] = c.web_password;
 
   if (d.overflowed()) {
     server.send(500, "text/plain", "Config too large");
@@ -1065,7 +1060,7 @@ void WebServerManager::handleSave() {
   Serial.printf("handleSave: wifiOnly=%d ssid='%s' pass_len=%d\n", wifiOnly ? 1 : 0, ssidArg.c_str(), passLen);
 
   if (server.hasArg("wifi_ssid")) newCfg.wifi_ssid = ssidArg;
-  if (server.hasArg("wifi_password")) newCfg.wifi_password = server.arg("wifi_password");
+  if (server.hasArg("wifi_password") && !server.arg("wifi_password").isEmpty()) newCfg.wifi_password = server.arg("wifi_password");
 
   if (!wifiOnly) {
     if (server.hasArg("transport_mode")) {
@@ -1134,7 +1129,7 @@ void WebServerManager::handleSave() {
       newCfg.ingest_url = server.arg("ingest_url");
       newCfg.ingest_url.trim();
     }
-    if (server.hasArg("ingest_token")) {
+    if (server.hasArg("ingest_token") && !server.arg("ingest_token").isEmpty()) {
       newCfg.ingest_token = server.arg("ingest_token");
       newCfg.ingest_token.trim();
     }
@@ -1179,8 +1174,8 @@ void WebServerManager::handleSave() {
       newCfg.dns1.trim();
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
-    if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
-    if (server.hasArg("link_secret")) {
+    if (server.hasArg("web_password") && !server.arg("web_password").isEmpty()) newCfg.web_password = server.arg("web_password");
+    if (server.hasArg("link_secret") && !server.arg("link_secret").isEmpty()) {
       newCfg.link_secret = server.arg("link_secret");
       newCfg.link_secret.trim();
       if (newCfg.link_secret.length() > 64) {
@@ -1366,6 +1361,7 @@ void WebServerManager::handleStatus() {
 
   doc["device_id"] = config.getMqttClientId();
   doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["cloud_ca_installed"] = LittleFS.exists("/certs/ca.crt");
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
   doc["hostname"] = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
