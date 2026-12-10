@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (v1.4.10 + android-shell 0.4.0: меню Експерт/Розробникам)
+Last updated: 2026-12-10 (v1.4.10 + android-shell 0.6.0: перенос оригинальной оболочки ТЕХНіКА)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
