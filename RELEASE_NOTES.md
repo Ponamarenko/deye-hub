@@ -14,7 +14,8 @@
 - Это независимый способ для совместимых LSW-логгеров; поддержка UDP 6021 на конкретном LSW5/firmware 5406 владельца ещё должна быть проверена на устройстве.
 
 ### Проверено
-- CI build and host tests: pending.
+- ESP32-S3 firmware build: SUCCESS ([PR build run 48471287069](https://github.com/Ponamarenko/deye-hub/actions/runs/48471287069)).
+- OTA release опубликован: [v1.4.5-firmware](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.5-firmware). `firmware.bin` — 1,467,056 bytes; SHA-256 `278ba71bb02f125225470798b75d9b7efb6786f6889aa0048cd290d20e9ef89f`. [Release workflow 48471503699](https://github.com/Ponamarenko/deye-hub/actions/runs/48471503699) — SUCCESS.
 - На физическом ESP32-S3 и LSW5 пока не проверено.
 
 ## v1.4.4-firmware
