@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10
+Last updated: 2026-12-10 (logger search confirmed on hardware)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -63,6 +63,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 6. Publish firmware only after successful build; verify the exact release asset and checksum before asking the owner to install it.
 
 ## Work log
+
+### 2026-12-10 — owner field result on 1.4.5: logger found
+
+- Owner ran the search button on the board with firmware `1.4.5`. The Wi-Fi logger `192.168.25.14` was found and listed as `Deye Logger 1 · кандидат, нужна проверка`, method `tcp8899`.
+- So the TCP 8899 sweep plus the polling pause from `1.4.4` do work on the hardware. MAC and logger SN are empty, so the identity is not verified yet.
+- Cause in the source: a TCP candidate is checked with `verifyStatusPage(r, false)` in `firmware/src/network/LoggerDiscovery.cpp`, which sends `GET /status.html` with no `Authorization` header. The owner's LSW5 web page needs Basic Auth `admin/admin`, so the check cannot read `cover_mid`.
+- The page name can also differ: the LSW5 web UI opens on `/index_cn.html`.
+- `docs/firmware-roadmap.md` now has a dated state section and a checked plan (1.1 done; next 1.2 identity by SN).
+- No firmware change in this step; version stays `1.4.5`.
 
 ### 2026-12-10 — v1.4.5 firmware published
 
