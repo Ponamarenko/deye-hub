@@ -186,9 +186,11 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       solar["pv2_a"] = pv[4] * 0.1f;
       solar["pv3_v"] = pv[5] * 0.1f;
       solar["pv3_a"] = pv[6] * 0.1f;
-      solar["pv1_w"] = (int16_t)battery[3];
-      solar["pv2_w"] = (int16_t)battery[4];
-      solar["pv3_w"] = (int16_t)battery[5];
+    }
+    if (batteryOk) {
+      solar["pv1_w"] = battery[3];
+      solar["pv2_w"] = battery[4];
+      solar["pv3_w"] = battery[5];
     }
     if (totalOk) solar["total_kwh"] = u32lo(energy) * 0.1f;
   }
