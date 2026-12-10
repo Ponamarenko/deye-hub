@@ -1,6 +1,7 @@
 #include "../firmware/include/AutoConfigPolicy.h"
 #include "../firmware/include/SubnetScanPlan.h"
 #include "../firmware/include/LoggerIdentity.h"
+#include "../firmware/include/LoggerDiscoveryPolicy.h"
 #include <cassert>
 #include <iostream>
 #include <algorithm>
@@ -67,4 +68,47 @@ static void policyTests(){
   assert(!disabled.start(600001,false,false,true,true,123));
   std::cout<<"policy: 3 failures, need_sn, retry 1/2/5/10 min, auto=false, cooldown, Wi-Fi/OTA guards PASS\n";
 }
-int main(){subnetTests();candidateTests();policyTests();std::cout<<"ALL AUTOCONFIG TESTS PASSED\n";}
+
+static void adaptiveDiscoveryTests(){
+  assert(validTcpStatus("ok") && validTcpStatus("refused") && validTcpStatus("timeout"));
+  assert(!validTcpStatus("bad_sn"));
+  assert(validV5Status("ok") && validV5Status("timeout") && validV5Status("bad_frame") &&
+         validV5Status("bad_sn") && validV5Status("bad_crc") && validV5Status("not_tried"));
+  assert(!validV5Status("refused"));
+  assert(validDiscoveryResult("found") && validDiscoveryResult("not_found") &&
+         validDiscoveryResult("need_sn") && validDiscoveryResult("cancelled"));
+  assert(!validDiscoveryResult("scanning"));
+  assert(resourceSocketError(ENFILE) && resourceSocketError(EMFILE) &&
+         resourceSocketError(ENOMEM) && resourceSocketError(ENOBUFS));
+  assert(!resourceSocketError(EINVAL));
+  assert(initialScanBatch()==4);
+  assert(nextScanBatchAfterPressure(4)==2);
+  assert(nextScanBatchAfterPressure(2)==1);
+  assert(nextScanBatchAfterPressure(1)==1);
+  assert(nextScanBatchAfterClean(4,19)==4);
+  assert(nextScanBatchAfterClean(4,20)==5);
+  assert(nextScanBatchAfterClean(5,20)==6);
+  assert(nextScanBatchAfterClean(6,20)==6);
+  assert(nextScanBatchAfterClean(4,20,8)==3);
+  assert(scanBudgetMs(252,4,400)==33350);
+  assert(scanBudgetMs(24,4,400)==7700);
+  assert(scanBudgetMs(254,6,400)==24350);
+  assert(scanBudgetMs(252,1,400)==60000);
+  uint32_t sn=0;
+  assert(validLoggerSn("3576343262",sn)&&sn==3576343262u);
+  assert(!validLoggerSn("",sn)); assert(!validLoggerSn("0",sn));
+  assert(!validLoggerSn("12x",sn)); assert(!validLoggerSn("-1",sn));
+  assert(!validLoggerSn("4294967296",sn));
+  auto plan=makeSubnetPlan("192.168.25.136","255.255.255.0","192.168.25.1");
+  auto ordered=orderScanHosts(plan,"192.168.25.14");
+  assert(ordered.size()==plan.hosts.size());
+  assert(ordered[0]==0xC0A8190Eu);
+  assert(ordered[1]==0xC0A8190Bu);
+  assert(ordered[6]==0xC0A81911u);
+  assert(std::find(ordered.begin(),ordered.end(),0xC0A81901u)==ordered.end());
+  auto noSaved=orderScanHosts(plan,"");
+  assert(noSaved.front()==plan.hosts.front());
+  std::cout<<"adaptive discovery: batch 4..6, resource backoff, 20-clean growth, sdkconfig ceiling, dynamic timeout, logger SN validation, saved-IP ordering PASS\n";
+}
+
+int main(){subnetTests();candidateTests();policyTests();adaptiveDiscoveryTests();std::cout<<"ALL AUTOCONFIG TESTS PASSED\n";}

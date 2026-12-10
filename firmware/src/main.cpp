@@ -64,6 +64,11 @@ static volatile bool autoConfigCancelRequested = false;
 static volatile bool autoConfigOtaBusy = false;
 static bool autoConfigTaskRunning = false;
 static bool autoConfigManualRequest = false;
+static uint32_t autoConfigRequestedSn = 0;
+static uint32_t autoConfigStartedAtMs = 0;
+static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
+static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
 // Command structure for inter-task communication (queued by value: no heap).
@@ -98,7 +103,7 @@ void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
 void autoConfigTask(void* pvParameters);
-bool startLoggerAutoConfig(bool manual);
+bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 void cancelLoggerAutoConfig();
 void setLoggerAutoConfigOtaBusy(bool busy);
 String loggerAutoConfigStatusJson();
@@ -484,17 +489,13 @@ void pollerTask(void* pvParameters) {
           if (transport.isConnected()) {
             reconnectAttempt = 0;
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
             autoConfigPolicy.noteConnectionResult(true);
-            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             identified = false; // Re-identify on new connection
             deyeProtocol->setTransport(transport.getTransport());
           } else {
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-            if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
             const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
-            if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             TelemetryCache::clear();
             if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
@@ -534,7 +535,7 @@ void pollerTask(void* pvParameters) {
 }
 
 
-bool startLoggerAutoConfig(bool manual) {
+bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   if(!autoConfigMutex)return false;
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   const Config cfg=config.get();
@@ -542,7 +543,8 @@ bool startLoggerAutoConfig(bool manual) {
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
-  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigLastError="";
+  autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
+  autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
       &autoConfigTaskHandle,1)!=pdPASS){
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
@@ -554,14 +556,22 @@ bool startLoggerAutoConfig(bool manual) {
 void cancelLoggerAutoConfig(){autoConfigCancelRequested=true;}
 void setLoggerAutoConfigOtaBusy(bool busy){autoConfigOtaBusy=busy;if(busy)cancelLoggerAutoConfig();}
 String loggerAutoConfigStatusJson(){
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(12288);
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   doc["state"]=autoconfig::stateName(autoConfigPolicy.state);
   JsonArray list=doc.createNestedArray("candidates");
-  for(const auto& ip:autoConfigCandidates)list.add(ip);
-  if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(millis()-autoConfigPolicy.lastScan())/1000;
-  else doc["last_scan_s_ago"]=nullptr;
-  doc["ip_changes"]=autoConfigPolicy.ipChanges;doc["last_error"]=autoConfigLastError;
+  JsonArray ips=doc.createNestedArray("candidate_ips");
+  JsonArray open=doc.createNestedArray("open_ports");
+  for(const auto& item:autoConfigCandidateDiagnostics){
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;
+    ips.add(item.ip);
+  }
+  if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
+  doc["started_s_ago"]=autoConfigTaskRunning?(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000):0;
+  doc["subnet"]=autoConfigScanDiag.subnet;doc["batch_size"]=autoConfigScanDiag.batchSize;
+  doc["scanned"]=autoConfigScanDiag.scanned;doc["total"]=autoConfigScanDiag.total;
+  doc["socket_errors"]=autoConfigScanDiag.socketErrors;doc["result"]=autoConfigScanDiag.result;
+  doc["duration_ms"]=autoConfigTaskRunning?(uint32_t)(millis()-autoConfigStartedAtMs):autoConfigScanDiag.durationMs;doc["ip_changes"]=autoConfigPolicy.ipChanges;doc["last_error"]=autoConfigLastError;
   if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
   String out;serializeJson(doc,out);return out;
 }
@@ -570,23 +580,29 @@ void autoConfigTask(void* pvParameters){
   const bool locked=transportMutex&&xSemaphoreTake(transportMutex,pdMS_TO_TICKS(20000))==pdTRUE;
   if(!locked){
     if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-    autoConfigLastError="Транспорт занят; поиск отменён";autoConfigPolicy.failed();
+    autoConfigLastError="Транспорт занят; поиск отменён";autoConfigPolicy.failed();autoConfigScanDiag.result="cancelled";autoConfigScanDiag.durationMs=millis()-autoConfigStartedAtMs;
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
     if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
     DiscoveryGate::end();vTaskDelete(nullptr);return;
   }
-  const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask(),gateway=WiFi.gatewayIP();
+  const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
+  const Config initialConfig=config.get();
+  const String savedIp=initialConfig.inverter_ip;
   std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
-      local.toString(),mask.toString(),gateway.toString(),&autoConfigCancelRequested);
-  const uint32_t loggerSn=config.getInverterSN();
+      local.toString(),mask.toString(),WiFi.gatewayIP().toString(),&autoConfigCancelRequested,savedIp,&autoConfigScanDiag);
+  const uint32_t configuredSn=config.getInverterSN();
+  const uint32_t loggerSn=autoConfigRequestedSn?autoConfigRequestedSn:configuredSn;
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   autoConfigCandidates=candidates;
+  autoConfigCandidateDiagnostics.clear();
+  for(const auto& ip:candidates){AutoConfigCandidateDiag d;d.ip=ip;autoConfigCandidateDiagnostics.push_back(d);}
   if(autoConfigCancelRequested||autoConfigOtaBusy){
     autoConfigLastError="Поиск отменён (OTA или запрос отмены)";autoConfigPolicy.failed();
   }else if(candidates.empty()){
     autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
   }else if(loggerSn==0){
-    autoConfigLastError="Введите 10-значный SN логгера с наклейки";autoConfigPolicy.candidatesFound(candidates.size(),0);
+    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);
+    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\n",(unsigned)candidates.size());
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
@@ -594,13 +610,21 @@ void autoConfigTask(void* pvParameters){
     for(const String& ip:candidates){
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
+      Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
       candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
       if(!candidate.readHoldingRegisters(0,8,regs,8)){
         lastReason=candidate.getLastError();
+        for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
+          d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
+               ((lastReason.indexOf("CRC")>=0)?"bad_crc":
+               ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
+          d.error=lastReason;
+        }
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
+      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
       autoconfig::CandidateCheck identity;
       identity.ip=std::string(ip.c_str());
       identity.loggerSn=candidate.getSerial();
@@ -614,11 +638,13 @@ void autoConfigTask(void* pvParameters){
       }
       const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
+        autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
         Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
+      if(autoConfigRequestedSn) updated.inverter_sn=loggerSn;
       if(!config.save(updated)){
         lastReason="config save failed";
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
@@ -631,16 +657,19 @@ void autoConfigTask(void* pvParameters){
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigPolicy.configured(changed);
       autoConfigLastError=applied?"":"IP verified and saved; transport reconnect pending";
+      autoConfigScanDiag.result="found";
       configured=true;xSemaphoreGive(autoConfigMutex);break;
     }
     if(!configured){
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigLastError=autoConfigCancelRequested?"Поиск отменён":lastReason;
+      autoConfigScanDiag.result=autoConfigCancelRequested?"cancelled":((configuredSn==0 && autoConfigRequestedSn==0 && !candidates.empty())?"need_sn":"not_found");
       if(verifiedNoChange)autoConfigPolicy.verifiedButUnchanged();else autoConfigPolicy.failed();
       xSemaphoreGive(autoConfigMutex);
     }
     xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   }
+  if(autoConfigCancelRequested||autoConfigOtaBusy)autoConfigScanDiag.result="cancelled";
   autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
   if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
   xSemaphoreGive(transportMutex);DiscoveryGate::end();vTaskDelete(nullptr);

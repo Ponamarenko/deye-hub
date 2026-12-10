@@ -142,13 +142,12 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     return true;
   };
 
-  // A timed-out Solarman request leaves the TCP stream ambiguous: its reply
-  // may arrive late and be mistaken for the next Modbus request. Drop the
-  // socket on every incomplete response; the next block reconnects cleanly.
+  // Keep the same TCP connection after an incomplete frame. The next
+  // request retries on this socket; sendFrame drains currently queued stale
+  // bytes before writing, and the frame parser resynchronizes on FRAME_START.
   auto timeoutAndReset = [&]() -> bool {
     lastError = "Response timeout";
-    connected = false;
-    tcpClient.stop();
+    connected = tcpClient.connected();
     return false;
   };
 
@@ -250,8 +249,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     responseLen = 0;
     if (!sendFrame(request, 8, response, responseLen)) {
       if (!connected) return false;              // socket died: poller reconnects
-      if (lastError == "Response timeout") return false;  // bus is silent, don't wait 3x
-      continue;                                  // truncated/corrupt frame
+      continue;                                  // retry incomplete/corrupt response on same socket
     }
 
     if (responseLen < 5) {

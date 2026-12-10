@@ -5,6 +5,7 @@
 #include "../protocol/TelemetryCache.h"
 #include "../protocol/SettingsCache.h"
 #include "../network/LoggerDiscovery.h"
+#include "../../include/LoggerDiscoveryPolicy.h"
 #include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
 #include "../protocol/WriteGuard.h"
@@ -17,7 +18,7 @@
 
 // Implemented in main.cpp.
 extern DeyeProtocol* deyeProtocol;
-extern bool startLoggerAutoConfig(bool manual);
+extern bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 extern String loggerAutoConfigStatusJson();
 extern void cancelLoggerAutoConfig();
 extern void setLoggerAutoConfigOtaBusy(bool busy);
@@ -182,7 +183,7 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
           </div>
           <div>
             <label for="inverter_sn">SN логгера (10 цифр, не SN инвертора)</label>
-            <input type="number" id="inverter_sn" name="inverter_sn" placeholder="3576343262" min="0">
+            <input type="text" id="inverter_sn" name="inverter_sn" placeholder="3576343262" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
             <div class="help">Для LSW5 введите 10-значный Device serial number с наклейки/страницы логгера. Без SN будут показаны только TCP-кандидаты; IP не изменится.</div>
           </div>
           <div class="checkbox"><input type="checkbox" id="inverter_auto" name="inverter_auto" value="1" checked>
@@ -435,14 +436,16 @@ async function discoverLogger(){
   const btn=document.getElementById('discoverBtn'),msg=document.getElementById('discoverMsg');
   btn.disabled=true;btn.textContent='Поиск...';msg.textContent='Проверка своей /24 по TCP/8899. UDP не используется.';
   try{
-    const start=await fetch('/api/discover',{method:'POST',cache:'no-store'});
+    const sn=document.getElementById('inverter_sn').value.trim();
+    if(sn && !/^[0-9]+$/.test(sn)){msg.textContent='SN логгера: разрешены только цифры.';btn.disabled=false;btn.textContent='Найти логгер';return;}
+    const start=await fetch('/api/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({logger_sn:sn}),cache:'no-store'});
     const accepted=await start.json();
     if(!start.ok){msg.textContent=accepted.message||'Поиск не запущен.';btn.disabled=false;btn.textContent='Найти логгер';return;}
-    for(let i=0;i<35;i++){
+    for(let i=0;i<65;i++){
       await new Promise(resolve=>setTimeout(resolve,1000));
       const r=await fetch('/api/discover/all',{cache:'no-store'}),d=await r.json();
       const state=d.state||'idle';
-      msg.textContent='Состояние: '+state+'; кандидаты: '+((d.candidates||[]).join(', ')||'пока нет');
+      msg.textContent='Состояние: '+state+'; проверено '+(d.scanned||0)+'/'+(d.total||0)+'; пачка '+(d.batch_size||0)+'; socket_errors '+(d.socket_errors||0)+'; кандидаты: '+((d.candidate_ips||[]).join(', ')||'пока нет');
       if(state!=='scanning'&&state!=='verifying'){
         if(state==='need_sn')msg.textContent+=' — введите SN логгера с наклейки (10 цифр). IP не изменён.';
         else if(state==='configured')msg.textContent+=' — IP подтверждён по Solarman V5 и сохранён.';
@@ -1403,16 +1406,31 @@ void WebServerManager::handleStatus() {
 }
 
 void WebServerManager::handleApiDiscover() {
-  if (!authenticate()) {
-    server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+  if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  uint32_t requestSn=0;
+  String body=server.arg("plain");
+  if(!body.isEmpty()) {
+    StaticJsonDocument<192> request;
+    if(deserializeJson(request,body)) {
+      server.send(400,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"Некорректный JSON\"}"); return;
+    }
+    JsonVariantConst value=request["logger_sn"];
+    if(!value.isNull()) {
+      if(!value.is<const char*>()) {
+        server.send(400,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"logger_sn должен быть строкой из цифр\"}"); return;
+      }
+      const char* raw=value.as<const char*>(); uint32_t parsed=0;
+      if(raw && raw[0]=='\0') { requestSn=0; }
+      else if(!raw || !autoconfig::validLoggerSn(raw,parsed)) {
+        server.send(400,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"SN: только цифры, от 1 до 4294967295\"}"); return;
+      }
+      if(raw && raw[0]!='\0') requestSn=parsed;
+    }
   }
-  if (startLoggerAutoConfig(true)) {
-    server.send(202, "application/json; charset=utf-8",
-                "{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}");
-    return;
+  if (startLoggerAutoConfig(true,requestSn)) {
+    server.send(202,"application/json; charset=utf-8","{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}"); return;
   }
-  server.send(409, "application/json; charset=utf-8",
-              "{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
+  server.send(409,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
 }
 
 void WebServerManager::handleApiDiscoverAll() {
