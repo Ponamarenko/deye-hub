@@ -1,6 +1,7 @@
 #include "../firmware/include/AutoConfigPolicy.h"
 #include "../firmware/include/SubnetScanPlan.h"
 #include "../firmware/include/LoggerIdentity.h"
+#include "../firmware/include/LoggerDiscoveryPolicy.h"
 #include <cassert>
 #include <iostream>
 #include <algorithm>
