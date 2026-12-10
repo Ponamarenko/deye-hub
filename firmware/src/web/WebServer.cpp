@@ -14,10 +14,12 @@
 #include "../protocol/HistoryBuffer.h"
 #include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
+#include "../network/NetworkManager.h"
 #include <esp_system.h>
 
 // Implemented in main.cpp.
 extern DeyeProtocol* deyeProtocol;
+extern NetworkManager network;
 extern bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 extern String loggerAutoConfigStatusJson();
 extern void cancelLoggerAutoConfig();
@@ -503,6 +505,95 @@ if (status) {
 // Control page: shows the inverter settings that the whitelist allows to write.
 // Values come from SettingsCache (read by the poller every 60 s); every write
 // still goes through /api/write and the WriteGuard whitelist in DeyeProtocol.
+const char WebServerManager::CLOUD_HTML[] PROGMEM = R"HTML(
+<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deye Hub — Облачные сервисы</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#070b14;color:#f8fafc;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wrap{max-width:760px;margin:auto}.top,.card{background:#0f1726;border:1px solid #24324d;border-radius:16px;padding:20px;margin-bottom:14px}
+h1{font-size:1.45rem;margin:0 0 7px}.muted,.help{color:#94a3b8;font-size:.9rem;line-height:1.5}.head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+a{color:#7dd3fc;text-decoration:none}.pill{border:1px solid #334155;border-radius:99px;padding:6px 10px;font-size:.8rem;color:#cbd5e1}
+h2{font-size:1rem;margin:0 0 15px;color:#e2e8f0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{margin-bottom:13px}label{display:block;font-size:.88rem;font-weight:650;margin-bottom:6px;color:#dbeafe}
+input,select,textarea{width:100%;background:#070d19;color:#f8fafc;border:1px solid #334155;border-radius:9px;padding:11px;font:inherit;min-width:0}
+textarea{min-height:150px;font-family:ui-monospace,monospace;font-size:.82rem;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #3b82f6;border-color:transparent}
+button{border:0;border-radius:10px;background:#2563eb;color:white;padding:12px 16px;font-weight:700;font-size:.92rem;cursor:pointer}
+button.secondary{background:#1e293b;border:1px solid #334155;color:#e2e8f0}button:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.status{padding:12px;border-radius:10px;background:#111c2e;border:1px solid #334155;margin-top:12px;line-height:1.5}
+.status.good{border-color:#166534;color:#bbf7d0}.status.bad{border-color:#991b1b;color:#fecaca}
+.topics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.topic{background:#091321;border:1px solid #1e293b;padding:10px;border-radius:9px;font: .8rem ui-monospace,monospace;overflow-wrap:anywhere}
+.warn{color:#fbbf24}.foot{font-size:.82rem;color:#94a3b8;line-height:1.5}
+@media(max-width:560px){body{padding:12px}.grid,.topics{grid-template-columns:1fr}.head{align-items:flex-start;flex-direction:column}}
+</style></head><body><main class="wrap">
+<header class="top"><div class="head"><div><h1>Облачные сервисы</h1><div class="muted">MQTT · EMQX Cloud · защищённое подключение Deye Hub</div></div><span class="pill">Deye Hub</span></div>
+<p class="muted">Устройство публикует телеметрию в MQTT-брокер и принимает команды по отдельным топикам. Настройки сохраняются во внутренней памяти устройства.</p>
+<div class="actions"><a href="/">← Главная</a><a href="/config">Все настройки</a></div></header>
+
+<form id="cloudForm" class="card">
+<h2>1. Параметры MQTT-брокера</h2>
+<div class="field"><label for="mqtt_server">Адрес брокера (Host)</label><input id="mqtt_server" name="mqtt_server" required placeholder="xxxxxxxx.emqxsl.com" autocomplete="url"></div>
+<div class="grid">
+<div class="field"><label for="mqtt_port">Порт</label><input id="mqtt_port" name="mqtt_port" type="number" min="1" max="65535" value="8883" required></div>
+<div class="field"><label for="mqtt_use_tls">Шифрование соединения</label><select id="mqtt_use_tls" name="mqtt_use_tls"><option value="1">TLS/SSL — рекомендуется</option><option value="0">Обычный TCP — без шифрования</option></select></div>
+</div>
+<div class="field"><label for="mqtt_client_id">Client ID</label><input id="mqtt_client_id" name="mqtt_client_id" required placeholder="deye-XXXXXX"><div class="help">Должен быть уникальным в рамках брокера. По умолчанию используется ID устройства.</div></div>
+<div class="grid">
+<div class="field"><label for="mqtt_username">Username</label><input id="mqtt_username" name="mqtt_username" autocomplete="username"></div>
+<div class="field"><label for="mqtt_password">Password</label><input id="mqtt_password" name="mqtt_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы сохранить текущий"><div class="help">Пароль не возвращается в браузер. Пустое поле не меняет сохранённый пароль.</div></div>
+</div>
+<div class="field"><label><input style="width:auto" type="checkbox" name="clear_password" value="1"> Очистить сохранённый пароль</label></div>
+<div class="field"><label><input style="width:auto" type="checkbox" name="mqtt_allow_insecure" value="1"> Разрешить TLS без проверки сертификата (небезопасно, только диагностика)</label></div>
+<div class="help">Для EMQX Serverless используйте TLS-порт 8883 и CA-сертификат из Overview вашей deployment. Для Dedicated Flex/BYOC укажите TLS-порт из Overview.</div>
+
+<h2 style="margin-top:24px">2. Сертификат CA для TLS</h2>
+<div class="field"><label for="ca_pem">PEM-сертификат центра сертификации</label><textarea id="ca_pem" name="ca_pem" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"></textarea><div class="help" id="caState">Если сертификат уже загружен, пустое поле оставит его без изменений. Вставьте CA PEM, скачанный из EMQX Cloud.</div></div>
+<div class="field"><label><input style="width:auto" type="checkbox" name="clear_ca" value="1"> Удалить сохранённый CA-сертификат</label></div>
+
+<div class="actions"><button id="saveBtn" type="submit">Сохранить и перезагрузить</button><button class="secondary" id="refreshBtn" type="button">Обновить состояние</button></div>
+<div id="result" class="status" role="status">Загрузка состояния...</div>
+</form>
+
+<section class="card"><h2>3. MQTT-топики Deye Hub</h2>
+<p class="muted">Топики формируются автоматически от Client ID. Их имена фиксированы текущей прошивкой.</p>
+<div class="topics">
+<div class="topic" id="t-telemetry">deye/{client_id}/telemetry</div><div class="topic" id="t-status">deye/{client_id}/status</div>
+<div class="topic" id="t-settings">deye/{client_id}/settings</div><div class="topic" id="t-ack">deye/{client_id}/cmd_ack</div>
+<div class="topic" id="t-cmd">Подписка: deye/{client_id}/cmd</div><div class="topic" id="t-config">Подписка: deye/{client_id}/config</div>
+</div>
+</section>
+<section class="card"><h2>4. Состояние соединения</h2><div id="connection" class="status">Проверка...</div><p class="foot">После сохранения устройство перезагрузится и подключится к брокеру. Успешное подключение подтверждается статусом MQTT Connected. Если TLS включён, но CA отсутствует или не загружен, соединение не запускается, если отдельно не разрешён небезопасный режим.</p></section>
+<p class="foot">Справка EMQX: <a href="https://docs.emqx.com/en/cloud/latest/connect_to_deployments/esp8266.html" target="_blank" rel="noopener">Connect with ESP8266 / MQTT TLS</a>. Для Serverless EMQX Cloud обязательны TLS и CA-сертификат.</p>
+</main>
+<script>
+(function(){
+const C=window.CLOUD_CONFIG||{};
+const $=id=>document.getElementById(id);
+['mqtt_server','mqtt_port','mqtt_use_tls','mqtt_client_id','mqtt_username'].forEach(k=>{if($(k)&&C[k]!==undefined)$(k).value=C[k];});
+if(C.mqtt_allow_insecure!==undefined)document.querySelector('[name=mqtt_allow_insecure]').checked=!!C.mqtt_allow_insecure;
+function topics(){const id=$('mqtt_client_id').value.trim()||'DEVICE_ID';['telemetry','status','settings','ack','cmd','config'].forEach(k=>{const suffix=k==='ack'?'cmd_ack':k;const prefix=(k==='cmd'||k==='config')?'Подписка: ':'';$('t-'+k).textContent=prefix+'deye/'+id+'/'+suffix;});}
+$('mqtt_client_id').addEventListener('input',topics);topics();
+function show(el,good,msg){el.className='status '+(good?'good':'bad');el.textContent=msg;}
+async function refresh(){
+try{const r=await fetch('/api/cloud/status',{cache:'no-store'});const d=await r.json();
+$('caState').textContent=d.ca_present?'CA-сертификат установлен на устройстве.':'CA-сертификат не установлен.';
+const msg='Wi-Fi: '+(d.wifi_connected?'подключено':'нет связи')+' · MQTT: '+(d.mqtt_connected?'подключено':'не подключено')+' · TLS: '+(d.tls_enabled?'включён':'выключен')+' · CA: '+(d.ca_present?'установлен':'нет')+(d.server?' · '+d.server+':'+d.port:'');
+show($('connection'),!!d.mqtt_connected,msg);
+if(d.error) $('connection').textContent+=' · '+d.error;
+}catch(e){show($('connection'),false,'Не удалось получить состояние: '+e.message);}
+}
+$('refreshBtn').onclick=refresh;
+$('cloudForm').addEventListener('submit',async function(e){
+e.preventDefault();const btn=$('saveBtn');btn.disabled=true;btn.textContent='Сохранение...';
+try{const r=await fetch('/cloud/save',{method:'POST',body:new FormData(this)});const t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));document.open();document.write(t);document.close();}
+catch(err){show($('result'),false,'Ошибка сохранения: '+err.message);btn.disabled=false;btn.textContent='Сохранить и перезагрузить';}
+});
+refresh();setInterval(refresh,10000);
+})();
+</script></body></html>
+)HTML";
+
 const char WebServerManager::CONTROL_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html>
 <html lang="ru">
@@ -789,6 +880,90 @@ void WebServerManager::begin(bool provisioningMode) {
   // Routes
   server.on("/", HTTP_GET, [this]() { handleRoot(); });
   server.on("/config", HTTP_GET, [this]() { handleConfig(); });
+  server.on("/cloud", HTTP_GET, [this]() {
+    if (!configMode && !captivePortalActive && !authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+    }
+    Config c = config.get();
+    StaticJsonDocument<768> d;
+    d["mqtt_server"] = c.mqtt_server;
+    d["mqtt_port"] = c.mqtt_port;
+    d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
+    d["mqtt_client_id"] = c.mqtt_client_id;
+    d["mqtt_username"] = c.mqtt_username;
+    d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
+    d["ca_present"] = LittleFS.exists("/certs/ca.crt");
+    String json; serializeJson(d, json); json.replace("</", "<\\/");
+    String html = CLOUD_HTML;
+    html.replace("</body>", ("<script>window.CLOUD_CONFIG=" + json + ";</script></body>"));
+    server.send(200, "text/html; charset=utf-8", html);
+  });
+  server.on("/api/cloud/status", HTTP_GET, [this]() {
+    if (!configMode && !captivePortalActive && !authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+    }
+    Config c = config.get();
+    StaticJsonDocument<512> d;
+    d["wifi_connected"] = WiFi.isConnected();
+    d["mqtt_connected"] = network.isMQTTConnected();
+    d["tls_enabled"] = c.mqtt_use_tls;
+    d["ca_present"] = LittleFS.exists("/certs/ca.crt");
+    d["server"] = c.mqtt_server;
+    d["port"] = c.mqtt_port;
+    String json; serializeJson(d, json);
+    server.send(200, "application/json", json);
+  });
+  server.on("/cloud/save", HTTP_POST, [this]() {
+    if (!configMode && !captivePortalActive && !authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
+    }
+    Config next = config.get();
+    String host = server.arg("mqtt_server"); host.trim();
+    String clientId = server.arg("mqtt_client_id"); clientId.trim();
+    const long port = server.arg("mqtt_port").toInt();
+    if (host.isEmpty() || clientId.isEmpty() || port < 1 || port > 65535) {
+      server.send(400, "text/plain; charset=utf-8", "Укажите адрес брокера, Client ID и корректный порт 1..65535."); return;
+    }
+    next.mqtt_server = host;
+    next.mqtt_port = (uint16_t)port;
+    next.mqtt_use_tls = server.arg("mqtt_use_tls") == "1";
+    next.mqtt_client_id = clientId;
+    next.mqtt_username = server.arg("mqtt_username");
+    if (server.hasArg("clear_password")) next.mqtt_password = "";
+    else if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) next.mqtt_password = server.arg("mqtt_password");
+    next.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+
+    String pem = server.arg("ca_pem");
+    pem.trim();
+    if (server.hasArg("clear_ca")) {
+      LittleFS.remove("/certs/ca.crt");
+    } else if (!pem.isEmpty()) {
+      if (!pem.startsWith("-----BEGIN CERTIFICATE-----") || pem.indexOf("-----END CERTIFICATE-----") < 0) {
+        server.send(400, "text/plain; charset=utf-8", "CA-сертификат должен быть в PEM-формате BEGIN/END CERTIFICATE."); return;
+      }
+      if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
+      File ca = LittleFS.open("/certs/ca.crt", "w");
+      if (!ca) { server.send(500, "text/plain; charset=utf-8", "Не удалось открыть файл сертификата."); return; }
+      size_t written = ca.print(pem);
+      ca.close();
+      if (written != pem.length()) { server.send(500, "text/plain; charset=utf-8", "Не удалось полностью сохранить CA-сертификат."); return; }
+    }
+    if (next.mqtt_use_tls && !next.mqtt_allow_insecure && !LittleFS.exists("/certs/ca.crt")) {
+      server.send(400, "text/plain; charset=utf-8", "Для TLS нужен CA-сертификат EMQX. Вставьте PEM или включите небезопасный режим только для диагностики."); return;
+    }
+    if (!config.save(next)) {
+      server.send(400, "text/plain; charset=utf-8", "Не удалось сохранить конфигурацию. Проверьте Wi-Fi и Client ID."); return;
+    }
+    server.send(200, "text/html; charset=utf-8",
+      "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<body style='font:16px sans-serif;background:#070b14;color:#f8fafc;padding:24px;max-width:600px;margin:auto'>"
+      "<h2>Настройки облачного подключения сохранены</h2><p>Устройство перезагрузится и подключится к MQTT-брокеру.</p>"
+      "<p>Через 30–60 секунд откройте страницу <a style='color:#7dd3fc' href='/cloud'>Облачные сервисы</a> и проверьте состояние.</p></body></html>");
+    server.client().flush();
+    delay(1200);
+    ESP.restart();
+  });
+
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
   server.on("/finish", HTTP_POST, [this]() {
     server.send(200, "text/html; charset=utf-8", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
