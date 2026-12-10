@@ -21,7 +21,8 @@ struct Config {
   TransportMode transport_mode = TRANSPORT_WIFI_SOLARMAN;
   uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
   String inverter_ip;                    // for Solarman V5
-  uint32_t inverter_sn = 0;              // Serial Number for Solarman V5 header
+  uint32_t inverter_sn = 0;              // Logger serial for Solarman V5 header
+  bool inverter_auto = true;              // Allow verified automatic logger IP replacement
   uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
   uint16_t rs485_baud = 9600;            // RS-485 baud rate
   bool ble_keep_connected = false;       // true = persistent BLE connection
@@ -109,6 +110,7 @@ public:
   uint8_t getProtocolVersion() const { return config["protocol_version"] | 0; }
   String getInverterProfile() const { return config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate"; }
   String getInverterIP() const { return config["inverter_ip"] | ""; }
+  bool getInverterAuto() const { return config["inverter_auto"] | true; }
   // inverter_sn is stored as a string (see save()), so `| 0` always yielded 0:
   // every V5 frame went out with SN = 0 and the LSW5 answered with garbage.
   uint32_t getInverterSN() const {
