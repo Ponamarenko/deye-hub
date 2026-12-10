@@ -559,10 +559,12 @@ String loggerAutoConfigStatusJson(){
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   doc["state"]=autoconfig::stateName(autoConfigPolicy.state);
   JsonArray list=doc.createNestedArray("candidates");
+  JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
-  JsonArray details=doc.createNestedArray("candidate_details");
-  for(const auto& ip:autoConfigCandidates){list.add(ip);open.add(ip);}
-  for(const auto& item:autoConfigCandidateDiagnostics){JsonObject o=details.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error.isEmpty()?String(""):item.error;}
+  for(const auto& item:autoConfigCandidateDiagnostics){
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;
+    ips.add(item.ip);open.add(item.ip);
+  }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
   doc["started_s_ago"]=autoConfigTaskRunning?(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000):0;
   doc["subnet"]=autoConfigScanDiag.subnet;doc["batch_size"]=autoConfigScanDiag.batchSize;
