@@ -13,6 +13,7 @@ static void subnetTests(){
   assert(a.network==0xC0A81900u && a.broadcast==0xC0A819FFu);
   assert(std::find(a.hosts.begin(),a.hosts.end(),0xC0A81988u)==a.hosts.end());
   assert(std::find(a.hosts.begin(),a.hosts.end(),0xC0A81901u)==a.hosts.end());
+  assert(std::find(a.hosts.begin(),a.hosts.end(),0xC0A819FFu)==a.hosts.end());
   assert(a.hosts.front()==0xC0A81902u);
   auto b=makeSubnetPlan("192.168.25.136","255.255.0.0","192.168.25.1");
   assert(b.valid && b.network==a.network && b.hosts.size()==252);
@@ -26,9 +27,10 @@ static void candidateTests(){
   CandidateCheck good{"192.168.25.14",3576343262u,true,true,true,"2507245705"};
   CandidateCheck wrongSn{"192.168.25.15",1234567890u,true,true,true,"1111111111"};
   CandidateCheck badCrc{"192.168.25.16",3576343262u,true,true,false,"2507245705"};
+  CandidateCheck second{"192.168.25.17",3576343262u,true,true,true,"2507245705"};
   assert(selectVerifiedCandidates({},3576343262u).empty());
   assert(selectVerifiedCandidates({good},3576343262u).size()==1);
-  assert(selectVerifiedCandidates({good,wrongSn,good},3576343262u).size()==2);
+  assert(selectVerifiedCandidates({good,wrongSn,second},3576343262u).size()==2);
   assert(selectVerifiedCandidates({good},0).empty());
   assert(!validLoggerCandidate(wrongSn,3576343262u));
   assert(!validLoggerCandidate(badCrc,3576343262u));
