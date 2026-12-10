@@ -87,11 +87,11 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     for(int i=0;i<n;i++){FD_SET(pending[i].fd,&writable);maxFd=std::max(maxFd,pending[i].fd);}
     timeval tv{};tv.tv_sec=0;tv.tv_usec=CONNECT_TIMEOUT_MS*1000;
     int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
-    bool resource=false; int resourceErr=0;
+    bool resource=false; size_t resourceIndex=0; int resourceErr=0;
     for(int i=0;i<n;i++) {
       if(ready>0 && FD_ISSET(pending[i].fd,&writable)) {
         int err=0; bool ok=connectOk(pending[i].fd,err);
-        if(pressureError(err)) { resource=true;resourceErr=err;break; }
+        if(pressureError(err)) { resource=true;resourceIndex=i;resourceErr=err;break; }
         if(ok) {
           String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip); if(diag)diag->openPorts.push_back(ip);
           Serial.printf("AutoConfig stage=tcp_candidate ip=%s\n",ip.c_str());
@@ -103,7 +103,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     }
     if(resource) {
       if(diag)diag->socketErrors++;
-      retryAt=batchStart;
+      retryAt=batchStart+resourceIndex;
       closeBatch(pending,n);
       next=retryAt; batch=autoconfig::nextScanBatchAfterPressure(batch); budget=autoconfig::scanBudgetMs(hosts.size(),batch,CONNECT_TIMEOUT_MS);
       Serial.printf("AutoConfig stage=connect_pressure errno=%d batch=%d retry=%s\n",resourceErr,batch,autoconfig::formatIPv4(hosts[retryAt]).c_str());
