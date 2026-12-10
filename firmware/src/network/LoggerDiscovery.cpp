@@ -10,6 +10,9 @@ namespace {
 
 constexpr uint16_t DISCOVERY_PORT = 48899;
 constexpr uint16_t DATA_PORT = 8899;
+constexpr uint16_t YZ_VERSION_PORT = 6021;
+constexpr uint32_t YZ_VERSION_WINDOW_MS = 1800;
+constexpr uint32_t STATUS_HTTP_TIMEOUT_MS = 1400;
 const char* PROBES[] = {"WIFIKIT-214028-READ", "HF-A11ASSISTHREAD"};
 
 // TCP sweep pacing: several sockets connect at once, one select per round.
@@ -72,6 +75,118 @@ bool parseReply(const String& line, Result& res) {
   res.sn = (uint32_t)sn;
   res.found = true;
   return true;
+}
+
+
+bool parseVersionReply(const String& payload, String& version) {
+  String value = payload;
+  value.trim();
+  if (!value.startsWith("+ok=") || value.length() <= 4 || value.length() > 100) return false;
+  value = value.substring(4);
+  for (size_t i = 0; i < value.length(); ++i) {
+    const char c = value[i];
+    if (!(isAlphaNumeric(c) || c == '.' || c == '_' || c == '-')) return false;
+  }
+  version = value;
+  return true;
+}
+
+String htmlValue(const String& body, const char* key) {
+  String needle = String(key) + "=\\"";
+  int at = body.indexOf(needle);
+  if (at < 0) return String();
+  at += needle.length();
+  int end = body.indexOf('"', at);
+  if (end < 0 || end - at > 128) return String();
+  return body.substring(at, end);
+}
+
+bool verifyStatusPage(Result& result) {
+  WiFiClient client;
+  client.setTimeout(STATUS_HTTP_TIMEOUT_MS);
+  if (!client.connect(result.ip.c_str(), 80, STATUS_HTTP_TIMEOUT_MS)) return false;
+  client.print(String("GET /status.html HTTP/1.0\r\nHost: ") + result.ip +
+               "\r\nAuthorization: Basic YWRtaW46YWRtaW4=\r\nConnection: close\r\n\r\n");
+  String response;
+  response.reserve(4096);
+  const uint32_t start = millis();
+  while ((client.connected() || client.available()) && millis() - start < STATUS_HTTP_TIMEOUT_MS) {
+    while (client.available() && response.length() < 8192) response += (char)client.read();
+    if (response.length() >= 8192) break;
+    delay(1);
+  }
+  client.stop();
+  if (!response.startsWith("HTTP/1.0 200") && !response.startsWith("HTTP/1.1 200")) return false;
+  const int split = response.indexOf("\r\n\r\n");
+  if (split < 0) return false;
+  const String body = response.substring(split + 4);
+  String serialText = htmlValue(body, "cover_mid");
+  if (serialText.isEmpty() || serialText.length() > 10) return false;
+  for (size_t i = 0; i < serialText.length(); ++i) if (!isDigit(serialText[i])) return false;
+  const uint64_t serial = strtoull(serialText.c_str(), nullptr, 10);
+  if (serial == 0 || serial > 0xFFFFFFFFULL) return false;
+  result.sn = (uint32_t)serial;
+  result.mac = htmlValue(body, "cover_sta_mac");
+  result.inverterSerial = htmlValue(body, "webdata_sn");
+  result.identityVerified = true;
+  return true;
+}
+
+void discoverYzVersion(std::vector<Result>& out) {
+  WiFiUDP udp;
+  if (!udp.begin(0)) {
+    Serial.println("LoggerDiscovery: cannot bind ephemeral UDP socket for port 6021");
+    return;
+  }
+  IPAddress local = WiFi.localIP();
+  IPAddress mask = WiFi.subnetMask();
+  IPAddress broadcast(255, 255, 255, 255);
+  if ((uint32_t)local != 0 && (uint32_t)mask != 0) {
+    IPAddress directed;
+    for (int i = 0; i < 4; ++i) directed[i] = (uint8_t)(local[i] | (uint8_t)~mask[i]);
+    if (directed != broadcast) {
+      udp.beginPacket(directed, YZ_VERSION_PORT);
+      udp.write((const uint8_t*)"AT+YZVER", 8);
+      udp.endPacket();
+    }
+  }
+  udp.beginPacket(broadcast, YZ_VERSION_PORT);
+  udp.write((const uint8_t*)"AT+YZVER", 8);
+  udp.endPacket();
+  Serial.printf("LoggerDiscovery: sent AT+YZVER to UDP %u\\n", (unsigned)YZ_VERSION_PORT);
+  const uint32_t started = millis();
+  while (millis() - started < YZ_VERSION_WINDOW_MS) {
+    int packetSize = udp.parsePacket();
+    if (packetSize > 0) {
+      char packet[130];
+      const int count = udp.read(packet, sizeof(packet) - 1);
+      if (count > 0) {
+        packet[count] = '\\0';
+        String version;
+        IPAddress sender = udp.remoteIP();
+        if (udp.remotePort() == YZ_VERSION_PORT && parseVersionReply(String(packet), version)) {
+          const String ip = sender.toString();
+          bool duplicate = false;
+          for (const auto& old : out) if (old.found && old.ip == ip) duplicate = true;
+          if (!duplicate) {
+            Result candidate;
+            candidate.found = true;
+            candidate.ip = ip;
+            candidate.version = version;
+            candidate.source = "udp6021";
+            candidate.identityVerified = verifyStatusPage(candidate);
+            Serial.printf("LoggerDiscovery: UDP 6021 candidate %s fw=%s identity=%s MAC=%s SN=%u\\n",
+                          ip.c_str(), version.c_str(), candidate.identityVerified ? "verified" : "unverified",
+                          candidate.mac.c_str(), (unsigned)candidate.sn);
+            out.push_back(candidate);
+          }
+        }
+      }
+    } else {
+      delay(10);
+    }
+  }
+  udp.stop();
 }
 
 // Non-blocking connect to one host. Returns the socket, or -1 when the host
@@ -323,7 +438,7 @@ std::vector<Result> discoverAll(uint32_t timeoutMs, const String& knownIp) {
     Result r;
     char msg[96];
     snprintf(msg, sizeof(msg),
-             "No logger answered on UDP 48899 or TCP 8899 (%u hosts, %u sockets)",
+             "No logger answered on UDP 48899, UDP 6021 or TCP 8899 (%u hosts, %u sockets)",
              (unsigned)sweptHosts, (unsigned)openedSockets);
     r.error = msg;
     out.push_back(r);
