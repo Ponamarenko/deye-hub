@@ -17,6 +17,7 @@ struct Config {
 
   // Inverter transport
   String inverter_profile = "deye_single_phase_hybrid_legacy_candidate";
+  String inverter_model = "legacy_map";
   TransportMode transport_mode = TRANSPORT_WIFI_SOLARMAN;
   uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
   String inverter_ip;                    // for Solarman V5

@@ -140,13 +140,33 @@ const char WebServerManager::CONFIG_HTML[] PROGMEM = R"HTML(
         </div>
 
         <div>
-          <label for="inverter_profile">Модель инвертора / таблица регистров</label>
-          <select id="inverter_profile" name="inverter_profile">
-            <option value="deye_single_phase_hybrid_legacy_candidate">Deye SG01/SG02/SG03LP1 — прежняя таблица (legacy)</option>
-            <option value="deye_sg02lp1_family_candidate">Deye SG02LP1, включая SUN-12K-SG02LP1-EU-AM3 — семейная таблица, только чтение</option>
-            <option value="identity_only">Другая / неизвестная модель — только идентификация</option>
+          <label for="inverter_model">Модель инвертора</label>
+          <select id="inverter_model" name="inverter_model">
+            <option value="legacy_map" data-status="Старая таблица сохранена для совместимости с прежними настройками.">Legacy — прежняя таблица</option>
+            <option value="unknown_model" data-status="Неизвестная модель: безопасный режим, только идентификация.">Не знаю / другая модель</option>
+            <optgroup label="Однофазные, 48 В">
+              <option value="sg01lp1_eu" data-status="Карта SG01LP1 пока не подтверждена — профиль телеметрии не включается.">SUN-xxK-SG01LP1-EU</option>
+              <option value="sg02lp1_am2" data-status="Семейная карта SG02LP1, только предварительное чтение общих полей. Точная карта AM2 не подтверждена.">SUN-xxK-SG02LP1-EU-AM2</option>
+              <option value="sg02lp1_am3" data-status="Семейная карта SG02LP1, только предварительное чтение общих полей. Официальная Modbus-карта AM3 не найдена; спорные поля отключены.">SUN-10/12K-SG02LP1-EU-AM3</option>
+              <option value="sg02lp1_family" data-status="Общий профиль SG02LP1, если точный суффикс модели неизвестен.">SUN-xxK-SG02LP1-EU — семейство</option>
+              <option value="sg03lp1_eu" data-status="Карта SG03LP1 не подтверждена — безопасный режим.">SUN-xxK-SG03LP1-EU</option>
+              <option value="sg04lp1_sm1" data-status="Карта SG04LP1-SM1 не подтверждена — безопасный режим.">SUN-xxK-SG04LP1-EU-SM1</option>
+              <option value="sg04lp1_sm2" data-status="Карта SG04LP1-SM2 не подтверждена — безопасный режим.">SUN-xxK-SG04LP1-EU-SM2</option>
+              <option value="sg05lp1_eu" data-status="Карта SG05LP1 не подтверждена — безопасный режим.">SUN-xxK-SG05LP1-EU</option>
+              <option value="sg06lp1_sm1" data-status="Карта SG06LP1-SM1 не подтверждена — безопасный режим.">SUN-xxK-SG06LP1-EU-SM1</option>
+              <option value="sg06lp1_sm2" data-status="Карта SG06LP1-SM2 не подтверждена — безопасный режим.">SUN-xxK-SG06LP1-EU-SM2</option>
+              <option value="sg01lp1_us" data-status="Отдельная Split-Phase карта США пока не подтверждена — безопасный режим.">SUN-xxK-SG01LP1-US</option>
+            </optgroup>
+            <optgroup label="Трёхфазные, 48 В">
+              <option value="sg04lp3_eu" data-status="Карта SG04LP3 не подтверждена — безопасный режим.">SUN-xxK-SG04LP3-EU</option>
+              <option value="sg05lp3_sm2" data-status="Карта SG05LP3-SM2 не подтверждена — безопасный режим.">SUN-xxK-SG05LP3-EU-SM2</option>
+            </optgroup>
+            <optgroup label="Трёхфазные, высоковольтные">
+              <option value="sg01hp3_am2" data-status="Карта SG01HP3-AM2 не подтверждена — безопасный режим.">SUN-xxK-SG01HP3-EU-AM2</option>
+              <option value="sg02hp3_am3" data-status="Карта SG02HP3-AM3 не подтверждена — безопасный режим.">SUN-xxK-SG02HP3-EU-AM3</option>
+            </optgroup>
           </select>
-          <div class="help">Профиль определяет адреса регистров. Для SG02LP1 читается только семейная карта; спорные AM3-регистры и запись отключены.</div>
+          <div class="help" id="inverter_model_status" role="status">Выберите точную модель. Будет подключён только подходящий профиль регистров.</div>
         </div>
         <div id="solarman_fields" class="hidden">
           <div>
@@ -830,6 +850,7 @@ void WebServerManager::handleConfig() {
   d["wifi_password"] = c.wifi_password;
   d["transport_mode"] = (int)c.transport_mode;
   d["inverter_profile"] = c.inverter_profile;
+  d["inverter_model"] = c.inverter_model;
   d["protocol_version"] = c.protocol_version;
   d["inverter_ip"] = c.inverter_ip;
   d["inverter_sn"] = c.inverter_sn;
@@ -877,6 +898,7 @@ void WebServerManager::handleConfig() {
   String inj = "<script>const C=" + json +
     ";for(const k in C){const e=document.getElementById(k)||document.getElementsByName(k)[0];"
     "if(!e)continue;if(e.type==='checkbox')e.checked=!!C[k];else e.value=C[k];}"
+    "var model=document.getElementById('inverter_model');if(model){if(!C.inverter_model){model.value=C.inverter_profile==='deye_sg02lp1_family_candidate'?'sg02lp1_family':(C.inverter_profile==='identity_only'?'unknown_model':'legacy_map');}var hint=document.getElementById('inverter_model_status');var showHint=function(){var opt=model.options[model.selectedIndex];if(hint&&opt)hint.textContent=opt.getAttribute('data-status')||'';};model.addEventListener('change',showHint);showHint();}"
     "updateFields();</script></body>";
   html.replace("</body>", inj);
   server.send(200, "text/html", html);
@@ -1027,10 +1049,27 @@ void WebServerManager::handleSave() {
       if (tm >= 0 && tm <= 2) newCfg.transport_mode = (TransportMode)tm;
     }
     if (server.hasArg("protocol_version")) newCfg.protocol_version = server.arg("protocol_version").toInt();
-    if (server.hasArg("inverter_profile")) {
-      String profile=server.arg("inverter_profile");
-      if(profile=="deye_single_phase_hybrid_legacy_candidate"||profile=="deye_sg02lp1_family_candidate"||profile=="identity_only") newCfg.inverter_profile=profile;
-      else { server.send(400,"text/plain; charset=utf-8","Неизвестный профиль инвертора"); return; }
+    if (server.hasArg("inverter_model")) {
+      const String model = server.arg("inverter_model");
+      String profile = "identity_only";
+      if (model == "legacy_map") profile = "deye_single_phase_hybrid_legacy_candidate";
+      else if (model == "sg02lp1_am2" || model == "sg02lp1_am3" || model == "sg02lp1_family") profile = "deye_sg02lp1_family_candidate";
+      else if (model != "unknown_model" && model != "sg01lp1_eu" && model != "sg03lp1_eu" &&
+               model != "sg04lp1_sm1" && model != "sg04lp1_sm2" && model != "sg05lp1_eu" &&
+               model != "sg06lp1_sm1" && model != "sg06lp1_sm2" && model != "sg01lp1_us" &&
+               model != "sg04lp3_eu" && model != "sg05lp3_sm2" && model != "sg01hp3_am2" &&
+               model != "sg02hp3_am3") {
+        server.send(400, "text/plain; charset=utf-8", "Неизвестная модель инвертора"); return;
+      }
+      newCfg.inverter_model = model;
+      newCfg.inverter_profile = profile;
+    } else if (server.hasArg("inverter_profile")) {
+      // Compatibility with clients posting the previous profile selector.
+      String profile = server.arg("inverter_profile");
+      if (profile == "deye_single_phase_hybrid_legacy_candidate" || profile == "deye_sg02lp1_family_candidate" || profile == "identity_only") {
+        newCfg.inverter_profile = profile;
+        newCfg.inverter_model = profile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (profile == "identity_only" ? "unknown_model" : "legacy_map");
+      } else { server.send(400, "text/plain; charset=utf-8", "Неизвестный профиль инвертора"); return; }
     }
     if (server.hasArg("inverter_ip")) {
       newCfg.inverter_ip = server.arg("inverter_ip");
