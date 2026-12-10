@@ -1,0 +1,36 @@
+/* The native LCD menus retain their controls and layout, with the 02-B surfaces. */
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) {
+  --dark-frame:#19212c; --dark-frame-edge:#596575; --dark-screen:#19212c;
+  --dark-header:linear-gradient(155deg,#2a323e,#1b242f); --dark-divider:#566375;
+  --dark-tile:linear-gradient(155deg,#2a323e,#1b242f); --dark-edge:#778393;
+  --dark-ink:#f3f6fc; --dark-control-ink:#eef3fa; --dark-muted:#b7c4d5;
+  --dark-field:#151e29; --dark-field-edge:#6f8096; --dark-hover:#344358;
+  --dark-mark:#b6cce4; --dark-apply:#30475f; --dark-plot:#19212c;
+  --dark-rule:#3a485a; --dark-zero:#7c90a8; --dark-trace:#c9d8eb;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .settings {
+  background:#19212c; border-radius:18px; color:#f3f6fc;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .settings-header {
+  background:linear-gradient(155deg,#2a323e,#1b242f); border-color:#566375;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .settings-tile {
+  background:linear-gradient(155deg,#2a323e,#1b242f 70%,#151c25); border-color:#8490a0; border-radius:11px;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) :is(.settings-button,.settings-home) {
+  background:linear-gradient(155deg,#2a323e,#1b242f); border-color:#8490a0; border-radius:8px;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .appearance-dialog {
+  --ap-bg:#19212c; --ap-ink:#f3f6fc; --ap-muted:#b7c4d5; --ap-field:#253141;
+  --ap-edge:#76869c; --ap-active:#3c526b; --ap-on:#f4f8ff;
+  background:linear-gradient(155deg,#273240,#19212c); border-radius:16px; color-scheme:dark;
+}
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .ap-tabs { background:#202b39; }
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .ap-tabs button { color:#b7c4d5; }
+:host([data-look="stations02b"][data-theme="technika"][data-appearance="dark"]) .ap-tabs button[aria-selected="true"] {
+  color:#f3f6fc; background:#34465b; box-shadow:0 0 0 1px #8aa7c7;
+}
+:host([data-look="stations02b"]) [data-open-appearance]:is(:focus,[aria-expanded="true"]){filter:drop-shadow(0 0 4px #a9bfd550)!important}
+:host([data-look="stations02b"]) .ap-seg button[aria-pressed="true"]{box-shadow:0 0 0 1px #90aecb!important;background:#34465b!important;color:#f3f6fc!important}
+:host([data-station-editor="true"][data-theme="classic"][data-appearance="dark"]){--dark-screen:#19212c;--dark-frame:#19212c;--dark-frame-edge:#64788f;--dark-display-ink:#e6eff9;--dark-value:#f3f6fc;--dark-unit:#b7c4d5;--dark-header:linear-gradient(155deg,#2a323e,#1b242f);--dark-tile:#263344;--dark-edge:#71849a;--dark-ink:#edf3fb;--dark-field:#151e29;--dark-control-ink:#eef3fa;--dark-muted:#b7c4d5}
+:host([data-station-editor="true"][data-theme="classic"][data-appearance="dark"]) :is(ha-card,.screen){background:#19212c;border-color:#64788f}

@@ -1,0 +1,53 @@
+/* Neutral defaults preserve the original absolute-position LCD in old themes. */
+.station-field-label,.station-tou-heading,.station-readout-label,.station-settings-empty,.station-action-label{display:none}
+.station-tou-slot,.station-readout-row{display:contents}
+.settings[data-stations-settings]{--lcd-ink:#f3f6fc;--lcd-line:#77899e;--lcd-field:#151e29;--lcd-dark:#eef3fa;--lcd-button:#222e3d;--lcd-hover:#344358;--lcd-hint:#b7c4d5;--lcd-focus:#aac7e7;--lcd-mark:#b6cce4;--lcd-background:#19212c;--lcd-adjust-surface:#202c3b;--lcd-adjust-edge:#7187a0;--lcd-adjust-button:#2b3d52;font:14px/1.4 system-ui,Roboto,Arial,sans-serif;color:var(--lcd-ink);color-scheme:dark}
+.settings[data-stations-settings] .lcd-surface{aspect-ratio:auto;overflow:visible;border-radius:18px;background:#19212c}
+.settings[data-stations-settings] .settings-header{min-height:58px;height:auto;padding:10px 12px;gap:10px;border-bottom:1px solid #526174;background:linear-gradient(155deg,#2a323e,#1b242f);border-radius:18px 18px 0 0}
+.settings[data-stations-settings] .settings-header h2{font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.settings[data-stations-settings] .settings-home{width:44px;height:44px;min-width:44px;min-height:44px}
+.settings[data-stations-settings] .settings-menu{padding:12px;min-height:0}
+.settings[data-stations-settings] .settings-tiles{grid-template-areas:none;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;gap:10px}
+.settings[data-stations-settings] .settings-tile{grid-area:auto;min-height:64px;font-size:16px;font-weight:650;line-height:1.2;padding:10px;border-width:1px;border-radius:12px;background:linear-gradient(155deg,#2a323e,#1b242f)}
+.settings[data-stations-settings] .settings-body{display:flex;flex-direction:column;min-width:0;min-height:0}
+.settings[data-stations-settings] .settings-controls{order:-1;display:flex;flex-direction:column;position:static;width:auto;height:auto;padding:0;border:0;background:#1b2532}
+.settings[data-stations-settings] .settings-nav{order:-1;display:flex;flex-direction:row;align-items:center;gap:8px;padding:10px 12px;border:0;min-width:0;background:#1b2532}
+.settings[data-stations-settings] .settings-nav .settings-button{width:44px;height:44px;min-width:44px;min-height:44px;flex:none;padding:7px;font-size:16px;border-radius:10px}
+.settings[data-stations-settings] .settings-nav .settings-page-name{flex:1;min-width:0;font-size:14px;line-height:1.3;text-align:center}
+.settings[data-stations-settings] .settings-actions{display:flex;flex-direction:row;gap:8px;padding:0 12px 10px}
+.settings[data-stations-settings] .settings-actions .settings-button{flex:1;width:auto;height:44px;min-height:44px;border-radius:10px;padding:7px;font-size:16px}
+.settings[data-stations-settings] .settings-actions .settings-button svg{display:none}
+.settings[data-stations-settings] .station-action-label{display:block}
+.settings[data-stations-settings] .lcd-placeholder{display:none}
+.settings[data-stations-settings] .settings-main{max-height:min(68dvh,680px);overflow:auto;overscroll-behavior:contain}
+.settings[data-stations-settings] .settings-page{height:auto;overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;box-sizing:border-box;align-content:start}
+.settings[data-stations-settings] .native-caption,.settings[data-stations-settings] .native-rule{display:none}
+.settings[data-stations-settings] :is(.native-number,.native-check,.native-readout,.native-alarms){position:static;inset:auto;inline-size:auto;block-size:auto;width:auto;height:auto;min-width:0;min-height:56px;margin:0;padding:10px;font-size:16px;line-height:1.3;border:1px solid #758395;border-radius:12px;background:linear-gradient(155deg,#293442,#1b242f);color:#eef3fa;text-align:start!important;overflow-wrap:anywhere}
+.settings[data-stations-settings] .native-number{display:flex;flex-direction:column;gap:6px}
+.settings[data-stations-settings] .station-field-label{display:block;font-size:13px;line-height:1.3;font-weight:550;color:#bdcada;white-space:normal}
+.settings[data-stations-settings] .lcd-number-value{display:flex;align-items:center;min-height:44px;min-width:0;gap:4px;flex:none;border:0;background:none}
+.settings[data-stations-settings] :is(.lcd-number input,.lcd-number select){font:650 18px/1.3 system-ui,Roboto,Arial,sans-serif;width:100%;min-width:0;min-height:44px;height:auto;padding:7px;box-sizing:border-box;background:#151e29;color:#eef3fa;border:1px solid #5d718b;border-radius:8px;text-align:center}
+.settings[data-stations-settings] .lcd-number .lcd-unit{font-size:13px;line-height:1.2;position:static;flex:none;color:#bdcada}
+.settings[data-stations-settings] .lcd-number-value[data-unit] input{width:100%!important;flex:1 1 0;padding:7px;text-align:center}
+.settings[data-stations-settings] .station-stepped{grid-column:1/-1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
+.settings[data-stations-settings] .station-stepped>.station-field-label{grid-column:1/-1}
+.settings[data-stations-settings] .native-number button{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;border-radius:8px;font-size:20px}
+.settings[data-stations-settings] .native-check{display:flex;align-items:center;gap:9px;min-height:56px}
+.settings[data-stations-settings] .native-check input{width:24px;height:24px;min-width:24px;min-height:24px;flex:none;position:static;appearance:auto;accent-color:#adc5df}
+.settings[data-stations-settings] .native-check .station-field-label{order:1;color:#eef3fa}
+.settings[data-stations-settings] .native-check span{overflow-wrap:anywhere;white-space:normal}
+.settings[data-stations-settings] [data-settings-page="work:0"] .native-check{grid-column:1/-1}
+.settings[data-stations-settings] .lcd-setting[data-inactive]{display:none}
+.settings[data-stations-settings] .lcd-setting[data-control-state]{opacity:1}
+.settings[data-stations-settings] .lcd-setting[data-control-state=missing]{border-style:dashed;color:#bdcada}
+.settings[data-stations-settings] :is(input:disabled,select:disabled){opacity:1;-webkit-text-fill-color:currentColor}
+.settings[data-stations-settings] .station-tou-slot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;grid-column:1/-1;padding:10px;border:1px solid #8492a3;border-radius:14px;background:#202b39;min-width:0}
+.settings[data-stations-settings] .station-tou-heading{display:block;grid-column:1/-1;margin:0;font-size:17px;line-height:1.3;color:#dbe8f7}
+.settings[data-stations-settings] .station-tou-slot .lcd-setting{padding:8px;border-color:#5c6e84;background:#1a2431}
+.settings[data-stations-settings] .station-readout-row{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border:1px solid #758395;border-radius:12px;background:#202c3b}
+.settings[data-stations-settings] .station-readout-label{display:block;font-size:13px;line-height:1.3;color:#bdcada}
+.settings[data-stations-settings] .station-readout-row .native-readout{min-height:28px;padding:0;border:0;background:none;font-size:18px;font-weight:650;white-space:normal}
+.settings[data-stations-settings] .station-alarm-row{grid-column:1/-1}
+.settings[data-stations-settings] .native-caption.station-settings-note{display:block;position:static;inset:auto;width:auto;height:auto;grid-column:1/-1;font-size:13px;line-height:1.4;color:#ffa037;overflow:visible}
+.settings[data-stations-settings] .station-settings-empty{display:block;grid-column:1/-1;font-size:15px;color:#b7c4d5;line-height:1.5}
+.settings[data-stations-settings] .settings-feedback{padding:8px 12px;font-size:13px;line-height:1.4;color:#bdcada}
