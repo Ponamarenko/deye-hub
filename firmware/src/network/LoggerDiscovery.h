@@ -15,6 +15,10 @@ struct Result {
   String ip;        // e.g. "192.168.1.57"
   String mac;       // e.g. "AC:CF:23:1A:2B:3C"
   uint32_t sn = 0;  // logger serial used in the Solarman V5 header
+  String inverterSerial;
+  String version;    // firmware version returned by UDP 6021 AT+YZVER
+  String source;     // udp48899, udp6021, or tcp8899 candidate
+  bool identityVerified = false; // true only after /status.html cover_mid validation
   uint8_t replies = 0;
   String error;
 };
