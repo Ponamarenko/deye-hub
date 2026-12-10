@@ -24,6 +24,7 @@
     var hostLabel=$('hostLabel'); if(hostLabel) hostLabel.textContent='IP-адреса плати Deye Hub (ESP32)';
     if($('host')){$('host').maxLength=15;$('host').inputMode='decimal';}
     if($('serial')){$('serial').maxLength=64;$('serial').inputMode='text';}
+    if($('scanCloudQr')) $('scanCloudQr').hidden=true;
     var ipHint=$('ipSearchHint'); if(ipHint) ipHint.textContent='Пошук плат Deye Hub у поточній Wi-Fi-мережі.';
     showHelp('Плата Deye Hub (ESP32-бридж): дані читаються з /api/live та /status на платі. Порт зазвичай 80.');
     var port=$('port'); if(port) port.value='80';
