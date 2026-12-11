@@ -22,8 +22,8 @@ private:
   bool otaFailed = false;
   String otaError;
   size_t otaWritten = 0;
-  size_t otaExpectedSize = 0;
   uint32_t otaTargetAddress = 0;
+  uint32_t otaSlotSize = 0;
   
   // HTML template stored in flash
   static const char CONFIG_HTML[];
