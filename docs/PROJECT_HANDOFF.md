@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.0: рідне пряме підключення V5/Modbus TCP повернуто, Deye Hub окремим пунктом, свій сканер QR на камері)
+Last updated: 2026-12-11 (v1.4.28 unified dark Portal work in progress)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,17 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — v1.4.28: единый тёмный Portal для OTA/Cloud/Security/Board
+
+- Основа ветки: `main` commit `14edf744ac66c21ca7ba758baaaad544ff3831af` (release v1.4.27-firmware). Перед работой проверен актуальный `main`; дополнительных коммитов поверх основы не было. Отдельная ветка: `feature/portal-ota-cloud-security-unified`.
+- `PortalPage.h`: удалены оба iframe. OTA использует нативную форму с multipart POST `/ota`, progress/error, статусом активного/следующего слота и ручным switch. Cloud перенесён в Portal; QR доступен только после MQTT Connected и явного нажатия. Добавлены динамические read_only/local_lock и страница «Плата» с браузерными часами.
+- `WebServer.cpp`: GET `/ota` и `/cloud` перенаправляют на Portal; POST OTA и `/update` не изменены. Cloud config API возвращает только non-secret поля и `mqtt_password_set`, не пароль. `/cloud/save` отвечает JSON перед штатной перезагрузкой. Добавлен authenticated `/api/security/unlock`: снимает только выбранные lock flags, сохраняет конфиг и перезагружает устройство. Добавлен authenticated `/api/system` с ESP32/flash/heap/PSRAM/LittleFS/partition inventory.
+- Safety: профиль `sg02lp1_am3` остаётся неподтверждённым для записи. Unlock не меняет профиль, WriteGuard, whitelist, диапазоны, readback или Modbus write code. `writes_enabled` означает только снятие двух конфигурационных блокираторов, а не подтверждение возможности записи в инвертор.
+- Удалён дублирующий `name="read_only"` из Portal формы; `full_config` сохраняет существующую серверную семантику принудительного read-only при обычном сохранении настроек.
+- Изменённые файлы: `firmware/src/web/PortalPage.h`, `firmware/src/web/WebServer.cpp`, `firmware/src/web/WebServer.h`, `firmware/include/version.h`, `firmware/RELEASE_NOTES.md`, root `RELEASE_NOTES.md`. Версия `1.4.28` указана только в `firmware/include/version.h`.
+- CI/build/PR: pending. Физическая проверка платы ESP32-S3, LSW5 и AM3 не выполнялась. Риски к проверке: PlatformIO API совместимость ESP.getPsramSize()/partition iterator; JS/DOM и Cloud QR; OTA XHR с Basic Auth; captive provisioning и dark fallback responses.
+
 
 ### 2026-12-11 — android-shell 0.11.0: прямое подключение возвращено, свой сканер QR
 
