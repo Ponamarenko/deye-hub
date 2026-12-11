@@ -9,6 +9,7 @@
 - `node --check deye-hub-extras.js` — OK.
 - `./gradlew assembleDebug` — BUILD SUCCESSFUL (APK 0.11.2 / code 15).
 - На телефоні, камері та логері не перевірено: відкриття камери, дозвіл, розпізнавання QR, вибір фото з галереї, пряме підключення V5/Modbus TCP і появу кнопки конфігурації треба перевірити на пристрої.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.2-android, файл `app-debug.apk`.
 
 ---
 
