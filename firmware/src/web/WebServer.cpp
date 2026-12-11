@@ -143,6 +143,38 @@ void WebServerManager::begin(bool provisioningMode) {
     server.send(302, "text/plain", "");
   });
   server.on("/api/config", HTTP_GET, [this]() { handleApiConfig(); });
+
+  server.on("/api/security/unlock", HTTP_POST, [this]() {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    StaticJsonDocument<192> req;
+    if (deserializeJson(req, server.arg("plain"))) {
+      server.send(400, "application/json", R"JSON({"error":"invalid_json"})JSON"); return;
+    }
+    const String target = req["target"] | "";
+    Config next = config.get();
+    if (target == "read_only") next.read_only = false;
+    else if (target == "local_lock") next.local_lock = false;
+    else if (target == "all") { next.read_only = false; next.local_lock = false; }
+    else { server.send(400, "application/json", R"JSON({"error":"invalid_target"})JSON"); return; }
+    if (!config.save(next)) {
+      server.send(500, "application/json", R"JSON({"error":"config_save_failed"})JSON"); return;
+    }
+    StaticJsonDocument<512> response;
+    response["ok"] = true;
+    response["read_only"] = next.read_only;
+    response["local_lock"] = next.local_lock;
+    response["writes_enabled"] = !next.read_only && !next.local_lock;
+    response["profile_write_allowed"] = next.inverter_profile == "deye_single_phase_hybrid_legacy_candidate";
+    JsonArray reasons = response.createNestedArray("blocked_reasons");
+    if (next.read_only) reasons.add("read_only");
+    if (next.local_lock) reasons.add("local_lock");
+    if (next.inverter_profile != "deye_single_phase_hybrid_legacy_candidate") reasons.add("profile_not_verified");
+    response["restarting"] = true;
+    String out; serializeJson(response, out);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json; charset=utf-8", out);
+    server.client().flush(); delay(700); ESP.restart();
+  });
   server.on("/api/system", HTTP_GET, [this]() {
     if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
     DynamicJsonDocument d(3072);
