@@ -1,3 +1,17 @@
+## Android app 0.11.1 — сканер: камера, дозвіл, галерея, розпізнавання QR
+
+### Сканер QR
+- Виправлено запит дозволу на камеру: тепер використовується сучасний контракт `ActivityResultContracts.RequestPermission()`, тому діалог дозволу з’являється стабільно, а після відмови показується причина.
+- Якщо дозвіл вже надано, камера відкривається одразу; при помилці відкриття камери показується текст помилки.
+- Додано вибір уже збереженого фото з галереї: кнопка «Вибрати фото з галереї» на екрані сканера (`ActivityResultContracts.GetContent`). Фото розпізнається тією ж моделлю ML Kit.
+- Виправлено розпізнавання QR: зображення з камери і з галереї обробляються коректно (media image з урахуванням повороту, фото — через `InputImage.fromFilePath` з EXIF). Помилки розпізнавання показуються замість мовчання.
+
+### Перевірка
+- `node --check deye-hub-extras.js` — OK.
+- `./gradlew assembleDebug` — BUILD SUCCESSFUL.
+- На телефоні, камері та галереї не перевірено; розпізнавання QR і відкриття камери треба перевірити на пристрої.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.1-android, файл `app-debug.apk`.
+
 ## Firmware v1.4.28 — native dark Portal
 
 - OTA and Cloud are native Portal sections; iframe-based nested pages are removed.

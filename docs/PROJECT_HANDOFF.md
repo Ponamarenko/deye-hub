@@ -1,8 +1,21 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (v1.4.28 unified dark Portal work in progress)
+Last updated: 2026-12-11 (Android 0.11.1 + firmware v1.4.28 Portal migration)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
+
+## Latest firmware work — 2026-12-11: v1.4.28 unified dark Portal
+
+- This feature branch was based on v1.4.27 `main` and has now incorporated the concurrent `main` commits through `d00580898c36` (Android shell 0.11.1). Android source changes and the updated Android release notes are preserved.
+- PR [#31 — v1.4.28 native dark Portal](https://github.com/Ponamarenko/deye-hub/pull/31), branch `feature/portal-ota-cloud-security-unified`.
+- `PortalPage.h`: OTA and Cloud are native Portal sections; iframe and obsolete mobilebar are removed. OTA upload uses the existing POST /ota multipart endpoint and the existing inactive-slot validation/switch logic. Cloud form, status polling, TLS/CA and explicit QR generation are inside Portal.
+- `WebServer.cpp`: GET /ota and /cloud redirect to Portal; POST upload remains intact. Added authenticated non-secret /api/cloud/config, authenticated /api/system, and authenticated /api/security/unlock. Cloud CA file changes are rolled back if config persistence fails. Captive provisioning, save/reboot responses and 404 use dark styling.
+- Security unlock changes only read_only/local_lock and restarts to apply runtime transport state. The exact AM3 profile remains unverified for inverter writes; WriteGuard, whitelist, ranges and readback are not bypassed. No Modbus write code was added.
+- Board diagnostics expose ESP32 model/revision, CPU, flash, sketch space, heap/PSRAM, LittleFS usage and all flash partitions. SD is not configured; SPIFFS is not mounted. Local clock uses browser time only; no hardware RTC was added.
+- Version is `1.4.28` in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency, OTA rollback and OTA transport are unchanged.
+- Validation at the time of this handoff update: ESP32-S3 build, rollback SDK config, host tests and Portal JavaScript syntax have passed on a preceding source-identical build; the latest CI run is pending after the Portal DOM check script fix. No physical ESP32-S3, LSW5 or AM3 hardware test has been performed.
+- Changed firmware/UI/CI files: `firmware/src/web/PortalPage.h`, `firmware/src/web/WebServer.cpp`, `firmware/src/web/WebServer.h`, `firmware/include/version.h`, `firmware/RELEASE_NOTES.md`, `.github/workflows/firmware-build.yml`. Root release notes and this handoff were merged with the concurrent Android 0.11.1 documentation updates.
+
 
 ## Product and hardware context
 
@@ -66,16 +79,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
-### 2026-12-11 — v1.4.28: единый тёмный Portal для OTA/Cloud/Security/Board
+### 2026-12-11 — android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR
 
-- Основа ветки: `main` commit `14edf744ac66c21ca7ba758baaaad544ff3831af` (release v1.4.27-firmware). Перед работой проверен актуальный `main`; дополнительных коммитов поверх основы не было. Отдельная ветка: `feature/portal-ota-cloud-security-unified`.
-- `PortalPage.h`: удалены оба iframe. OTA использует нативную форму с multipart POST `/ota`, progress/error, статусом активного/следующего слота и ручным switch. Cloud перенесён в Portal; QR доступен только после MQTT Connected и явного нажатия. Добавлены динамические read_only/local_lock и страница «Плата» с браузерными часами.
-- `WebServer.cpp`: GET `/ota` и `/cloud` перенаправляют на Portal; POST OTA и `/update` не изменены. Cloud config API возвращает только non-secret поля и `mqtt_password_set`, не пароль. `/cloud/save` отвечает JSON перед штатной перезагрузкой; CA-файл откатывается к предыдущему содержимому при ошибке сохранения конфига. Добавлен authenticated `/api/security/unlock`: снимает только выбранные lock flags, сохраняет конфиг и перезагружает устройство. Добавлен authenticated `/api/system` с ESP32/flash/heap/PSRAM/LittleFS/partition inventory.
-- Safety: профиль `sg02lp1_am3` остаётся неподтверждённым для записи. Unlock не меняет профиль, WriteGuard, whitelist, диапазоны, readback или Modbus write code. `writes_enabled` означает только снятие двух конфигурационных блокираторов, а не подтверждение возможности записи в инвертор.
-- Удалён дублирующий `name="read_only"` из Portal формы; `full_config` сохраняет существующую серверную семантику принудительного read-only при обычном сохранении настроек.
-- Изменённые файлы: `firmware/src/web/PortalPage.h`, `firmware/src/web/WebServer.cpp`, `firmware/src/web/WebServer.h`, `firmware/include/version.h`, `firmware/RELEASE_NOTES.md`, root `RELEASE_NOTES.md`, `.github/workflows/firmware-build.yml`, `docs/PROJECT_HANDOFF.md`. Версия `1.4.28` указана только в `firmware/include/version.h`.
-- CI/build/PR: pending. Физическая проверка платы ESP32-S3, LSW5 и AM3 не выполнялась. Риски к проверке: PlatformIO API совместимость ESP.getPsramSize()/partition iterator; JS/DOM и Cloud QR; OTA XHR с Basic Auth; captive provisioning и dark fallback responses.
-
+- Владелец повідомив: камера не відкривається і навіть не запитує дозвіл; просить додати вибір уже збереженого фото з галереї; щось зламалось у механізмі розпізнавання.
+- `QrScanActivity.kt`: запит дозволу переведено на `ActivityResultContracts.RequestPermission()` (стабільніше, ніж `requestPermissions`); якщо дозвіл вже є — камера відкривається одразу; при помилці відкриття показується текст помилки.
+- Додано кнопку «Вибрати фото з галереї» (`ActivityResultContracts.GetContent`); фото розпізнається тією ж моделлю ML Kit через `InputImage.fromFilePath` (EXIF враховується).
+- Виправлено обробку зображення з камери: `InputImage.fromMediaImage` з урахуванням повороту; помилки розпізнавання тепер показуються.
+- Версія: `versionName` 0.11.1, `versionCode` 14.
+- Перевірено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоні, камері та галереї не перевірено.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.1-android, файл `app-debug.apk`.
 
 ### 2026-12-11 — android-shell 0.11.0: прямое подключение возвращено, свой сканер QR
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -26,16 +28,15 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
 /**
- * Own camera scanner for the board QR code.
- * CameraX preview + bundled ML Kit barcode model: no Google Play services needed,
- * so the camera opens on any phone with the CAMERA permission.
+ * Scanner for the board QR code.
+ * CameraX preview + bundled ML Kit barcode model (no Google Play services needed).
+ * Also allows picking an already saved photo from the gallery.
  */
 class QrScanActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RESULT = "result"
         const val EXTRA_ERROR = "error"
-        private const val PERMISSION_REQUEST = 21
     }
 
     private lateinit var preview: PreviewView
@@ -44,6 +45,19 @@ class QrScanActivity : ComponentActivity() {
     private var scanner: BarcodeScanner? = null
     private var provider: ProcessCameraProvider? = null
     private var finished = false
+
+    private val cameraPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startCamera()
+        else fail("Немає дозволу на камеру. Дозволь камеру в налаштуваннях Android.")
+    }
+
+    private val galleryPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) processPickedImage(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +85,17 @@ class QrScanActivity : ComponentActivity() {
         hintParams.topMargin = 96
         root.addView(hint, hintParams)
 
+        val gallery = Button(this)
+        gallery.text = "Вибрати фото з галереї"
+        val galleryParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        galleryParams.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        galleryParams.bottomMargin = 160
+        gallery.setOnClickListener { galleryPicker.launch("image/*") }
+        root.addView(gallery, galleryParams)
+
         val close = Button(this)
         close.text = "Закрити"
         val closeParams = FrameLayout.LayoutParams(
@@ -89,21 +114,7 @@ class QrScanActivity : ComponentActivity() {
         ) {
             startCamera()
         } else {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), PERMISSION_REQUEST)
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != PERMISSION_REQUEST) return
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            startCamera()
-        } else {
-            fail("Немає дозволу на камеру. Дозволь камеру в налаштуваннях Android.")
+            cameraPermission.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -156,7 +167,32 @@ class QrScanActivity : ComponentActivity() {
                 val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                 if (raw != null) ok(raw)
             }
+            .addOnFailureListener { e ->
+                // Keep scanning; surface only fatal errors.
+            }
             .addOnCompleteListener { proxy.close() }
+    }
+
+    private fun processPickedImage(uri: Uri) {
+        try {
+            val image = InputImage.fromFilePath(this, uri)
+            val options = BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+            val engine = BarcodeScanning.getClient(options)
+            engine.process(image)
+                .addOnSuccessListener { barcodes ->
+                    val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                    if (raw != null) ok(raw)
+                    else fail("QR-код на фото не знайдено")
+                }
+                .addOnFailureListener { e ->
+                    fail("Не вдалося розпізнати фото: " + (e.message ?: e.javaClass.simpleName))
+                }
+                .addOnCompleteListener { try { engine.close() } catch (e: Exception) { } }
+        } catch (e: Exception) {
+            fail("Не вдалося відкрити фото: " + (e.message ?: e.javaClass.simpleName))
+        }
     }
 
     private fun ok(raw: String) {
