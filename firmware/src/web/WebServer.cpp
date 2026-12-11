@@ -62,121 +62,6 @@ String slotText(const esp_partition_t* part) {
 // Control page: shows the inverter settings that the whitelist allows to write.
 // Values come from SettingsCache (read by the poller every 60 s); every write
 // still goes through /api/write and the WriteGuard whitelist in DeyeProtocol.
-const char WebServerManager::CLOUD_HTML[] PROGMEM = R"HTML(
-<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deye Hub — Облачные сервисы</title>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:22px;background:#070b14;color:#f8fafc;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.wrap{max-width:760px;margin:auto}.top,.card{background:#0f1726;border:1px solid #24324d;border-radius:16px;padding:20px;margin-bottom:14px}
-h1{font-size:1.45rem;margin:0 0 7px}.muted,.help{color:#94a3b8;font-size:.9rem;line-height:1.5}.head{display:flex;justify-content:space-between;gap:12px;align-items:center}
-a{color:#7dd3fc;text-decoration:none}.pill{border:1px solid #334155;border-radius:99px;padding:6px 10px;font-size:.8rem;color:#cbd5e1}
-h2{font-size:1rem;margin:0 0 15px;color:#e2e8f0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.field{margin-bottom:13px}label{display:block;font-size:.88rem;font-weight:650;margin-bottom:6px;color:#dbeafe}
-input,select,textarea{width:100%;background:#070d19;color:#f8fafc;border:1px solid #334155;border-radius:9px;padding:11px;font:inherit;min-width:0}
-textarea{min-height:150px;font-family:ui-monospace,monospace;font-size:.82rem;resize:vertical}
-input:focus,select:focus,textarea:focus{outline:2px solid #3b82f6;border-color:transparent}
-button{border:0;border-radius:10px;background:#2563eb;color:white;padding:12px 16px;font-weight:700;font-size:.92rem;cursor:pointer}
-button.secondary{background:#1e293b;border:1px solid #334155;color:#e2e8f0}button:disabled{opacity:.5;cursor:wait}
-.actions{display:flex;gap:10px;flex-wrap:wrap}.status{padding:12px;border-radius:10px;background:#111c2e;border:1px solid #334155;margin-top:12px;line-height:1.5}
-.status.good{border-color:#166534;color:#bbf7d0}.status.bad{border-color:#991b1b;color:#fecaca}
-.topics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.topic{background:#091321;border:1px solid #1e293b;padding:10px;border-radius:9px;font: .8rem ui-monospace,monospace;overflow-wrap:anywhere}
-.warn{color:#fbbf24}.foot{font-size:.82rem;color:#94a3b8;line-height:1.5}
-@media(max-width:560px){body{padding:12px}.grid,.topics{grid-template-columns:1fr}.head{align-items:flex-start;flex-direction:column}}
-</style></head><body><main class="wrap">
-<header class="top"><div class="head"><div><h1>Облачные сервисы</h1><div class="muted">MQTT · EMQX Cloud · защищённое подключение Deye Hub</div></div><span class="pill">Deye Hub</span></div>
-<p class="muted">Устройство публикует телеметрию в MQTT-брокер и принимает команды по отдельным топикам. Настройки сохраняются во внутренней памяти устройства.</p>
-<div class="actions"><a href="/">← Главная</a><a href="/config">Все настройки</a></div></header>
-
-<form id="cloudForm" class="card">
-<h2>1. Параметры MQTT-брокера</h2>
-<div class="field"><label for="mqtt_server">Адрес брокера (Host)</label><input id="mqtt_server" name="mqtt_server" required placeholder="xxxxxxxx.emqxsl.com" autocomplete="url"></div>
-<div class="grid">
-<div class="field"><label for="mqtt_port">Порт</label><input id="mqtt_port" name="mqtt_port" type="number" min="1" max="65535" value="8883" required></div>
-<div class="field"><label for="mqtt_use_tls">Шифрование соединения</label><select id="mqtt_use_tls" name="mqtt_use_tls"><option value="1">TLS/SSL — рекомендуется</option><option value="0">Обычный TCP — без шифрования</option></select></div>
-</div>
-<div class="field"><label for="mqtt_client_id">Client ID</label><input id="mqtt_client_id" name="mqtt_client_id" required placeholder="deye-XXXXXX"><div class="help">Должен быть уникальным в рамках брокера. По умолчанию используется ID устройства.</div></div>
-<div class="grid">
-<div class="field"><label for="mqtt_username">Username</label><input id="mqtt_username" name="mqtt_username" autocomplete="username"></div>
-<div class="field"><label for="mqtt_password">Password</label><input id="mqtt_password" name="mqtt_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы сохранить текущий"><div class="help">Пароль не возвращается в браузер. Пустое поле не меняет сохранённый пароль.</div></div>
-</div>
-<div class="field"><label><input style="width:auto" type="checkbox" name="clear_password" value="1"> Очистить сохранённый пароль</label></div>
-<div class="field"><label><input style="width:auto" type="checkbox" name="mqtt_allow_insecure" value="1"> Разрешить TLS без проверки сертификата (небезопасно, только диагностика)</label></div>
-<div class="help">Для EMQX Serverless используйте TLS-порт 8883 и CA-сертификат из Overview вашей deployment. Для Dedicated Flex/BYOC укажите TLS-порт из Overview.</div>
-
-<h2 style="margin-top:24px">2. Сертификат CA для TLS</h2>
-<div class="field"><label for="ca_pem">PEM-сертификат центра сертификации</label><textarea id="ca_pem" name="ca_pem" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"></textarea><div class="help" id="caState">Если сертификат уже загружен, пустое поле оставит его без изменений. Вставьте CA PEM, скачанный из EMQX Cloud.</div></div>
-<div class="field"><label><input style="width:auto" type="checkbox" name="clear_ca" value="1"> Удалить сохранённый CA-сертификат</label></div>
-
-<div class="actions"><button id="saveBtn" type="submit">Сохранить и перезагрузить</button><button class="secondary" id="refreshBtn" type="button">Обновить состояние</button></div>
-<div id="result" class="status" role="status">Загрузка состояния...</div>
-</form>
-
-<section class="card" id="qrCard"><h2>3. Подключение телефона по QR</h2>
-<p class="muted">После подключения Deye Hub к MQTT-брокеру можно безопасно передать параметры в мобильное приложение. QR содержит логин и пароль брокера — показывайте его только доверенному телефону.</p>
-<button id="qrBtn" type="button" disabled>Сформировать QR-код для телефона</button>
-<div id="qrBox" hidden style="margin-top:16px;text-align:center"><div id="qrCanvas" style="display:inline-block;background:#fff;padding:12px;border-radius:12px"></div><p class="help">Откройте в приложении Deye Hub режим «Сервер MQTT» и нажмите «Сканировать QR».</p><button id="qrHide" type="button" class="secondary">Скрыть QR-код</button></div>
-<p id="qrStatus" class="help" role="status">QR станет доступен после успешного подключения MQTT.</p></section>
-
-<section class="card"><h2>4. MQTT-топики Deye Hub</h2>
-<p class="muted">Топики формируются автоматически от Client ID. Их имена фиксированы текущей прошивкой.</p>
-<div class="topics">
-<div class="topic" id="t-telemetry">deye/{client_id}/telemetry</div><div class="topic" id="t-status">deye/{client_id}/status</div>
-<div class="topic" id="t-settings">deye/{client_id}/settings</div><div class="topic" id="t-ack">deye/{client_id}/cmd_ack</div>
-<div class="topic" id="t-cmd">Подписка: deye/{client_id}/cmd</div><div class="topic" id="t-config">Подписка: deye/{client_id}/config</div>
-</div>
-</section>
-<section class="card"><h2>4. Состояние соединения</h2><div id="connection" class="status">Проверка...</div><p class="foot">После сохранения устройство перезагрузится и подключится к брокеру. Успешное подключение подтверждается статусом MQTT Connected. Если TLS включён, но CA отсутствует или не загружен, соединение не запускается, если отдельно не разрешён небезопасный режим.</p></section>
-<p class="foot">Справка EMQX: <a href="https://docs.emqx.com/en/cloud/latest/connect_to_deployments/esp8266.html" target="_blank" rel="noopener">Connect with ESP8266 / MQTT TLS</a>. Для Serverless EMQX Cloud обязательны TLS и CA-сертификат.</p>
-</main>
-<!-- QR_LIBRARY -->
-<script>
-(function(){
-const C=window.CLOUD_CONFIG||{};
-const $=id=>document.getElementById(id);
-['mqtt_server','mqtt_port','mqtt_use_tls','mqtt_client_id','mqtt_username'].forEach(k=>{if($(k)&&C[k]!==undefined)$(k).value=C[k];});
-if(C.mqtt_allow_insecure!==undefined)document.querySelector('[name=mqtt_allow_insecure]').checked=!!C.mqtt_allow_insecure;
-function topics(){const id=$('mqtt_client_id').value.trim()||'DEVICE_ID';['telemetry','status','settings','ack','cmd','config'].forEach(k=>{const suffix=k==='ack'?'cmd_ack':k;const prefix=(k==='cmd'||k==='config')?'Подписка: ':'';$('t-'+k).textContent=prefix+'deye/'+id+'/'+suffix;});}
-$('mqtt_client_id').addEventListener('input',topics);topics();
-function show(el,good,msg){el.className='status '+(good?'good':'bad');el.textContent=msg;}
-async function refresh(){
-try{const r=await fetch('/api/cloud/status',{cache:'no-store'});const d=await r.json();
-$('caState').textContent=d.ca_present?'CA-сертификат установлен на устройстве.':'CA-сертификат не установлен.';
-const msg='Wi-Fi: '+(d.wifi_connected?'подключено':'нет связи')+' · MQTT: '+(d.mqtt_connected?'подключено':'не подключено')+' · TLS: '+(d.tls_enabled?'включён':'выключен')+' · CA: '+(d.ca_present?'установлен':'нет')+(d.server?' · '+d.server+':'+d.port:'');
-window.__mqttConnected=!!d.mqtt_connected;
-show($('connection'),!!d.mqtt_connected,msg);
-const qrBtn=$('qrBtn');
-if(qrBtn){qrBtn.disabled=!d.mqtt_connected;if(!d.mqtt_connected){$('qrBox').hidden=true;$('qrCanvas').replaceChildren();$('qrStatus').textContent='QR станет доступен после успешного подключения MQTT.';}}
-if(d.error) $('connection').textContent+=' · '+d.error;
-}catch(e){show($('connection'),false,'Не удалось получить состояние: '+e.message);}
-}
-$('refreshBtn').onclick=refresh;
-function hideQr(){$('qrBox').hidden=true;$('qrCanvas').replaceChildren();}
-$('qrBtn').onclick=async function(){
-  if(this.disabled)return;
-  this.disabled=true;$('qrStatus').textContent='Получение параметров...';
-  try{
-    const r=await fetch('/api/cloud/qr-config',{cache:'no-store',credentials:'same-origin'});
-    const d=await r.json();
-    if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
-    if(typeof QRCode==='undefined')throw new Error('Библиотека QR недоступна');
-    $('qrCanvas').replaceChildren();
-    new QRCode($('qrCanvas'),{text:JSON.stringify(d),width:280,height:280,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
-    $('qrBox').hidden=false;$('qrStatus').textContent='QR-код создан. Он содержит секретные данные доступа к MQTT.';
-  }catch(err){$('qrStatus').textContent='Не удалось создать QR: '+err.message;}
-  finally{this.disabled=!window.__mqttConnected;}
-};
-$('qrHide').onclick=hideQr;
-$('cloudForm').addEventListener('submit',async function(e){
-e.preventDefault();const btn=$('saveBtn');btn.disabled=true;btn.textContent='Сохранение...';
-try{const r=await fetch('/cloud/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(new FormData(this)).toString()});const t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));document.open();document.write(t);document.close();}
-catch(err){show($('result'),false,'Ошибка сохранения: '+err.message);btn.disabled=false;btn.textContent='Сохранить и перезагрузить';}
-});
-refresh();setInterval(refresh,10000);
-})();
-</script></body></html>
-)HTML";
-
 WebServerManager::WebServerManager(ConfigManager& configManager) 
   : config(configManager), server(80), dnsServer() {
 }
@@ -259,23 +144,26 @@ void WebServerManager::begin(bool provisioningMode) {
   });
   server.on("/api/config", HTTP_GET, [this]() { handleApiConfig(); });
   server.on("/cloud", HTTP_GET, [this]() {
-    if (!configMode && !captivePortalActive && !authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
-    }
-    Config c = config.get();
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    server.sendHeader("Location", "/#cloud");
+    server.send(302, "text/plain", "");
+  });
+  server.on("/qrcode.js", HTTP_GET, [this]() {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    server.send_P(200, "application/javascript; charset=utf-8", QR_CODE_JS);
+  });
+  server.on("/api/cloud/config", HTTP_GET, [this]() {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    const Config c = config.get();
     StaticJsonDocument<768> d;
-    d["mqtt_server"] = c.mqtt_server;
-    d["mqtt_port"] = c.mqtt_port;
-    d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0;
-    d["mqtt_client_id"] = c.mqtt_client_id;
-    d["mqtt_username"] = c.mqtt_username;
-    d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
+    d["mqtt_server"] = c.mqtt_server; d["mqtt_port"] = c.mqtt_port;
+    d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0; d["mqtt_client_id"] = c.mqtt_client_id;
+    d["mqtt_username"] = c.mqtt_username; d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
+    d["mqtt_password_set"] = !c.mqtt_password.isEmpty();
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
-    String json; serializeJson(d, json); json.replace("</", "<\\/");
-    String html = CLOUD_HTML;
-    html.replace("<!-- QR_LIBRARY -->", String("<script>") + String(QR_CODE_JS) + "</script>");
-    html.replace("<script>\n(function(){", ("<script>window.CLOUD_CONFIG=" + json + ";\n(function(){"));
-    server.send(200, "text/html; charset=utf-8", html);
+    String json; serializeJson(d, json);
+    server.sendHeader("Cache-Control", "no-store, private");
+    server.send(200, "application/json; charset=utf-8", json);
   });
   server.on("/api/cloud/status", HTTP_GET, [this]() {
     if (!configMode && !captivePortalActive && !authenticate()) {
@@ -1201,75 +1089,9 @@ void WebServerManager::handleOtaSwitch() {
 }
 
 void WebServerManager::handleOTA() {
-  if (!authenticate()) {
-    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-    return;
-  }
-
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
-
-  String html;
-  html.reserve(4600);
-  html += F("<!DOCTYPE html><html lang='ru'><head><meta charset='UTF-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>Deye Hub OTA</title><style>"
-            "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}"
-            ".card{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
-            "h1{margin:0 0 8px;font-size:1.4rem;color:#007cba}"
-            "code{background:#f3f3f3;padding:2px 5px;border-radius:4px}"
-            ".muted{color:#666;font-size:.9rem;line-height:1.5}"
-            "input[type=file]{width:100%;padding:10px;border:1px dashed #007cba;border-radius:8px;background:#fafcff;box-sizing:border-box;margin-top:14px}"
-            "button{width:100%;padding:12px;border:0;border-radius:8px;background:#007cba;color:#fff;font-size:1rem;font-weight:600;margin-top:14px;cursor:pointer}"
-            "button:disabled{background:#ccc;cursor:not-allowed}"
-            "progress{width:100%;height:22px;margin-top:14px;display:none}"
-            ".note{background:#fff6e5;color:#8a5a00;padding:10px;border-radius:8px;font-size:.88rem;margin-top:14px}"
-            ".err{color:#b00020;font-weight:600;margin-top:12px}"
-            "a{color:#007cba}</style></head><body><div class='card'>"
-            "<h1>Обновление прошивки</h1><p class='muted'>");
-  html += "Текущая версия: <b>" DEYE_HUB_VERSION "</b><br>";
-  html += "Активный раздел: <b>";
-  html += slotText(running);
-  html += "</b> &rarr; запись в <b>";
-  html += next ? slotText(next) : String("нет свободного слота");
-  html += "</b><br>Свободно во флеше: ";
-  html += String(ESP.getFreeSketchSpace() / 1024);
-  html += " KB<br><a href='/config'>&larr; Настройки</a></p>";
-  html += F("<div class='note'><b>Откат на другой раздел.</b> Если новая прошивка загружается, но работает плохо, "
-            "вернитесь на прежний слот: <b>Основной</b> (<code>app0</code>) или <b>Аварийный</b> (<code>app1</code>). "
-            "Слот без прошивки показан как <b>Пусто</b>. Настройки в LittleFS сохраняются.</div>"
-            "<div class='muted' id='slots'>Проверка разделов...</div>"
-            "<button type='button' id='sw' style='background:#8a5a00' disabled>Переключить раздел</button>");
-  html += F("<script>"
-            "var sw=document.getElementById('sw'),sl=document.getElementById('slots');"
-            "function st(){fetch('/ota/status').then(function(r){return r.json();}).then(function(d){"
-            "sl.textContent='Активный: '+d.running_name+' (0x'+d.running_address.toString(16)+'), другой: '+d.next_name+' (0x'+d.next_address.toString(16)+')';"
-            "sw.disabled=!d.can_switch;}).catch(function(){sl.textContent='Не удалось прочитать разделы';});}"
-            "st();sw.addEventListener('click',function(){if(!confirm('Перезагрузиться с другого раздела?'))return;"
-            "sw.disabled=true;fetch('/ota/switch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){"
-            "sl.textContent=d.ok?('Переключено на '+d.switched_to+'. Перезагрузка...'):('Ошибка: '+d.error);"
-            "if(!d.ok)sw.disabled=false;}).catch(function(){sl.textContent='Перезагрузка...';});});"
-            "</script>");
-  html += F(R"HTML(<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>
-            <progress id='p' value='0' max='100'></progress>
-            <button type='submit' id='btn'>Загрузить и прошить</button></form>
-            <div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>
-            <div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>
-            </div><script>
-            var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');
-            f.addEventListener('submit',function(e){e.preventDefault();
-            if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}
-            var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);
-            var xhr=new XMLHttpRequest();xhr.open('POST','/ota');
-            btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';
-            xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};
-            xhr.upload.onload=function(){st.textContent='Передача завершена. Проверка целостности и фиксация OTA-образа...';};
-            xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}
-            else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};
-            xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};
-            xhr.send(fd);});
-            </script></body></html>)HTML");
-  server.send(200, "text/html; charset=utf-8", html);
+  if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  server.sendHeader("Location", "/#firmware");
+  server.send(302, "text/plain", "");
 }
 
 void WebServerManager::handleOTAUpload() {
