@@ -63,7 +63,7 @@ jobs:
           header = Path("firmware/src/web/WebServer.h").read_text(encoding="utf-8")
           portal = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
           assert 'server.on("/api/config", HTTP_GET' in web
-          assert 'server.sendHeader("Location", "/#settings")' in web
+          assert 'server.sendHeader("Location", "/#wifi")' in web
           assert "CONFIG_HTML" not in web + header
           assert "CONTROL_HTML" not in web + header
           assert "handleConfig()" not in web + header
