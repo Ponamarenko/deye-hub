@@ -196,6 +196,7 @@ void setup() {
   }
   otaFilesystemReady = true;
   Serial.println("LittleFS mounted");
+  WriteGuard::loadJournal();
 
   // 1.1.1 dropped the MQTT offline buffer; remove the leftover file so an OTA
   // upgrade does not keep ~140 KB of stale records on the filesystem.

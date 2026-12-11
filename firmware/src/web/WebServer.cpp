@@ -1,4 +1,5 @@
 #include "WebServer.h"
+#include "PortalPage.h"
 #include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
@@ -1047,6 +1048,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
@@ -1082,9 +1084,17 @@ void WebServerManager::stop() {
 }
 
 void WebServerManager::handleRoot() {
-  // Always show a human-friendly page. In provisioning show Wi-Fi setup;
-  // after Wi-Fi is configured show current IP and link to full config.
-  server.send(200, "text/html", renderConfigPage());
+  // Keep first-boot provisioning intact. The authenticated LAN root is the
+  // modern portal; configuration and cloud credentials stay behind auth.
+  if (configMode || captivePortalActive) {
+    server.send(200, "text/html; charset=utf-8", renderConfigPage());
+    return;
+  }
+  if (!authenticate()) {
+    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+    return;
+  }
+  server.send_P(200, "text/html; charset=utf-8", DEYE_HUB_PORTAL_HTML);
 }
 
 void WebServerManager::handleConfig() {
