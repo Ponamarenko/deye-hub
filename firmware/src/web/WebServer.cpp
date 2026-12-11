@@ -1975,25 +1975,25 @@ void WebServerManager::handleOTA() {
             "sl.textContent=d.ok?('Переключено на '+d.switched_to+'. Перезагрузка...'):('Ошибка: '+d.error);"
             "if(!d.ok)sw.disabled=false;}).catch(function(){sl.textContent='Перезагрузка...';});});"
             "</script>");
-  html += F("<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>"
-            "<progress id='p' value='0' max='100'></progress>"
-            "<button type='submit' id='btn'>Загрузить и прошить</button></form>"
-            "<div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>"
-            "<div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>"
-            "</div><script>"
-            "var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');"
-            "f.addEventListener('submit',function(e){e.preventDefault();"
-            "if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}"
-            "var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);"
-            "var xhr=new XMLHttpRequest();xhr.open('POST','/ota');"
-            "btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';"
-            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};"
-            "xhr.upload.onload=function(){st.textContent='Передача завершена. Проверка целостности и фиксация OTA-образа...';};"
-            "xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}"
-            "else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};"
-            "xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};"
-            "xhr.send(fd);});"
-            "</script></body></html>");
+  html += F(R"HTML(<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>
+            <progress id='p' value='0' max='100'></progress>
+            <button type='submit' id='btn'>Загрузить и прошить</button></form>
+            <div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>
+            <div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>
+            </div><script>
+            var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');
+            f.addEventListener('submit',function(e){e.preventDefault();
+            if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}
+            var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);
+            var xhr=new XMLHttpRequest();xhr.open('POST','/ota');
+            btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';
+            xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};
+            xhr.upload.onload=function(){st.textContent='Передача завершена. Проверка целостности и фиксация OTA-образа...';};
+            xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}
+            else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};
+            xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};
+            xhr.send(fd);});
+            </script></body></html>)HTML");
   server.send(200, "text/html; charset=utf-8", html);
 }
 
