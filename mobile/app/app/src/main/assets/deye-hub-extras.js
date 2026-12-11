@@ -9,10 +9,13 @@
 (function () {
   'use strict';
 
-  var bridge = window.DeyeHubNative || null;
+  function getBridge() {
+    return (typeof window !== 'undefined' && (window.DeyeHubNative || window.DeyeHub || window.Shell)) || null;
+  }
 
   function call(method, arg) {
     try {
+      var bridge = getBridge();
       if (!bridge) return '';
       return bridge.call(method, JSON.stringify(arg === undefined ? [] : [arg]));
     } catch (e) { return ''; }

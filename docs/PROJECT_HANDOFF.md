@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (Android 0.11.1 + firmware v1.4.28 released)
+Last updated: 2026-12-11 (android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації; firmware v1.4.28)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -78,6 +78,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації
+
+- Владелец повідомив: камера все ще не запитує дозвіл і не знаходить інвертор у сканері; на головному екрані зникла кнопка конфігурації.
+- Корінь: Android-міст вводився під ім’ям `DeyeHub`, а `deye-hub-extras.js` шукав `window.DeyeHubNative`. Через це `bridge` був `null`, і кожен виклик `window.Native.*` (зокрема `scanQr` і `connect`) нічого не робив.
+- Виправлено: міст вводиться під `DeyeHubNative` (і додатково під `DeyeHub`); `extras.js` шукає міст ліниво при кожному виклику.
+- Сканер: запит дозволу на камеру відкладено до прив’язки `PreviewView` (`post`), щоб діалог дозволу з’являвся стабільно.
+- Версія: `versionName` 0.11.2, `versionCode` 15.
+- Перевірено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоні, камері та логері не перевірено.
 
 ### 2026-12-11 — android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR
 

@@ -112,9 +112,9 @@ class QrScanActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            startCamera()
+            preview.post { startCamera() }
         } else {
-            cameraPermission.launch(Manifest.permission.CAMERA)
+            preview.post { cameraPermission.launch(Manifest.permission.CAMERA) }
         }
     }
 

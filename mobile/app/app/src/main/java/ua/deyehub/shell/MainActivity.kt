@@ -112,6 +112,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        web.addJavascriptInterface(Bridge(), "DeyeHubNative")
         web.addJavascriptInterface(Bridge(), "DeyeHub")
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
