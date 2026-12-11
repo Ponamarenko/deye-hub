@@ -10,6 +10,7 @@
 - `node --check deye-hub-extras.js` — OK.
 - `./gradlew assembleDebug` — BUILD SUCCESSFUL.
 - На телефоні, камері та галереї не перевірено; розпізнавання QR і відкриття камери треба перевірити на пристрої.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.1-android, файл `app-debug.apk`.
 
 ## Android app 0.11.0 — рідне підключення повернуто, свій сканер QR
 

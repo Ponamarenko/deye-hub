@@ -74,6 +74,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Виправлено обробку зображення з камери: `InputImage.fromMediaImage` з урахуванням повороту; помилки розпізнавання тепер показуються.
 - Версія: `versionName` 0.11.1, `versionCode` 14.
 - Перевірено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоні, камері та галереї не перевірено.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.1-android, файл `app-debug.apk`.
 
 ### 2026-12-11 — android-shell 0.11.0: прямое подключение возвращено, свой сканер QR
 
