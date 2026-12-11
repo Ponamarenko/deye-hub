@@ -1,3 +1,14 @@
+Deye Hub firmware v1.4.29 (security/partition maintenance)
+
+- Fixed the /api/system partition iterator lifetime: preserve the original esp_partition_find() handle and release it with esp_partition_iterator_release() after enumeration.
+- Clarified Security wording: the combined button is now “Снять read_only / local_lock”; it does not promise inverter write access.
+- Added a visible notice that ordinary Portal saves carrying full_config intentionally set read_only=true again. The user can remove read_only again from Security after saving, if desired.
+- Preserved the full_config re-lock policy, local_lock semantics, AM3 candidate profile gate, WriteGuard, whitelist, ranges, and readback. No Modbus write path or inverter register map changed.
+- Added source-level regression checks for iterator release, full_config behavior, and Security wording. These checks cannot replace repeated GET /api/system heap measurements on the physical ESP32-S3.
+- Physical ESP32-S3, LSW5, and SUN-12K-SG02LP1-EU-AM3 validation remains pending. No release is published by this change.
+
+---
+
 Deye Hub firmware v1.4.28
 
 - Опубликованный релиз: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.28-firmware (assets: `firmware.bin`, `SHA256SUMS.txt`).
