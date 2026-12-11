@@ -83,6 +83,13 @@ static void testValidate() {
   CHECK(ota::validateManifest(bad, "1.3.0", 0) == ota::Reject::None);
 }
 
+static void testUploadSize() {
+  CHECK(ota::validateUploadSize(1535104, 1900544) == ota::UploadSizeReject::None);
+  CHECK(ota::validateUploadSize(0, 1900544) == ota::UploadSizeReject::Empty);
+  CHECK(ota::validateUploadSize(1535104, 0) == ota::UploadSizeReject::SlotUnknown);
+  CHECK(ota::validateUploadSize(1900545, 1900544) == ota::UploadSizeReject::TooLarge);
+}
+
 static void testRetryPolicy() {
   ota::RetryPolicy r;
   CHECK(r.allowed("1.3.1", 1000));
@@ -118,6 +125,7 @@ int main() {
   testCompare();
   testValidate();
   testRetryPolicy();
+  testUploadSize();
 
   if (failures == 0) {
     printf("test_ota: all checks passed\n");
