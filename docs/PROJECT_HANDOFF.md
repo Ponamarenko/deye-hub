@@ -75,6 +75,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Переключатель TLS связан с портом: 8883 при TLS, 1883 без TLS; порт остаётся редактируемым.
 - Версия: `versionName` 0.9.1, `versionCode` 11.
 - Проверено: `node --check` для `app.js` и `connections-extra.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоне, плате и брокере не проверено.
+- Релиз на GitHub: тег `v0.9.1-android` (коммит `db821e6`) и файл `app-debug.apk` — https://github.com/Ponamarenko/deye-hub/releases/tag/v0.9.1-android
 
 ### 2026-12-11 — android-shell 0.9.0: облако EMQX, ручные настройки и QR
 

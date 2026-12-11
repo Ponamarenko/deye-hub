@@ -11,6 +11,7 @@
 - `node --check` для `app.js` і `connections-extra.js` — OK.
 - `./gradlew assembleDebug` — BUILD SUCCESSFUL.
 - На телефоні, платі та брокері не перевірено.
+- Опубліковано реліз `v0.9.1-android` (тег на коміті `db821e6`) з файлом `app-debug.apk`: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.9.1-android
 
 ## Deye Hub firmware v1.4.19
 
