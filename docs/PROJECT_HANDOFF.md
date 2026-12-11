@@ -1,19 +1,19 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (Android 0.11.1 + firmware v1.4.28 Portal migration)
+Last updated: 2026-12-11 (Android 0.11.1 + firmware v1.4.28 released)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
 ## Latest firmware work — 2026-12-11: v1.4.28 unified dark Portal
 
 - This feature branch was based on v1.4.27 `main` and has now incorporated the concurrent `main` commits through `d00580898c36` (Android shell 0.11.1). Android source changes and the updated Android release notes are preserved.
-- PR [#31 — v1.4.28 native dark Portal](https://github.com/Ponamarenko/deye-hub/pull/31), branch `feature/portal-ota-cloud-security-unified`.
+- PR [#31 — v1.4.28 native dark Portal](https://github.com/Ponamarenko/deye-hub/pull/31) merged into `main` at `09bc7bcb0a83a20e762aab89f56348988e7da935`; release [`v1.4.28-firmware`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.28-firmware) published with `firmware.bin` (1,563,056 bytes) and `SHA256SUMS.txt` (79 bytes) only. Tag points to the PR merge commit. Root `firmware.bin` synced to `main` by release workflow commit `d88a3bd5ae9cd8cc9c8426f81148a74a30a09984`.
 - `PortalPage.h`: OTA and Cloud are native Portal sections; iframe and obsolete mobilebar are removed. OTA upload uses the existing POST /ota multipart endpoint and the existing inactive-slot validation/switch logic. Cloud form, status polling, TLS/CA and explicit QR generation are inside Portal.
 - `WebServer.cpp`: GET /ota and /cloud redirect to Portal; POST upload remains intact. Added authenticated non-secret /api/cloud/config, authenticated /api/system, and authenticated /api/security/unlock. Cloud CA file changes are rolled back if config persistence fails. Captive provisioning, save/reboot responses and 404 use dark styling.
 - Security unlock changes only read_only/local_lock and restarts to apply runtime transport state. The exact AM3 profile remains unverified for inverter writes; WriteGuard, whitelist, ranges and readback are not bypassed. No Modbus write code was added.
 - Board diagnostics expose ESP32 model/revision, CPU, flash, sketch space, heap/PSRAM, LittleFS usage and all flash partitions. SD is not configured; SPIFFS is not mounted. Local clock uses browser time only; no hardware RTC was added.
 - Version is `1.4.28` in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency, OTA rollback and OTA transport are unchanged.
-- Validation at the time of this handoff update: ESP32-S3 build, rollback SDK config, host tests and Portal JavaScript syntax have passed on a preceding source-identical build; the latest CI run is pending after the Portal DOM check script fix. No physical ESP32-S3, LSW5 or AM3 hardware test has been performed.
+- Validation: PR firmware CI [run 48739554856](https://github.com/Ponamarenko/deye-hub/actions/runs/48739554856) SUCCESS; main firmware CI [run 48739778151](https://github.com/Ponamarenko/deye-hub/actions/runs/48739778151) SUCCESS; release workflow [run 48739800713](https://github.com/Ponamarenko/deye-hub/actions/runs/48739800713) SUCCESS. ESP32-S3 build, rollback SDK config, host logic tests, g++ scanner tests, Portal JavaScript syntax, route/DOM checks all passed. No physical ESP32-S3, LSW5 or AM3 hardware test has been performed.
 - Changed firmware/UI/CI files: `firmware/src/web/PortalPage.h`, `firmware/src/web/WebServer.cpp`, `firmware/src/web/WebServer.h`, `firmware/include/version.h`, `firmware/RELEASE_NOTES.md`, `.github/workflows/firmware-build.yml`. Root release notes and this handoff were merged with the concurrent Android 0.11.1 documentation updates.
 
 

@@ -14,6 +14,7 @@
 
 ## Firmware v1.4.28 — native dark Portal
 
+- Release: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.28-firmware (`firmware.bin`, `SHA256SUMS.txt`).
 - OTA and Cloud are native Portal sections; iframe-based nested pages are removed.
 - OTA retains the authenticated multipart upload endpoint, inactive-slot verification, rollback status and manual slot switch. GET /ota redirects to #firmware; POST /ota remains the upload handler.
 - Cloud form uses a non-secret config endpoint, preserves empty-password semantics, TLS/CA options, explicit insecure-TLS toggle, and only generates QR after MQTT is connected and the user requests it.

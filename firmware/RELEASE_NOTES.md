@@ -1,5 +1,7 @@
 Deye Hub firmware v1.4.28
 
+- Опубликованный релиз: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.28-firmware (assets: `firmware.bin`, `SHA256SUMS.txt`).
+
 Полностью удалены iframe OTA и Cloud: формы и действия выполняются в едином тёмном Portal. OTA использует прежний POST /ota multipart field firmware, штатную проверку размера, запись в неактивный слот и /ota/status + /ota/switch; прямой GET /ota перенаправляет на #firmware. Cloud использует нативную форму Portal, безопасный /api/cloud/config без пароля, существующий POST /cloud/save и QR по явному нажатию после MQTT Connected. GET /cloud перенаправляет на #cloud.
 
 В «Безопасности» отображаются отдельно read_only, local_lock и блокировка профиля. Добавлен авторизованный POST /api/security/unlock с целевым снятием read_only/local_lock; после сохранения выполняется перезагрузка, чтобы обновить runtime-флаг транспорта. Это не включает запись на неподтверждённом профиле sg02lp1_am3: профиль, WriteGuard, whitelist, диапазоны и readback остаются независимыми блокировками. Modbus write-пути не менялись.
