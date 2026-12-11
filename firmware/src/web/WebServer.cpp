@@ -2,6 +2,7 @@
 #include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include "../ota/OtaPolicy.h"
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
 #include "../protocol/SettingsCache.h"
@@ -1974,24 +1975,25 @@ void WebServerManager::handleOTA() {
             "sl.textContent=d.ok?('Переключено на '+d.switched_to+'. Перезагрузка...'):('Ошибка: '+d.error);"
             "if(!d.ok)sw.disabled=false;}).catch(function(){sl.textContent='Перезагрузка...';});});"
             "</script>");
-  html += F("<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>"
-            "<progress id='p' value='0' max='100'></progress>"
-            "<button type='submit' id='btn'>Загрузить и прошить</button></form>"
-            "<div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>"
-            "<div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>"
-            "</div><script>"
-            "var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');"
-            "f.addEventListener('submit',function(e){e.preventDefault();"
-            "if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}"
-            "var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);"
-            "var xhr=new XMLHttpRequest();xhr.open('POST','/ota');"
-            "btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';"
-            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};"
-            "xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}"
-            "else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};"
-            "xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};"
-            "xhr.send(fd);});"
-            "</script></body></html>");
+  html += F(R"HTML(<form id='f'><input type='file' id='bin' accept='.bin,application/octet-stream' required>
+            <progress id='p' value='0' max='100'></progress>
+            <button type='submit' id='btn'>Загрузить и прошить</button></form>
+            <div id='st' class='muted'>Файл прошивки: firmware.bin из сборки PlatformIO (.pio/build/&lt;env&gt;/firmware.bin).</div>
+            <div class='note'>Не выключайте питание во время прошивки. После записи устройство перезагрузится само; Wi-Fi и настройки сохранятся.</div>
+            </div><script>
+            var f=document.getElementById('f'),file=document.getElementById('bin'),btn=document.getElementById('btn'),p=document.getElementById('p'),st=document.getElementById('st');
+            f.addEventListener('submit',function(e){e.preventDefault();
+            if(!file.files.length){st.className='err';st.textContent='Выберите .bin файл';return;}
+            var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);
+            var xhr=new XMLHttpRequest();xhr.open('POST','/ota');
+            btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';
+            xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};
+            xhr.upload.onload=function(){st.textContent='Передача завершена. Проверка целостности и фиксация OTA-образа...';};
+            xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}
+            else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};
+            xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};
+            xhr.send(fd);});
+            </script></body></html>)HTML");
   server.send(200, "text/html; charset=utf-8", html);
 }
 
@@ -2004,6 +2006,8 @@ void WebServerManager::handleOTAUpload() {
     otaFailed = false;
     otaError = "";
     otaWritten = 0;
+    otaTargetAddress = 0;
+    otaSlotSize = 0;
 
     // Auth is checked here too: the upload callback runs before handleOTAResult().
     if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
@@ -2019,23 +2023,29 @@ void WebServerManager::handleOTAUpload() {
       otaError = "Нужен файл прошивки .bin";
       return;
     }
-    if (!esp_ota_get_next_update_partition(nullptr)) {
+    const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
+    if (!target) {
       otaFailed = true;
       otaError = "В таблице разделов нет свободного OTA-слота";
       return;
     }
 
-    uint32_t slotSize = ESP.getFreeSketchSpace();
-    if (upload.totalSize > 0 && upload.totalSize > slotSize) {
+    otaSlotSize = ESP.getFreeSketchSpace();
+    if (otaSlotSize == 0) {
       otaFailed = true;
-      otaError = "Файл больше слота OTA (" + String(slotSize / 1024) + " KB)";
-      Serial.printf("OTA: too big: %u > %u\n", (unsigned)upload.totalSize, (unsigned)slotSize);
+      otaError = "Не удалось определить размер OTA-слота";
       return;
     }
-    if (!Update.begin(slotSize, U_FLASH)) {
+    otaTargetAddress = target->address;
+    Serial.printf("OTA: target=%s address=0x%x slot=%u; waiting for multipart file length\n",
+                  target->label, (unsigned)target->address, (unsigned)otaSlotSize);
+    // ESP32 WebServer reports upload.totalSize == 0 at UPLOAD_FILE_START.
+    // The final file size is only known in UPLOAD_FILE_END, so reserve the
+    // inactive slot here and independently verify the final byte count below.
+    if (!Update.begin(otaSlotSize, U_FLASH)) {
       otaFailed = true;
       otaError = String("Не удалось начать обновление: ") + Update.errorString();
-      Serial.printf("OTA: Update.begin failed: %s\n", Update.errorString());
+      Serial.printf("OTA: Update.begin(%u) failed: %s\n", (unsigned)otaSlotSize, Update.errorString());
       return;
     }
     return;
@@ -2060,14 +2070,49 @@ void WebServerManager::handleOTAUpload() {
 
   if (upload.status == UPLOAD_FILE_END) {
     if (otaFailed) return;
+    // The multipart parser updates totalSize before issuing UPLOAD_FILE_END.
+    const uint32_t receivedSize = static_cast<uint32_t>(upload.totalSize);
+    if (otaWritten != receivedSize) {
+      otaFailed = true;
+      otaError = "Размер принятого файла не совпадает: " +
+                 String((unsigned)otaWritten) + " / " + String((unsigned)receivedSize) + " байт";
+      Update.abort();
+      Serial.printf("OTA: incomplete upload: written=%u multipart=%u bytes\n",
+                    (unsigned)otaWritten, (unsigned)receivedSize);
+      return;
+    }
+    const ota::UploadSizeReject sizeCheck = ota::validateUploadSize(receivedSize, otaSlotSize);
+    if (sizeCheck != ota::UploadSizeReject::None) {
+      otaFailed = true;
+      otaError = sizeCheck == ota::UploadSizeReject::TooLarge
+                     ? "Файл больше OTA-слота"
+                     : "Некорректный размер OTA-файла или слота";
+      Update.abort();
+      Serial.printf("OTA: final size rejected: image=%u slot=%u\n",
+                    (unsigned)receivedSize, (unsigned)otaSlotSize);
+      return;
+    }
+    // Update.begin() had to reserve the slot because WebServer only exposes
+    // the real multipart file size at END. evenIfRemaining is safe only after
+    // the independent exact byte-count check above.
     if (!Update.end(true)) {
       otaFailed = true;
-      otaError = String("Не удалось завершить обновление: ") + Update.errorString();
-      Serial.printf("OTA: Update.end failed: %s\n", Update.errorString());
+      otaError = String("Не удалось завершить проверку OTA-образа: ") + Update.errorString();
+      Serial.printf("OTA: Update.end failed after exact byte check: %s\n", Update.errorString());
+      return;
+    }
+    const esp_partition_t* boot = esp_ota_get_boot_partition();
+    if (!boot || boot->address != otaTargetAddress) {
+      otaFailed = true;
+      otaError = "Загрузочный раздел не совпал с разделом записанной прошивки";
+      esp_ota_set_boot_partition(esp_ota_get_running_partition());
+      Serial.printf("OTA: boot target mismatch, expected=0x%x actual=0x%x; restored running slot\n",
+                    (unsigned)otaTargetAddress, (unsigned)(boot ? boot->address : 0));
       return;
     }
     otaSuccess = true;
-    Serial.printf("OTA: finished, %u bytes written\n", (unsigned)otaWritten);
+    Serial.printf("OTA: verified image %u bytes; next boot=%s address=0x%x\n",
+                  (unsigned)receivedSize, boot->label, (unsigned)boot->address);
     return;
   }
 
@@ -2075,7 +2120,7 @@ void WebServerManager::handleOTAUpload() {
     Update.abort();
     otaFailed = true;
     otaError = "Загрузка прервана";
-    Serial.println("OTA: upload aborted");
+    Serial.println("OTA: upload aborted; running partition left unchanged");
   }
 }
 

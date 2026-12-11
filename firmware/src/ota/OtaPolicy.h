@@ -65,6 +65,15 @@ struct Manifest {
   uint32_t size;
 };
 
+enum class UploadSizeReject : uint8_t { None = 0, Empty, SlotUnknown, TooLarge };
+
+inline UploadSizeReject validateUploadSize(uint32_t imageSize, uint32_t slotSize) {
+  if (imageSize == 0) return UploadSizeReject::Empty;
+  if (slotSize == 0) return UploadSizeReject::SlotUnknown;
+  if (imageSize > slotSize) return UploadSizeReject::TooLarge;
+  return UploadSizeReject::None;
+}
+
 enum class Reject : uint8_t {
   None = 0,
   VersionInvalid,
