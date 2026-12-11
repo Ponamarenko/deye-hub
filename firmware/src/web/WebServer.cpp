@@ -501,7 +501,7 @@ async function scan(){
     return html;
   }
 
-  return html;
+  return String();
 }
 
 static bool parseU32(const String& s, uint32_t& out) {
