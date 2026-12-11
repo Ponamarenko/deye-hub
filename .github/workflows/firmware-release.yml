@@ -32,15 +32,15 @@ jobs:
           python-version: "3.11"
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
+      - name: Build OTA application image
+        working-directory: firmware
+        run: pio run -e esp32-s3-supermini
       - name: Verify rollback-enabled bootloader SDK config
         run: |
           SDKCONFIG="$HOME/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/sdkconfig"
           test -f "$SDKCONFIG"
           grep -qx 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' "$SDKCONFIG"
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
-      - name: Build OTA application image
-        working-directory: firmware
-        run: pio run -e esp32-s3-supermini
       - name: Prepare OTA asset and checksum
         run: |
           mkdir -p release
