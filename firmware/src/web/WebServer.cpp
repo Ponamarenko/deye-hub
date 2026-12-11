@@ -785,6 +785,7 @@ void WebServerManager::handleStatus() {
 
   doc["device_id"] = config.getMqttClientId();
   doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
   doc["hostname"] = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
