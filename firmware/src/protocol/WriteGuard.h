@@ -24,7 +24,10 @@ bool seenCommand(const String& cmdId);
 // Remember cmd_id only after the command actually reached the queue.
 void markCommand(const String& cmdId);
 
-// Record the outcome in the RAM journal.
+// Load and persist a bounded journal in LittleFS.
+void loadJournal();
+
+// Record the outcome in the persistent journal.
 void record(uint16_t addr, uint16_t value, bool ok, const char* error);
 
 // Newest-first JSON array of the last writes.
