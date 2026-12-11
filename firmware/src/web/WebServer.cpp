@@ -2006,8 +2006,8 @@ void WebServerManager::handleOTAUpload() {
     otaFailed = false;
     otaError = "";
     otaWritten = 0;
-    otaExpectedSize = upload.totalSize;
     otaTargetAddress = 0;
+    otaSlotSize = 0;
 
     // Auth is checked here too: the upload callback runs before handleOTAResult().
     if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
@@ -2030,26 +2030,22 @@ void WebServerManager::handleOTAUpload() {
       return;
     }
 
-    const uint32_t slotSize = ESP.getFreeSketchSpace();
-    const uint32_t imageSize = static_cast<uint32_t>(upload.totalSize);
-    const ota::UploadSizeReject sizeCheck = ota::validateUploadSize(imageSize, slotSize);
-    if (sizeCheck != ota::UploadSizeReject::None) {
+    otaSlotSize = ESP.getFreeSketchSpace();
+    if (otaSlotSize == 0) {
       otaFailed = true;
-      if (sizeCheck == ota::UploadSizeReject::Empty) otaError = "Размер файла прошивки не определён";
-      else if (sizeCheck == ota::UploadSizeReject::SlotUnknown) otaError = "Не удалось определить размер OTA-слота";
-      else otaError = "Файл больше OTA-слота (" + String(slotSize / 1024) + " KB)";
-      Serial.printf("OTA: rejected image size=%u slot=%u\n", (unsigned)imageSize, (unsigned)slotSize);
+      otaError = "Не удалось определить размер OTA-слота";
       return;
     }
-
     otaTargetAddress = target->address;
-    Serial.printf("OTA: target=%s address=0x%x image=%u slot=%u\n",
-                  target->label, (unsigned)target->address, (unsigned)imageSize, (unsigned)slotSize);
-    // Erase/write only the actual image length, not the entire OTA slot.
-    if (!Update.begin(imageSize, U_FLASH)) {
+    Serial.printf("OTA: target=%s address=0x%x slot=%u; waiting for multipart file length\n",
+                  target->label, (unsigned)target->address, (unsigned)otaSlotSize);
+    // ESP32 WebServer reports upload.totalSize == 0 at UPLOAD_FILE_START.
+    // The final file size is only known in UPLOAD_FILE_END, so reserve the
+    // inactive slot here and independently verify the final byte count below.
+    if (!Update.begin(otaSlotSize, U_FLASH)) {
       otaFailed = true;
       otaError = String("Не удалось начать обновление: ") + Update.errorString();
-      Serial.printf("OTA: Update.begin(%u) failed: %s\n", (unsigned)imageSize, Update.errorString());
+      Serial.printf("OTA: Update.begin(%u) failed: %s\n", (unsigned)otaSlotSize, Update.errorString());
       return;
     }
     return;
@@ -2074,20 +2070,35 @@ void WebServerManager::handleOTAUpload() {
 
   if (upload.status == UPLOAD_FILE_END) {
     if (otaFailed) return;
-    if (otaWritten != otaExpectedSize) {
+    // The multipart parser updates totalSize before issuing UPLOAD_FILE_END.
+    const uint32_t receivedSize = static_cast<uint32_t>(upload.totalSize);
+    if (otaWritten != receivedSize) {
       otaFailed = true;
-      otaError = "Размер принятого файла не совпадает с исходным: " +
-                 String((unsigned)otaWritten) + " / " + String((unsigned)otaExpectedSize) + " байт";
+      otaError = "Размер принятого файла не совпадает: " +
+                 String((unsigned)otaWritten) + " / " + String((unsigned)receivedSize) + " байт";
       Update.abort();
-      Serial.printf("OTA: incomplete upload: %u / %u bytes\n",
-                    (unsigned)otaWritten, (unsigned)otaExpectedSize);
+      Serial.printf("OTA: incomplete upload: written=%u multipart=%u bytes\n",
+                    (unsigned)otaWritten, (unsigned)receivedSize);
       return;
     }
-    // Exact-size begin + strict end: never activate a partially written image.
-    if (!Update.end()) {
+    const ota::UploadSizeReject sizeCheck = ota::validateUploadSize(receivedSize, otaSlotSize);
+    if (sizeCheck != ota::UploadSizeReject::None) {
+      otaFailed = true;
+      otaError = sizeCheck == ota::UploadSizeReject::TooLarge
+                     ? "Файл больше OTA-слота"
+                     : "Некорректный размер OTA-файла или слота";
+      Update.abort();
+      Serial.printf("OTA: final size rejected: image=%u slot=%u\n",
+                    (unsigned)receivedSize, (unsigned)otaSlotSize);
+      return;
+    }
+    // Update.begin() had to reserve the slot because WebServer only exposes
+    // the real multipart file size at END. evenIfRemaining is safe only after
+    // the independent exact byte-count check above.
+    if (!Update.end(true)) {
       otaFailed = true;
       otaError = String("Не удалось завершить проверку OTA-образа: ") + Update.errorString();
-      Serial.printf("OTA: Update.end strict check failed: %s\n", Update.errorString());
+      Serial.printf("OTA: Update.end failed after exact byte check: %s\n", Update.errorString());
       return;
     }
     const esp_partition_t* boot = esp_ota_get_boot_partition();
@@ -2101,7 +2112,7 @@ void WebServerManager::handleOTAUpload() {
     }
     otaSuccess = true;
     Serial.printf("OTA: verified image %u bytes; next boot=%s address=0x%x\n",
-                  (unsigned)otaWritten, boot->label, (unsigned)boot->address);
+                  (unsigned)receivedSize, boot->label, (unsigned)boot->address);
     return;
   }
 
