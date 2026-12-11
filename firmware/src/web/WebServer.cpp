@@ -472,7 +472,7 @@ code{background:#f3f3f3;padding:2px 5px;border-radius:4px}
 <p>Подключите устройство к вашей Wi‑Fi сети. После подключения здесь появится IP адрес для настройки с компьютера.</p>)HTML";
 
     if (connected) {
-      html += "<div class='status ok'><b>Подключено к Wi‑Fi:</b> " + staSsid + "<br><b>IP адрес устройства:</b> <code>" + ip + "</code><br><br>Теперь подключите телефон/компьютер к этой же сети и откройте:<br><code>http://" + ip + "/config</code></div>";
+      html += "<div class='status ok'><b>Подключено к Wi‑Fi:</b> " + staSsid + "<br><b>IP адрес устройства:</b> <code>" + ip + "</code><br><br>Теперь подключите телефон/компьютер к этой же сети и откройте:<br><code>http://" + ip + "/</code> — современный Deye Hub Portal</div>";
     } else {
       html += "<div class='status warn'>Устройство ещё не подключено к домашней Wi‑Fi. Введите SSID и пароль ниже.</div>";
     }
@@ -583,8 +583,8 @@ void WebServerManager::handleSave() {
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
-    newCfg.read_only = server.hasArg("read_only");
-    newCfg.local_lock = server.hasArg("local_lock");
+    newCfg.read_only = server.hasArg("full_config") ? true : server.hasArg("read_only");
+    if (!server.hasArg("full_config")) newCfg.local_lock = server.hasArg("local_lock");
     if (server.hasArg("power_scale")) {
       int ps = server.arg("power_scale").toInt();
       if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = (uint8_t)ps;
@@ -631,8 +631,8 @@ void WebServerManager::handleSave() {
       newCfg.hostname = server.arg("hostname");
       newCfg.hostname.trim();
     }
-    newCfg.ap_always_on = server.hasArg("ap_always_on");
-    newCfg.fallback_ap = server.hasArg("fallback_ap");
+    if (server.hasArg("ap_always_on")) newCfg.ap_always_on = true;
+    if (server.hasArg("fallback_ap")) newCfg.fallback_ap = true;
     if (server.hasArg("static_ip")) {
       newCfg.static_ip = server.arg("static_ip");
       newCfg.static_ip.trim();
