@@ -19,6 +19,7 @@
 - `./gradlew assembleDebug` — BUILD SUCCESSFUL.
 - Сторінка в headless Chrome із заглушкою моста: пункт «Deye Hub · плата або сервер MQTT» є окремою кнопкою, штатні `transportV5`/`transportTcp` на місці; `Native.connect` передає форму в мост (`connect [{...}]`); кнопка Deye Hub викликає лише `hubConfig`, помилок JS немає.
 - На телефоні, логері та брокері не перевірено: камеру, зчитування QR, пряме підключення і значення регістрів треба перевірити на пристрої. Масштаб потужності (×1/×10) у застосунку не визначається — показники можуть відрізнятися від плати.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.0-android (файл `app-debug.apk`).
 
 ## Android app 0.10.0 — база ТЕХНІКА 0.9.27 без змін
 

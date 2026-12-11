@@ -75,6 +75,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - QR: вместо `play-services-code-scanner` свой экран `QrScanActivity` (CameraX + встроенная модель ML Kit `barcode-scanning`), дозвіл `CAMERA` в манифесте. Разбор QR-данных платы остался прежним (`applyQr`).
 - Версия: `versionName` 0.11.0, `versionCode` 13.
 - Проверено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL; headless Chrome с заглушкой: `Native.connect` передаёт форму, пункт Deye Hub отдельный и вызывает только `hubConfig`, ошибок JS нет. На телефоне, логере и брокере не проверено. Масштаб мощности (×1/×10) и точность значений регистров не сверялись.
+- Релиз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.0-android, файл `app-debug.apk` (31 384 650 байт).
 
 ### 2026-12-11 — android-shell 0.10.0: база ТЕХНІКА 0.9.27 без правок
 
