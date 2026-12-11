@@ -11,8 +11,8 @@ android {
         applicationId = "ua.deyehub.shell"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.10.0"
+        versionCode = 13
+        versionName = "0.11.0"
     }
 
     buildTypes {
@@ -34,5 +34,11 @@ android {
 dependencies {
     // WebViewAssetLoader: serves assets on an https origin so ES modules load.
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Own camera scanner: CameraX preview + bundled ML Kit model.
+    // No Google Play services needed, so the camera opens on any phone.
+    implementation("androidx.activity:activity:1.9.0")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("com.google.mlkit:barcode-scanning:17.2.0")
 }

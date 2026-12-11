@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.10.0: база ТЕХНІКА 0.9.27 без правок, свои дополнения отдельным файлом)
+Last updated: 2026-12-11 (android-shell 0.11.0: рідне пряме підключення V5/Modbus TCP повернуто, Deye Hub окремим пунктом, свій сканер QR на камері)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.11.0: прямое подключение возвращено, свой сканер QR
+
+- Владелец сообщил: сканер QR не открывает камеру, и что в 0.10.0 я заменил родное прямое подключение на настройки MQTT. Попросил вернуть прямое подключение, а Deye Hub добавить отдельным пунктом.
+- Причина: в `deye-hub-extras.js` `window.Native.connect` открывал диалог Deye Hub, поэтому кнопка «Підключитися» не запускала обмен с логером.
+- `Native.connect(form)` снова передаёт форму в мост. Новый `DirectLink.kt`: read-only опрос логера по FC 0x03 (0x003B/0x0096/0x00A6/0x00B6), два транспорта — SolarMan V5 (0xA5…0x15, Modbus RTU + CRC16, 3 попытки на сокет) и Modbus TCP (MBAP). Карта регистров и разбор кадров перенесены из `firmware/src/protocol/DeyeProtocol.cpp` и `firmware/src/transport/SolarmanV5Transport.cpp`. Отдаёт штатные `onActiveDevice`/`onTelemetry` каждые 5 с; последнее прямое подключение повторяется после перезапуска (`source_kind=direct`).
+- Deye Hub теперь отдельный пункт: кнопка «Deye Hub · плата або сервер MQTT» после штатных трёх вариантов в диалоге «Підключення». Мост: `hubConfig`/`hubSave`/`hubConnect` для Deye Hub, `connect` — только прямое подключение.
+- QR: вместо `play-services-code-scanner` свой экран `QrScanActivity` (CameraX + встроенная модель ML Kit `barcode-scanning`), дозвіл `CAMERA` в манифесте. Разбор QR-данных платы остался прежним (`applyQr`).
+- Версия: `versionName` 0.11.0, `versionCode` 13.
+- Проверено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL; headless Chrome с заглушкой: `Native.connect` передаёт форму, пункт Deye Hub отдельный и вызывает только `hubConfig`, ошибок JS нет. На телефоне, логере и брокере не проверено. Масштаб мощности (×1/×10) и точность значений регистров не сверялись.
 
 ### 2026-12-11 — android-shell 0.10.0: база ТЕХНІКА 0.9.27 без правок
 

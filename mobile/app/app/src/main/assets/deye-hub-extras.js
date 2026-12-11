@@ -1,7 +1,9 @@
 /* Deye Hub additions for the TEXHIKA app.
    The TEXHIKA files stay unchanged. This file only adds:
    - window.Native methods that the Android shell can answer;
-   - one dialog for the Deye Hub board (HTTP) and for an MQTT broker;
+   - one extra item in the connection dialog: the Deye Hub board (HTTP)
+     or an MQTT broker. The app's own SolarMan V5 / Modbus TCP connection
+     stays as it is;
    - QR import of broker settings from the board page /cloud.
    The shell injects this file before the page scripts run. */
 (function () {
@@ -42,9 +44,13 @@
     discover: function (port, requestId) { call('discover', { port: String(port || '80'), requestId: String(requestId || '') }); },
     stopDiscovery: function () { call('stopDiscovery'); },
     scanWifi: function (requestId) { call('scanWifi', { requestId: String(requestId || '') }); },
-    // TEXHIKA's own V5 / Modbus TCP transports need the original app bridge.
-    // Show the Deye Hub dialog instead of doing nothing.
-    connect: function () { open(); setStatus('V5 і Modbus TCP тут не підтримуються. Обери плату Deye Hub або MQTT.'); }
+    // The app's own connection form (SolarMan V5 / Modbus TCP) goes to the
+    // native link. The Deye Hub dialog is a separate item and does not use it.
+    connect: function (payload) {
+      var form = payload;
+      if (typeof form === 'string') { try { form = JSON.parse(form); } catch (e) { form = null; } }
+      call('connect', form || {});
+    }
   };
   window.Native = Native;
 
@@ -104,7 +110,7 @@
   }
 
   function prefill() {
-    var raw = call('config');
+    var raw = call('hubConfig');
     var cfg = null;
     try { cfg = raw ? JSON.parse(raw) : null; } catch (e) { cfg = null; }
     fill(cfg || { kind: 'board' });
@@ -140,10 +146,10 @@
     var port = Number(form.port);
     if (!port || port < 1 || port > 65535) { setStatus('Порт має бути від 1 до 65535.'); return; }
     if (mode === 'mqtt' && !form.device) { setStatus('Для MQTT потрібен Device ID.'); return; }
-    var saved = call('save', form);
+    var saved = call('hubSave', form);
     try { config = saved ? JSON.parse(saved) : config; } catch (e) {}
-    var done = call('connect');
-    setStatus(done === 'error' ? 'Не вдалося зберегти налаштування.' : 'Підключаюсь…');
+    call('hubConnect');
+    setStatus('Підключаюсь…');
     var d = $('dhDialog');
     if (d && d.open) setTimeout(function () { d.close(); }, 350);
   }
@@ -166,7 +172,7 @@
     dialog.setAttribute('aria-labelledby', 'dhTitle');
     dialog.innerHTML = [
       '<div id="dhBody">',
-      '<h2 id="dhTitle">Підключення Deye Hub</h2>',
+      '<h2 id="dhTitle">Deye Hub · плата або сервер MQTT</h2>',
       '<div id="dhModes" role="group" aria-label="Джерело даних">',
       '<button type="button" id="dhModeBoard" aria-pressed="true">Плата Deye Hub</button>',
       '<button type="button" id="dhModeMqtt" aria-pressed="false">Сервер MQTT</button>',
@@ -196,30 +202,23 @@
     $('dhModeBoard').onclick = function () { setMode('board'); };
     $('dhModeMqtt').onclick = function () { setMode('mqtt'); };
     $('dhTls').onchange = syncTlsPort;
-    $('dhQr').onclick = function () { setStatus('Відкриваю сканер…'); call('scanQr'); };
+    $('dhQr').onclick = function () { setStatus('Відкриваю камеру…'); call('scanQr'); };
     $('dhConnect').onclick = submit;
     $('dhClose').onclick = function () { dialog.close(); };
 
+    // A separate item in the connection dialog. The three original choices
+    // (SolarMan V5, Modbus TCP, напряму до логера) stay untouched.
     var entry = document.createElement('button');
     entry.type = 'button';
     entry.id = 'dhOpen';
-    entry.className = 'secondary connection-entry';
-    entry.textContent = 'Deye Hub · MQTT';
+    entry.className = 'secondary full';
+    entry.textContent = 'Deye Hub · плата або сервер MQTT';
+    entry.style.marginTop = '10px';
     entry.onclick = open;
-    var actions = document.querySelector('.connection-actions');
-    if (actions) actions.insertBefore(entry, actions.firstChild);
+    var anchor = $('transportHelp') || $('connectionProtocolChoices') || $('findInverter');
+    if (anchor && anchor.parentNode) anchor.insertAdjacentElement('afterend', entry);
+    else if ($('findInverter')) $('findInverter').insertAdjacentElement('beforebegin', entry);
     else document.body.appendChild(entry);
-
-    var modes = $('connectionProtocolChoices');
-    if (modes && !$('dhModeInDialog')) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.id = 'dhModeInDialog';
-      button.className = 'direct-connection';
-      button.innerHTML = '<strong>Deye Hub · MQTT</strong><small>Плата або брокер</small>';
-      button.onclick = open;
-      modes.appendChild(button);
-    }
 
     window.onDeyeQr = function (result) {
       if (!result) { setStatus('QR-код не прочитано.'); return; }

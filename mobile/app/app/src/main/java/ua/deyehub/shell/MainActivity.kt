@@ -17,9 +17,6 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -61,6 +58,8 @@ class MainActivity : Activity() {
     private var injectFallback = false
     private val discoveryGen = AtomicLong(0)
     private val executor = Executors.newFixedThreadPool(4)
+    private var direct: DirectLink? = null
+    private val qrRequest = 4711
 
     // One long-lived MQTT session instead of a new connection per poll.
     @Volatile private var mqttSessionRunning = false
@@ -105,8 +104,12 @@ class MainActivity : Activity() {
                     try { web.evaluateJavascript(extrasJs, null) } catch (e: Exception) { }
                 }
                 appReadySent = false
-                startPolling()
-                refreshAsync()
+                if (sourceKind() == "direct") {
+                    resumeDirect()
+                } else {
+                    startPolling()
+                    refreshAsync()
+                }
             }
         }
         web.addJavascriptInterface(Bridge(), "DeyeHub")
@@ -131,6 +134,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         stopPolling()
         stopMqttSession()
+        stopDirect()
         discoveryGen.incrementAndGet()
         try { web.destroy() } catch (e: Exception) { }
         executor.shutdownNow()
@@ -220,7 +224,8 @@ class MainActivity : Activity() {
         return configJson().toString()
     }
 
-    private fun connect() {
+    private fun connectHub() {
+        stopDirect()
         stopMqttSession()
         appReadySent = false
         startPolling()
@@ -230,8 +235,63 @@ class MainActivity : Activity() {
     private fun stopAll() {
         stopPolling()
         stopMqttSession()
+        stopDirect()
         prefs.edit().putString("source_kind", "none").apply()
         postConn("idle", "Джерело даних не вибране")
+    }
+
+    // Direct link to the logger, for the TEXHIKA connection dialog.
+    private fun stopDirect() {
+        try { direct?.stop() } catch (e: Exception) { }
+        direct = null
+    }
+
+    private fun startDirect(form: JSONObject?) {
+        stopPolling()
+        stopMqttSession()
+        stopDirect()
+        if (form == null) {
+            postConn("error", "Немає параметрів підключення")
+            return
+        }
+        val host = form.optString("host").trim()
+        if (host.isEmpty()) {
+            postConn("error", "Введи IP-адресу логера")
+            return
+        }
+        val transport = if (form.optString("transport") == "modbus-tcp") "modbus-tcp" else "v5"
+        val port = form.optString("port").trim().ifEmpty {
+            if (transport == "modbus-tcp") "502" else "8899"
+        }
+        prefs.edit()
+            .putString("source_kind", "direct")
+            .putString("direct_host", host)
+            .putString("direct_port", port)
+            .putString("direct_slave", form.optString("slave").trim().ifEmpty { "1" })
+            .putString("direct_serial", form.optString("serial").trim())
+            .putString("direct_transport", transport)
+            .putString("direct_label", form.optString("label").trim())
+            .apply()
+        postConn("connecting", "Підключаюсь до логера…")
+        val link = DirectLink { fn, payload -> js(fn, payload) }
+        direct = link
+        link.start(form)
+    }
+
+    private fun resumeDirect() {
+        val host = str("direct_host")
+        if (host.isEmpty()) return
+        val form = JSONObject()
+            .put("host", host)
+            .put("port", str("direct_port", "8899"))
+            .put("slave", str("direct_slave", "1"))
+            .put("serial", str("direct_serial"))
+            .put("transport", str("direct_transport", "v5"))
+            .put("label", str("direct_label"))
+        stopDirect()
+        val link = DirectLink { fn, payload -> js(fn, payload) }
+        direct = link
+        link.start(form)
     }
 
     // ---------------------------------------------------------------- data ----
@@ -256,9 +316,10 @@ class MainActivity : Activity() {
 
     private fun refreshAsync() {
         when (sourceKind()) {
+            "direct" -> direct?.refreshNow()
             "mqtt" -> startMqttSession()
             "board" -> refreshBoardAsync()
-            else -> postConn("idle", "Джерело даних не вибране")
+            else -> { }
         }
     }
 
@@ -676,56 +737,61 @@ class MainActivity : Activity() {
     // ----------------------------------------------------------------- QR ----
 
     private fun scanCloudQr() {
-        runOnUiThread {
-            val options = GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .enableAutoZoom()
-                .build()
-            GmsBarcodeScanning.getClient(this, options).startScan()
-                .addOnSuccessListener { barcode ->
-                    try {
-                        val raw = barcode.rawValue ?: throw IllegalArgumentException("QR-код порожній")
-                        val cfg = JSONObject(raw)
-                        if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Непідтримувана версія QR")
-                        val host = cfg.optString("h", "").trim()
-                        val port = cfg.optInt("p", 0)
-                        val device = cfg.optString("d", "").trim()
-                        val topicPrefix = cfg.optString("t", "deye").trim()
-                        val username = cfg.optString("u", "")
-                        val password = cfg.optString("pw", "")
-                        val tls = cfg.optBoolean("tls", true)
-                        if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некоректна адреса брокера")
-                        if (port !in 1..65535) throw IllegalArgumentException("Некоректний порт")
-                        if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некоректний Device ID")
-                        if (!topicPrefix.matches(Regex("[A-Za-z0-9_/-]{1,64}"))) throw IllegalArgumentException("Некоректний префікс теми")
-                        prefs.edit()
-                            .putString("mqtt_host", host)
-                            .putString("mqtt_port", port.toString())
-                            .putString("mqtt_device", device)
-                            .putString("mqtt_topic_prefix", topicPrefix)
-                            .putString("mqtt_user", username)
-                            .putString("mqtt_pass", password)
-                            .putBoolean("mqtt_tls", tls)
-                            .putString("source_kind", "mqtt")
-                            .apply()
-                        val safe = JSONObject()
-                            .put("host", host)
-                            .put("port", port)
-                            .put("device", device)
-                            .put("user", username)
-                            .put("hasPassword", password.isNotEmpty())
-                            .put("topicPrefix", topicPrefix)
-                            .put("tls", tls)
-                        js("onDeyeQr", safe)
-                    } catch (e: Exception) {
-                        js("onDeyeQr", JSONObject().put("error", e.message ?: "Некоректний QR-код"))
-                    }
-                }
-                .addOnFailureListener { error ->
-                    val text = error.message ?: ""
-                    if (text.contains("CANCEL", true)) js("onDeyeQr", JSONObject().put("cancelled", true))
-                    else js("onDeyeQr", JSONObject().put("error", text.ifEmpty { "Не вдалося прочитати QR-код" }))
-                }
+        try {
+            startActivityForResult(Intent(this, QrScanActivity::class.java), qrRequest)
+        } catch (e: Exception) {
+            js("onDeyeQr", JSONObject().put("error", "Не вдалося відкрити камеру"))
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != qrRequest) return
+        if (resultCode != RESULT_OK) {
+            val text = data?.getStringExtra(QrScanActivity.EXTRA_ERROR) ?: ""
+            if (text.isEmpty()) js("onDeyeQr", JSONObject().put("cancelled", true))
+            else js("onDeyeQr", JSONObject().put("error", text))
+            return
+        }
+        applyQr(data?.getStringExtra(QrScanActivity.EXTRA_RESULT) ?: "")
+    }
+
+    private fun applyQr(raw: String) {
+        try {
+            val cfg = JSONObject(raw)
+            if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Непідтримувана версія QR")
+            val host = cfg.optString("h", "").trim()
+            val port = cfg.optInt("p", 0)
+            val device = cfg.optString("d", "").trim()
+            val topicPrefix = cfg.optString("t", "deye").trim()
+            val username = cfg.optString("u", "")
+            val password = cfg.optString("pw", "")
+            val tls = cfg.optBoolean("tls", true)
+            if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некоректна адреса брокера")
+            if (port !in 1..65535) throw IllegalArgumentException("Некоректний порт")
+            if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некоректний Device ID")
+            if (!topicPrefix.matches(Regex("[A-Za-z0-9_/-]{1,64}"))) throw IllegalArgumentException("Некоректний префікс теми")
+            prefs.edit()
+                .putString("mqtt_host", host)
+                .putString("mqtt_port", port.toString())
+                .putString("mqtt_device", device)
+                .putString("mqtt_topic_prefix", topicPrefix)
+                .putString("mqtt_user", username)
+                .putString("mqtt_pass", password)
+                .putBoolean("mqtt_tls", tls)
+                .putString("source_kind", "mqtt")
+                .apply()
+            val safe = JSONObject()
+                .put("host", host)
+                .put("port", port)
+                .put("device", device)
+                .put("user", username)
+                .put("hasPassword", password.isNotEmpty())
+                .put("topicPrefix", topicPrefix)
+                .put("tls", tls)
+            js("onDeyeQr", safe)
+        } catch (e: Exception) {
+            js("onDeyeQr", JSONObject().put("error", e.message ?: "Некоректний QR-код"))
         }
     }
 
@@ -751,10 +817,11 @@ class MainActivity : Activity() {
             val args = try { JSONArray(argsJson) } catch (e: Exception) { JSONArray() }
             return try {
                 when (method) {
-                    "config" -> configJson().toString()
-                    "save" -> saveConfig(args.optJSONObject(0))
-                    "connect" -> { connect(); "" }
+                    "connect" -> { startDirect(args.optJSONObject(0)); "" }
                     "disconnect" -> { stopAll(); "" }
+                    "hubConfig" -> configJson().toString()
+                    "hubSave" -> saveConfig(args.optJSONObject(0))
+                    "hubConnect" -> { connectHub(); "" }
                     "refresh" -> { refreshAsync(); "" }
                     "resumeMonitoring" -> { startPolling(); "" }
                     "pauseMonitoring" -> { stopPolling(); "" }
