@@ -249,11 +249,8 @@ void WebServerManager::begin(bool provisioningMode) {
     if (!config.save(next)) {
       server.send(400, "text/plain; charset=utf-8", "Не удалось сохранить конфигурацию. Проверьте Wi-Fi и Client ID."); return;
     }
-    server.send(200, "text/html; charset=utf-8",
-      "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<body style='font:16px sans-serif;background:#070b14;color:#f8fafc;padding:24px;max-width:600px;margin:auto'>"
-      "<h2>Настройки облачного подключения сохранены</h2><p>Устройство перезагрузится и подключится к MQTT-брокеру.</p>"
-      "<p>Через 30–60 секунд откройте страницу <a style='color:#7dd3fc' href='/cloud'>Облачные сервисы</a> и проверьте состояние.</p></body></html>");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json; charset=utf-8", R"JSON({"ok":true,"restarting":true})JSON");
     server.client().flush();
     delay(1200);
     ESP.restart();
