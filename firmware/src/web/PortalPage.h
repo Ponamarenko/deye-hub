@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px so
 <div class="field"><label for="cfg_modbus_slave_id">Modbus Unit ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" min="1" max="247"></div>
 <div class="field"><label for="cfg_rs485_baud">RS485 baud</label><select id="cfg_rs485_baud" name="rs485_baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></div>
 <div class="field"><label for="cfg_ble_mac">BLE MAC</label><input id="cfg_ble_mac" name="ble_mac" placeholder="AA:BB:CC:DD:EE:FF"></div>
-<div class="field"><label for="cfg_poll_interval_sec">Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="5" max="3600"></div>
+<div class="field"><label for="cfg_poll_interval_sec">Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="5" max="300"></div>
 <div class="field"><label for="cfg_transport_timeout_ms">Таймаут транспорта (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000"></div>
 <div class="field full"><label for="cfg_ingest_url">HTTP сервер приёма данных</label><input id="cfg_ingest_url" name="ingest_url" type="url" placeholder="https://example.com/ingest"></div>
 <div class="field"><label for="cfg_ota_manifest_url">OTA manifest URL</label><input id="cfg_ota_manifest_url" name="ota_manifest_url" type="url"></div>
