@@ -159,9 +159,9 @@ void setup() {
     Serial.println("ERROR: running OTA partition is unavailable");
   }
 
-  // OTA rollback: a freshly flashed image stays "pending verify" until the
-  // first successful inverter read. If it never gets there, the bootloader
-  // falls back to the previous slot on the next reset.
+  // OTA rollback: keep a new image pending until the core firmware services
+  // have started and passed the local startup grace period below. Inverter
+  // connectivity is not a firmware-health prerequisite.
   esp_ota_img_states_t otaState;
   if (p && esp_ota_get_state_partition(p, &otaState) == ESP_OK) {
     if (otaState == ESP_OTA_IMG_PENDING_VERIFY) {
