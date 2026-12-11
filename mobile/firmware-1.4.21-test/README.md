@@ -26,14 +26,42 @@
   после 16 КБ остаются последние 64 строки, при старте журнал восстанавливается
   (`WriteGuard::loadJournal()`).
 
-## Как прошить
+## Прошивка по кабелю (USB)
 
-1. Подключиться к плате по её IP (или `DeyeHub-XXXXXX` / `10.10.100.1` в режиме точки доступа).
-2. Открыть `http://<ip>/ota`, выбрать `firmware.bin`, нажать «Загрузить и прошить».
-3. Дождаться перезагрузки (20–30 с), открыть `http://<ip>/` — должен быть «Обзор».
+Порт `COM7` — замени на свой (`python -m esptool --list-ports`).
 
-`bootloader.bin` и `partitions.bin` нужны только для прошивки через USB (esptool) по адресам
-`0x0` и `0x8000`; для веб-OTA они не требуются.
+**Обновление приложения в основной раздел `app0`** (так прошивается обычно; бутлоадер и
+таблица разделов остаются прежними):
+
+```powershell
+python -m esptool --chip esp32s3 --port COM7 write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x20000 firmware.bin
+python -m esptool --chip esp32s3 --port COM7 erase-region 0xE000 0x2000
+```
+
+`erase-region 0xE000 0x2000` очищает `otadata`: без него загрузчик может продолжить грузить
+старую прошивку из `app1`. Плата после этого грузит `app0`.
+
+**С нуля или если плата не поднимается** — бутлоадер, таблица разделов и приложение одной
+командой:
+
+```powershell
+python -m esptool --chip esp32s3 --port COM7 write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+```
+
+Перед записью в `app0` можно снять резервную копию всей флешки:
+
+```powershell
+python -m esptool --chip esp32s3 --port COM7 read-flash 0x0 0x400000 backup-1.4.21.bin
+```
+
+`bootloader.bin` в этой папке уже пропатчен на DIO / 40 MHz (шапка `e9 03 02 20`) —
+на 80 MHz эта плата уходит в цикл загрузки. При прошивке только `firmware.bin` по адресу
+`0x20000` флаги `--flash-mode/--flash-freq` на образ приложения не влияют.
+
+## Прошивка по Wi-Fi (OTA)
+
+1. Открыть `http://<ip>/ota`, выбрать `firmware.bin`, нажать «Загрузить и прошить».
+2. Дождаться перезагрузки (20–30 с), открыть `http://<ip>/` — должен быть «Обзор».
 
 ## Безопасность и границы
 
