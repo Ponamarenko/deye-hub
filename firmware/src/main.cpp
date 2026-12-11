@@ -668,7 +668,7 @@ void autoConfigTask(void* pvParameters){
                ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
           d.error=lastReason;
         }
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\\n",ip.c_str(),lastReason.c_str());continue;
+        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
       for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
       autoconfig::CandidateCheck identity;
