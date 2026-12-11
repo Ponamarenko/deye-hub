@@ -295,7 +295,13 @@ bool ConfigManager::save(const Config& cfg) {
     return false;
   }
 
-  StaticJsonDocument<3072> doc;
+  // Config save is also called during setup()/load() on Arduino's loopTask.
+  // Keep the 3 KB JSON pool off that small task stack to prevent a boot panic.
+  DynamicJsonDocument doc(3072);
+  if (doc.capacity() < 3072) {
+    Serial.println("ConfigManager::save: JSON allocation failed");
+    return false;
+  }
   doc["wifi_ssid"] = cfg.wifi_ssid;
   doc["wifi_password"] = cfg.wifi_password;
   doc["transport_mode"] = (int)cfg.transport_mode;
