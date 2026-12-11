@@ -195,6 +195,13 @@ void WebServerManager::begin(bool provisioningMode) {
     const esp_partition_t* run=esp_ota_get_running_partition();
     const esp_partition_t* nxt=esp_ota_get_next_update_partition(nullptr);
     st["running_partition"]=run?run->label:"?"; st["next_partition"]=nxt?nxt->label:"?";
+    JsonArray parts=d.createNestedArray("partitions");
+    esp_partition_iterator_t it=esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    while(it) {
+      const esp_partition_t* part=esp_partition_get(it);
+      if(part) { JsonObject item=parts.createNestedObject(); item["label"]=part->label; item["type"]=part->type; item["subtype"]=part->subtype; item["address"]=part->address; item["size_bytes"]=part->size; }
+      it=esp_partition_next(it);
+    }
     String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
     server.send(200,"application/json; charset=utf-8",out);
   });
@@ -1102,6 +1109,7 @@ void WebServerManager::handleOtaStatus() {
   doc["next_address"] = next ? next->address : 0;
   doc["can_switch"] = canSwitch;
   doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;
   String out;
   serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
@@ -1285,9 +1293,8 @@ void WebServerManager::handleOTAResult() {
   if (otaSuccess && !otaFailed) {
     server.send(200, "text/html; charset=utf-8",
       "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-      "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
-      "<h3>Прошивка применена</h3><p>Устройство перезагружается и загрузится с нового слота. "
-      "Через 20-30 секунд откройте страницу снова.</p></body></html>");
+      "<body style='margin:0;padding:24px;background:#080d18;color:#edf3ff;font:16px system-ui'><main style='max-width:520px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'>"
+      "<h3>Прошивка проверена и записана</h3><p>Устройство перезагружается и загрузится с нового слота. Через 20–30 секунд откройте Portal снова.</p></main></body></html>");
     server.client().flush();
     delay(1200);
     ESP.restart();
