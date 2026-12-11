@@ -55,6 +55,24 @@ jobs:
           Path("/tmp/deye-hub-portal.js").write_text(match.group(1), encoding="utf-8")
           PY
           node --check /tmp/deye-hub-portal.js
+      - name: Verify single Portal configuration path
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          web = Path("firmware/src/web/WebServer.cpp").read_text(encoding="utf-8")
+          header = Path("firmware/src/web/WebServer.h").read_text(encoding="utf-8")
+          portal = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
+          assert 'server.on("/api/config", HTTP_GET' in web
+          assert 'server.sendHeader("Location", "/#settings")' in web
+          assert "CONFIG_HTML" not in web + header
+          assert "CONTROL_HTML" not in web + header
+          assert "handleConfig()" not in web + header
+          assert 'href="/config"' not in portal
+          assert 'name="full_config"' in portal and "/save?format=json" in portal
+          assert 'd["wifi_password"]' not in web
+          assert "Deye Hub Wi-Fi Setup" in web
+          print("Single Portal settings route verified; captive Wi-Fi provisioning retained.")
+          PY
       - name: Run auto configuration g++ tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
       - name: Validate host TCP scanner script
