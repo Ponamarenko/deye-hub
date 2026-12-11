@@ -23,6 +23,7 @@
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
 #include "../include/AutoConfigPolicy.h"
+#include "../include/OtaBootPolicy.h"
 #include "../include/LoggerIdentity.h"
 #include "net/IngestClient.h"
 #include "link/LinkAuth.h"
@@ -50,6 +51,18 @@ TaskHandle_t writerTaskHandle = nullptr;
 TaskHandle_t networkTaskHandle = nullptr;
 TaskHandle_t webTaskHandle = nullptr;
 TaskHandle_t watchdogTaskHandle = nullptr;
+
+// Keep OTA pending until core firmware services start and remain responsive.
+// Inverter/logger availability is intentionally not part of boot validation.
+static bool otaPendingVerify = false;
+static bool otaValidationAttempted = false;
+static bool otaFilesystemReady = false;
+static uint32_t otaBootValidationStartedAtMs = 0;
+static volatile bool pollerTaskStarted = false;
+static volatile bool networkTaskStarted = false;
+static volatile bool webTaskStarted = false;
+static volatile bool writerTaskStarted = false;
+static volatile bool watchdogTaskStarted = false;
 
 // Queues
 QueueHandle_t commandQueue = nullptr;
@@ -119,6 +132,16 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
 
+static void rejectPendingOta(const char* reason) {
+  Serial.printf("OTA: rejecting unverified image: %s\n", reason ? reason : "startup health check failed");
+  if (!otaPendingVerify) return;
+  const esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
+  Serial.printf("OTA: mark invalid/rollback returned %s\n", esp_err_to_name(err));
+  delay(1000);
+  ESP.restart();
+  while (true) delay(1000);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -130,14 +153,19 @@ void setup() {
   Serial.printf("Free heap: %d KB\n", ESP.getFreeHeap() / 1024);
   
   const esp_partition_t* p = esp_ota_get_running_partition();
-  Serial.printf("Running partition: %s addr=0x%x size=0x%x\n", p->label, p->address, p->size);
+  if (p) {
+    Serial.printf("Running partition: %s addr=0x%x size=0x%x\n", p->label, p->address, p->size);
+  } else {
+    Serial.println("ERROR: running OTA partition is unavailable");
+  }
 
-  // OTA rollback: a freshly flashed image stays "pending verify" until the
-  // first successful inverter read. If it never gets there, the bootloader
-  // falls back to the previous slot on the next reset.
+  // OTA rollback: keep a new image pending until the core firmware services
+  // have started and passed the local startup grace period below. Inverter
+  // connectivity is not a firmware-health prerequisite.
   esp_ota_img_states_t otaState;
   if (p && esp_ota_get_state_partition(p, &otaState) == ESP_OK) {
     if (otaState == ESP_OTA_IMG_PENDING_VERIFY) {
+      otaPendingVerify = true;
       RuntimeStats::noteOtaState("pending_verify");
       Serial.println("OTA: image is pending verify (rollback armed)");
     } else if (otaState == ESP_OTA_IMG_VALID) {
@@ -148,7 +176,10 @@ void setup() {
       RuntimeStats::noteOtaState("aborted");
     } else {
       RuntimeStats::noteOtaState("new");
+      Serial.println("OTA: image state is NEW (not pending verification); check bootloader rollback support if this followed an OTA update");
     }
+  } else if (p) {
+    Serial.println("OTA: image state unavailable; rollback support may be disabled in the bootloader");
   }
   RuntimeStats::noteRebootReason("power_on");
   
@@ -159,9 +190,11 @@ void setup() {
     Serial.println("LittleFS mount failed, trying format...");
     if (!LittleFS.begin(true)) {
       Serial.println("ERROR: LittleFS format failed");
+      rejectPendingOta("LittleFS mount and format failed");
       while (1) delay(1000);
     }
   }
+  otaFilesystemReady = true;
   Serial.println("LittleFS mounted");
 
   // 1.1.1 dropped the MQTT offline buffer; remove the leftover file so an OTA
@@ -216,6 +249,11 @@ void setup() {
   ackQueue = xQueueCreate(8, sizeof(CommandAck));
   transportMutex = xSemaphoreCreateMutex();
   autoConfigMutex = xSemaphoreCreateMutex();
+  if (!commandQueue || !ackQueue || !transportMutex || !autoConfigMutex) {
+    Serial.println("ERROR: required queue/mutex allocation failed");
+    rejectPendingOta("required queue/mutex allocation failed");
+    while (1) delay(1000);
+  }
   
   Serial.println("Step 6: WebServer...");
   // Start web server / captive portal first so user can configure WiFi
@@ -256,25 +294,29 @@ void setup() {
   
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
-  xTaskCreatePinnedToCore(
+  const BaseType_t pollerCreate = xTaskCreatePinnedToCore(
     pollerTask, "InverterPoller", 24576, NULL, 5, &pollerTaskHandle, 0
   );
-  
-  xTaskCreatePinnedToCore(
+  const BaseType_t networkCreate = xTaskCreatePinnedToCore(
     networkTask, "NetworkManager", 8192, NULL, 6, &networkTaskHandle, 1
   );
-  
-  xTaskCreatePinnedToCore(
+  const BaseType_t webCreate = xTaskCreatePinnedToCore(
     webTask, "WebServer", 16384, NULL, 4, &webTaskHandle, 1
   );
-  
-  xTaskCreatePinnedToCore(
+  const BaseType_t writerCreate = xTaskCreatePinnedToCore(
     writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
   );
-  
-  xTaskCreatePinnedToCore(
+  const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
+
+  if (pollerCreate != pdPASS || networkCreate != pdPASS || webCreate != pdPASS ||
+      writerCreate != pdPASS || watchdogCreate != pdPASS || !pollerTaskHandle ||
+      !networkTaskHandle || !webTaskHandle || !writerTaskHandle || !watchdogTaskHandle) {
+    Serial.println("ERROR: one or more critical FreeRTOS tasks could not be created");
+    rejectPendingOta("critical FreeRTOS task creation failed");
+    while (1) delay(1000);
+  }
   
   // Initialize Task Watchdog AFTER tasks are created (no panic on first boot)
   esp_task_wdt_init(WDT_TIMEOUT_SEC, false);
@@ -285,10 +327,28 @@ void setup() {
   if (webTaskHandle) esp_task_wdt_add(webTaskHandle);
   if (watchdogTaskHandle) esp_task_wdt_add(watchdogTaskHandle);
   
-  Serial.println("All tasks started");
+  otaBootValidationStartedAtMs = millis();
+  Serial.println("All tasks created; OTA boot validation grace period started");
 }
 
 void loop() {
+  if (otaPendingVerify && !otaValidationAttempted &&
+      ota::shouldConfirmBoot(otaPendingVerify, otaFilesystemReady,
+                            pollerTaskStarted && networkTaskStarted && webTaskStarted &&
+                            writerTaskStarted && watchdogTaskStarted,
+                            millis() - otaBootValidationStartedAtMs)) {
+    otaValidationAttempted = true;
+    const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+    if (err == ESP_OK) {
+      otaPendingVerify = false;
+      RuntimeStats::noteOtaState("valid");
+      Serial.println("OTA: core services stable; image marked valid, rollback cancelled");
+    } else {
+      Serial.printf("OTA: failed to confirm image: %s\n", esp_err_to_name(err));
+      rejectPendingOta("OTA image confirmation failed");
+    }
+  }
+
   // ArduinoOTA (espota) needs handle() from a loop; web OTA lives in WebServer
   ArduinoOTA.handle();
   // Main loop just feeds watchdog
@@ -308,8 +368,8 @@ void pollerTask(void* pvParameters) {
   uint32_t lastSlowRead = 0;
   uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
+  pollerTaskStarted = true;
   bool identified = false;
-  bool otaValidated = false;
   uint32_t pollIntervalMs = config.getPollIntervalSec() * 1000;
   uint8_t reconnectAttempt = 0;
   
@@ -436,20 +496,6 @@ void pollerTask(void* pvParameters) {
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
           ingest.submit(telemetry);
 
-          // First good read after an OTA proves the new image works.
-          if (!otaValidated) {
-            otaValidated = true;
-            esp_ota_img_states_t st;
-            const esp_partition_t* rp = esp_ota_get_running_partition();
-            if (rp && esp_ota_get_state_partition(rp, &st) == ESP_OK &&
-                st == ESP_OTA_IMG_PENDING_VERIFY) {
-              if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-                RuntimeStats::noteOtaState("valid");
-                Serial.println("OTA: image marked valid, rollback cancelled");
-              }
-            }
-          }
-          
           // Identify inverter on first successful read
           if (!identified) {
             if (deyeProtocol->identifyPublic()) {
@@ -679,6 +725,7 @@ void autoConfigTask(void* pvParameters){
 // Inverter Writer Task (Core 0)
 // ============================================================================
 void writerTask(void* pvParameters) {
+  writerTaskStarted = true;
   Serial.println("Writer task started on core " + String(xPortGetCoreID()));
   InverterCommand cmd;
 
@@ -717,6 +764,7 @@ void writerTask(void* pvParameters) {
 // Network Task (Core 1)
 // ============================================================================
 void networkTask(void* pvParameters) {
+  networkTaskStarted = true;
   Serial.println("Network task started on core " + String(xPortGetCoreID()));
   
   uint32_t lastIngestStats = 0;
@@ -742,6 +790,7 @@ void networkTask(void* pvParameters) {
 // Web Server Task (Core 1)
 // ============================================================================
 void webTask(void* pvParameters) {
+  webTaskStarted = true;
   Serial.println("Web task started on core " + String(xPortGetCoreID()));
   
   while (true) {
@@ -755,6 +804,7 @@ void webTask(void* pvParameters) {
 // Watchdog Task (Core 0)
 // ============================================================================
 void watchdogTask(void* pvParameters) {
+  watchdogTaskStarted = true;
   Serial.println("Watchdog task started on core " + String(xPortGetCoreID()));
   
   while (true) {
