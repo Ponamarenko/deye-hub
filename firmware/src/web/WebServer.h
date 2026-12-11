@@ -32,13 +32,12 @@ private:
   
   // Handlers
   void handleRoot();
-  void handleConfig();
   void handleSave();
   void handleScan();
   void handleReboot();
   void handleNotFound();
   void handleStatus();
-  void handleControl();
+  void handleApiConfig();
   void handleApiSettings();
   void handleApiSettingsRefresh();
   void handleApiDiscover();
