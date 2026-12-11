@@ -43,6 +43,18 @@ jobs:
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
+      - name: Validate Portal JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
+          match = re.search(r"<script>(.*?)</script>", source, re.S)
+          if not match:
+              raise SystemExit("Portal script block not found")
+          Path("/tmp/deye-hub-portal.js").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/deye-hub-portal.js
       - name: Run auto configuration g++ tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
       - name: Validate host TCP scanner script
