@@ -79,6 +79,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-11 — v1.4.29 security/partition maintenance (PR pending)
+
+- Based on current main after incorporating concurrent commits through d1b339d1b1013a9bb5d7dcdfdb8f501c6c4ff20c; no Android changes were overwritten.
+- /api/system now retains the original esp_partition_find() iterator and releases it with esp_partition_iterator_release(originalIterator) after enumeration. This API is documented in ESP-IDF v4.4. Source: https://docs.espressif.com/projects/esp-idf/en/v4.4/esp32/api-reference/storage/spi_flash.html
+- Security combined action label changed to “Снять read_only / local_lock”. UI explicitly states that regular Portal saves containing full_config set read_only=true again; this policy is intentionally unchanged in this patch.
+- AM3 sg02lp1_am3 profile remains unverified for writes. No profile gate, WriteGuard, whitelist, register map, Modbus write path, partitions.csv, flash settings, or OTA rollback behavior changed.
+- Added firmware/test/portal_security_regression.py and a CI step. It checks source-level iterator release, preserved full_config behavior, and UI wording. It cannot prove runtime heap stability; repeated /api/system GET/heap observation requires the physical ESP32-S3 and remains pending.
+- Version 1.4.29 in firmware/include/version.h. No firmware release has been published for this patch. CI/PR links will be added after Actions completes.
+
+
 ### 2026-12-11 — android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації
 
 - Владелец повідомив: камера все ще не запитує дозвіл і не знаходить інвертор у сканері; на головному екрані зникла кнопка конфігурації.
