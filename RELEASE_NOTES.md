@@ -1,8 +1,8 @@
 ## Deye Hub firmware v1.4.19
 
 ### OTA upload hardening (QR pairing retained)
-- Web OTA now validates the exact incoming image length against the inactive OTA slot and starts the write for the exact image size rather than reserving/erasing the entire slot.
-- OTA finalization is strict: received byte count must match the multipart file size, `Update.end()` must pass without the permissive `evenIfRemaining` flag, and the selected next-boot partition is checked against the slot that was written.
+- Web OTA now validates the final received byte count against the multipart parser's total and the inactive OTA slot before activating the image. ESP32 WebServer reports `upload.totalSize == 0` at `UPLOAD_FILE_START`, so the upload must reserve the inactive slot first and validate the exact length at `UPLOAD_FILE_END`.
+- OTA finalization now checks that every byte counted by the upload callback matches the multipart parser's final byte count before `Update.end(true)` is allowed; the selected next-boot partition is then checked against the slot that was written.
 - On upload abort or validation failure, the running slot is left selected; the page reports transfer completion separately from image verification and activation.
 - Added serial diagnostics for target partition, image/slot sizes, incomplete transfer, strict finalization and selected boot partition.
 - Existing EMQX Cloud QR generation and Android QR import from v1.4.18 are retained unchanged.
