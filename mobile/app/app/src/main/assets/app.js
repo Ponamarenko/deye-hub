@@ -109,8 +109,9 @@ window.listenDirect = (()=>{
   function compactCaption(){return activeTransport==='modbus-tcp'?(activeLoggerSerial?'SN '+activeLoggerSerial:'Modbus TCP'):'SN '+(activeSerial||'—');}
   function setTransport(value,defaults=false){
     formTransport=value==='modbus-tcp'?'modbus-tcp':value==='board'?'board':value==='mqtt'?'mqtt':value==='inverter-direct'?'inverter-direct':'v5';$('connectionTransport').value=formTransport;const tcp=formTransport==='modbus-tcp';const extra=formTransport==='board'||formTransport==='mqtt'||formTransport==='inverter-direct';$('transportV5').setAttribute('aria-pressed',String(!tcp&&!extra));$('transportTcp').setAttribute('aria-pressed',String(tcp));const tb=$('transportBoard');if(tb)tb.setAttribute('aria-pressed',String(formTransport==='board'));const tm=$('transportMqtt');if(tm)tm.setAttribute('aria-pressed',String(formTransport==='mqtt'));$('tcpActions').hidden=!tcp;$('findInverter').hidden=tcp;$('connectionSaved').hidden=tcp;
-    $('serial').required=!tcp;$('serial').inputMode=tcp?'text':'numeric';$('serial').maxLength=tcp?64:10;$('serial').placeholder=tcp?'Необов’язково, наприклад D123456789AB':'Введи SN або натисни лупу';
-    $('serialLabel').textContent=tcp?'SN логера · необов’язково':'Серійний номер логера · SN';$('serialHint').textContent=tcp?'Для назви збереженого пристрою. Для обміну Modbus TCP не потрібний.':'З наклейки або назви AP_…';$('serialLookupActions').hidden=tcp;$('snSearchButton').hidden=tcp;$('snSearchButton').disabled=tcp;$('loggerSetupButton').hidden=!tcp;$('loggerSetupInForm').hidden=!tcp;
+    const mqtt=formTransport==='mqtt';
+    $('serial').required=!tcp;$('serial').inputMode=(tcp||mqtt)?'text':'numeric';$('serial').maxLength=mqtt?128:tcp?64:10;$('serial').placeholder=mqtt?'Client ID плати, наприклад deyehub-1a2b':tcp?'Необов’язково, наприклад D123456789AB':'Введи SN або натисни лупу';
+    $('serialLabel').textContent=mqtt?'Device ID · тема deye/<id>/telemetry':tcp?'SN логера · необов’язково':'Серійний номер логера · SN';$('serialHint').textContent=mqtt?'Client ID з плати або з QR-коду.':tcp?'Для назви збереженого пристрою. Для обміну Modbus TCP не потрібний.':'З наклейки або назви AP_…';$('serialLookupActions').hidden=tcp;$('snSearchButton').hidden=tcp;$('snSearchButton').disabled=tcp;$('loggerSetupButton').hidden=!tcp;$('loggerSetupInForm').hidden=!tcp;
     $('manualConnectionTitle').textContent=tcp?'Ввести IP та параметри Modbus TCP':'Ввести IP та SN вручну';$('transportHelp').textContent=tcp?'IP, порт і Unit ID — як у робочому підключенні HA. Типовий порт 502; у вашому логері може бути 8899.':'Для логерів SolarMan V5 потрібен числовий серійний номер.';
     if(defaults){$('port').value=tcp?502:8899;formDeviceId='';resetSearch();}updateConnectButton();
   }
@@ -209,9 +210,10 @@ window.listenDirect = (()=>{
     $('apNetworkHint').textContent='У налаштуваннях телефона обери '+(sn?'AP_'+sn:'AP_… свого логера')+' та введи пароль з наклейки. Потім повернись у застосунок.';
   }
   function formValid(){
-    const ip=$('host').value.trim(),sn=$('serial').value.trim();
     const mqtt=window.__deyeFormTransport==='mqtt'||formTransport==='mqtt';
     const tcp=formTransport==='modbus-tcp';
+    const rawHost=$('host').value.trim();
+    const ip=mqtt?rawHost.replace(/^(?:mqtts?|tcp|ssl):\/\//i,''):rawHost,sn=$('serial').value.trim();
     if(mqtt){
       if(!/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(ip))return false;
       if(!/^[A-Za-z0-9._-]{1,128}$/.test(sn))return false;
@@ -525,7 +527,9 @@ window.listenDirect = (()=>{
   window.listenDirect('onAppResumed',resumeWifiSearch);window.listenDirect('onNetworkChanged',resumeWifiSearch);
   function readForm(){
     const extraT=window.__deyeFormTransport;const effectiveTransport=(extraT==='board'||extraT==='mqtt')?extraT:formTransport;
-    return {transport:effectiveTransport,deviceId:effectiveTransport==='mqtt'?$('serial').value.trim():formTransport==='modbus-tcp'?formDeviceId:'',mode,profile:$('profileSelect').value,label:$('deviceLabel').value.trim(),homeHost,apHost,host:$('host').value.trim(),serial:$('serial').value.trim(),port:Number($('port').value),slave:Number($('slave').value),...(mode==='ap'?{ssid:'AP_'+$('serial').value.trim(),manual:true}:{})};
+    const mqtt=effectiveTransport==='mqtt';
+    const mqttPass=mqtt?($('mqttPass')?.value||''):'';
+    return {transport:effectiveTransport,deviceId:mqtt?$('serial').value.trim():formTransport==='modbus-tcp'?formDeviceId:'',mode,profile:$('profileSelect').value,label:$('deviceLabel').value.trim(),homeHost,apHost,host:mqtt?$('host').value.trim().replace(/^(?:mqtts?|tcp|ssl):\/\//i,''):$('host').value.trim(),serial:$('serial').value.trim(),port:Number($('port').value),slave:Number($('slave').value),...(mqtt?{mqttUsername:($('mqttUser')?.value||'').trim(),mqttTls:!!$('mqttTls')?.checked,mqttTopicPrefix:'deye',...(mqttPass?{mqttPassword:mqttPass}:{})}:{}),...(mode==='ap'?{ssid:'AP_'+$('serial').value.trim(),manual:true}:{})};
   }
   function connectForm(){if(search?.running)return;closeSerialCorrection();updateConnectButton();if(!formValid())return;const form=readForm();awaitingTelemetry=true;connectNavigate=true;pendingConnectSerial=form.serial;userConnectAt=Date.now();userConnectHost=form.host;native('connect',JSON.stringify(form));}
   function notice(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('toast').hidden=true,3000);}

@@ -47,6 +47,11 @@ class MainActivity : Activity() {
     private var appReadySent = false
     private val discoveryGen = AtomicLong(0)
     private val executor = Executors.newFixedThreadPool(4)
+    // One long-lived MQTT session: a new connection every poll would hit the
+    // broker connection limits and delay every update by a full handshake.
+    @Volatile private var mqttSessionRunning = false
+    @Volatile private var mqttSocket: Socket? = null
+    private val mqttSessionGen = AtomicLong(0)
 
     private val assetLoader: WebViewAssetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -81,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         stopPolling()
+        stopMqttSession()
         discoveryGen.incrementAndGet()
         try { web.destroy() } catch (e: Exception) { }
         executor.shutdownNow()
@@ -166,15 +172,15 @@ class MainActivity : Activity() {
         return out.toByteArray()
     }
 
-    private fun mqttConnectAndRead(deviceId: String, topic: String, onPayload: (String) -> Unit, onError: (String) -> Unit) {
+    private fun mqttSession(deviceId: String, topic: String, gen: Long): Boolean {
         val host = prefs.getString("mqtt_host", "") ?: ""
-        val port = prefs.getString("mqtt_port", "1883")?.toIntOrNull() ?: 1883
+        val port = prefs.getString("mqtt_port", "8883")?.toIntOrNull() ?: 8883
         val user = prefs.getString("mqtt_user", "") ?: ""
         val pass = prefs.getString("mqtt_pass", "") ?: ""
-        if (host.isEmpty()) { onError("MQTT host is empty"); return }
+        if (host.isEmpty()) { postConn("error", "MQTT: не задан адрес брокера"); return false }
         var socket: Socket? = null
         try {
-            socket = if (prefs.getBoolean("mqtt_tls", false)) {
+            socket = if (prefs.getBoolean("mqtt_tls", true)) {
                 val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
                     .createSocket(host, port) as SSLSocket
                 val params = ssl.sslParameters
@@ -185,7 +191,8 @@ class MainActivity : Activity() {
             } else {
                 Socket(host, port)
             }
-            socket.soTimeout = 12000
+            socket.soTimeout = 5000
+            mqttSocket = socket
             val rawOut = socket.getOutputStream()
             val input = socket.getInputStream()
             fun send(bytes: ByteArray) {
@@ -218,9 +225,14 @@ class MainActivity : Activity() {
             sub.write(mqttLengthPrefixed(topic))
             sub.write(0)
             send(mqttPacket(8, 2, sub.toByteArray()))
-            val deadline = System.currentTimeMillis() + 10000
-            while (!Thread.currentThread().isInterrupted && System.currentTimeMillis() < deadline) {
-                val pkt = mqttReadPacket(input) ?: break
+            postConn("connected", "Підключено (MQTT)")
+            var lastPing = System.currentTimeMillis()
+            while (mqttSessionRunning && gen == mqttSessionGen.get()) {
+                if (System.currentTimeMillis() - lastPing > 30000) {
+                    send(mqttPacket(12, 0, ByteArray(0)))
+                    lastPing = System.currentTimeMillis()
+                }
+                val pkt = try { mqttReadPacket(input) } catch (e: java.net.SocketTimeoutException) { continue } ?: break
                 val type = pkt.first shr 4 and 15
                 when (type) {
                     9 -> { } // SUBACK
@@ -231,8 +243,8 @@ class MainActivity : Activity() {
                             val start = 2 + topicLen
                             if (start < body.size) {
                                 val text = String(body, start, body.size - start, StandardCharsets.UTF_8)
-                                onPayload(text)
-                                return
+                                handleMqttPayload(deviceId, text)
+                                continue
                             }
                         }
                     }
@@ -240,11 +252,15 @@ class MainActivity : Activity() {
                     else -> { }
                 }
             }
-            onError("MQTT telemetry timeout / disconnect")
+            return true
         } catch (e: Exception) {
-            onError("MQTT: " + (e.message ?: e.javaClass.simpleName))
+            if (mqttSessionRunning && gen == mqttSessionGen.get()) {
+                postConn("error", "MQTT: " + (e.message ?: e.javaClass.simpleName))
+            }
+            return false
         } finally {
             try { socket?.close() } catch (e: Exception) { }
+            if (mqttSocket === socket) mqttSocket = null
         }
     }
 
@@ -423,7 +439,7 @@ class MainActivity : Activity() {
 
     private fun refreshAsync() {
         val kind = sourceKind()
-        if (kind == "mqtt") { mqttRefreshAsync(); return }
+        if (kind == "mqtt") { startMqttSession(); return }
         Thread {
             val base = getBaseUrl()
             val statusRaw = httpGet("/status")
@@ -523,13 +539,39 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun mqttRefreshAsync() {
-        val deviceId = prefs.getString("mqtt_device", "") ?: ""
-        val topicPrefix = prefs.getString("mqtt_topic_prefix", "deye") ?: "deye"
-        if (deviceId.isEmpty()) return
+    private fun startMqttSession() {
+        if (mqttSessionRunning) return
+        mqttSessionRunning = true
+        val gen = mqttSessionGen.incrementAndGet()
         Thread {
-            mqttConnectAndRead(deviceId, "$topicPrefix/$deviceId/telemetry",
-                onPayload = { payload ->
+            var backoff = 2000L
+            while (mqttSessionRunning && gen == mqttSessionGen.get()) {
+                val deviceId = prefs.getString("mqtt_device", "") ?: ""
+                if (deviceId.isEmpty()) { postConn("error", "MQTT: не задан Device ID"); break }
+                val topicPrefix = prefs.getString("mqtt_topic_prefix", "deye") ?: "deye"
+                val ok = mqttSession(deviceId, "$topicPrefix/$deviceId/telemetry", gen)
+                if (!mqttSessionRunning || gen != mqttSessionGen.get()) break
+                if (!ok) {
+                    try { Thread.sleep(backoff) } catch (e: InterruptedException) { break }
+                    backoff = minOf(backoff * 2, 30000L)
+                } else backoff = 2000L
+            }
+        }.start()
+    }
+
+    private fun stopMqttSession() {
+        mqttSessionRunning = false
+        mqttSessionGen.incrementAndGet()
+        try { mqttSocket?.close() } catch (e: Exception) { }
+        mqttSocket = null
+    }
+
+    private fun postConn(kind: String, text: String) {
+        val c = JSONObject(); c.put("kind", kind); c.put("text", text)
+        runOnUiThread { web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null) }
+    }
+
+    private fun handleMqttPayload(deviceId: String, payload: String) {
                     try {
                         val root = JSONObject(payload)
                         val tele = root.optJSONObject("telemetry") ?: root
@@ -593,12 +635,6 @@ class MainActivity : Activity() {
                         val c = JSONObject(); c.put("kind", "error"); c.put("text", "MQTT: " + (e.message ?: ""))
                         runOnUiThread { web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null) }
                     }
-                },
-                onError = { err ->
-                    val c = JSONObject(); c.put("kind", "error"); c.put("text", err)
-                    runOnUiThread { web.evaluateJavascript("if(window.onConnectionStatus)window.onConnectionStatus($c);", null) }
-                })
-        }.start()
     }
 
     private fun getBaseUrl(): String {
@@ -665,6 +701,8 @@ class MainActivity : Activity() {
                             .put("host", host)
                             .put("port", port)
                             .put("device", device)
+                            .put("user", username)
+                            .put("topicPrefix", topicPrefix)
                             .put("tls", tls)
                         js("onCloudQrImported", safe)
                     } catch (e: Exception) {
@@ -742,6 +780,7 @@ class MainActivity : Activity() {
                 }
                 "connect" -> {
                     val formStr = if (args.length() > 0) args.optString(0) else ""
+                    this@MainActivity.stopMqttSession()
                     try {
                         val form = JSONObject(formStr)
                         val transport = form.optString("transport", "")
@@ -758,14 +797,16 @@ class MainActivity : Activity() {
                             if (kind == "mqtt") {
                                 val portPart = form.optString("port", "")
                                 val mqttHost = h.removePrefix("mqtt://").removePrefix("mqtts://").removePrefix("tcp://").substringBefore(":")
-                                prefs.edit()
+                                val editor = prefs.edit()
                                     .putString("mqtt_host", mqttHost)
                                     .putString("mqtt_port", if (portPart.isNotEmpty()) portPart else "8883")
                                     .putString("mqtt_device", form.optString("deviceId", form.optString("serial", "")))
                                     .putString("mqtt_user", form.optString("mqttUsername", prefs.getString("mqtt_user", "") ?: ""))
-                                    .putString("mqtt_pass", form.optString("mqttPassword", prefs.getString("mqtt_pass", "") ?: ""))
+                                    .putString("mqtt_topic_prefix", form.optString("mqttTopicPrefix", prefs.getString("mqtt_topic_prefix", "deye") ?: "deye"))
                                     .putBoolean("mqtt_tls", form.optBoolean("mqttTls", prefs.getBoolean("mqtt_tls", true)))
-                                    .apply()
+                                // An empty password field keeps the saved one.
+                                if (form.has("mqttPassword")) editor.putString("mqtt_pass", form.optString("mqttPassword", ""))
+                                editor.apply()
                             } else if (kind == "inverter-direct") {
                                 prefs.edit().putString("direct_host", h).apply()
                                 if (!h.startsWith("http")) h = "http://$h"
@@ -789,7 +830,17 @@ class MainActivity : Activity() {
                 }
                 "scanCloudQr" -> { this@MainActivity.scanCloudQr(); "" }
                 "getSourceKind" -> sourceKind()
-                "getMqttConfig" -> JSONObject().put("host", prefs.getString("mqtt_host", "") ?: "").put("port", prefs.getString("mqtt_port", "8883") ?: "8883").put("device", prefs.getString("mqtt_device", "") ?: "").put("tls", prefs.getBoolean("mqtt_tls", true)).toString()
+                "getMqttConfig" -> {
+                    JSONObject()
+                        .put("host", prefs.getString("mqtt_host", "") ?: "")
+                        .put("port", prefs.getString("mqtt_port", "8883") ?: "8883")
+                        .put("device", prefs.getString("mqtt_device", "") ?: "")
+                        .put("user", prefs.getString("mqtt_user", "") ?: "")
+                        .put("topicPrefix", prefs.getString("mqtt_topic_prefix", "deye") ?: "deye")
+                        .put("hasPassword", (prefs.getString("mqtt_pass", "") ?: "").isNotEmpty())
+                        .put("tls", prefs.getBoolean("mqtt_tls", true))
+                        .toString()
+                }
                 "resumeMonitoring" -> { this@MainActivity.refreshAsync(); "" }
                 "pauseMonitoring" -> ""
                 "disconnect" -> ""

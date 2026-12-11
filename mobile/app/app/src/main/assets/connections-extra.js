@@ -25,6 +25,7 @@
     if($('host')){$('host').maxLength=15;$('host').inputMode='decimal';}
     if($('serial')){$('serial').maxLength=64;$('serial').inputMode='text';}
     if($('scanCloudQr')) $('scanCloudQr').hidden=true;
+    if($('mqttFields')) $('mqttFields').hidden=true;
     var ipHint=$('ipSearchHint'); if(ipHint) ipHint.textContent='Пошук плат Deye Hub у поточній Wi-Fi-мережі.';
     showHelp('Плата Deye Hub (ESP32-бридж): дані читаються з /api/live та /status на платі. Порт зазвичай 80.');
     var port=$('port'); if(port) port.value='80';
@@ -41,11 +42,26 @@
     if($('serial')){$('serial').maxLength=128;$('serial').inputMode='text';}
     var ipHint=$('ipSearchHint'); if(ipHint) ipHint.textContent='Наприклад: 192.168.25.10 або mqtt.example.com';
     showHelp('EMQX Cloud: захищене MQTT/TLS-з’єднання. Типовий TLS-порт 8883. Налаштування можна імпортувати QR-кодом із Deye Hub.');
-    var port=$('port'); if(port) port.value='8883';
     var serialLabel=$('serialLabel'); if(serialLabel) serialLabel.textContent='Device ID (тема deye/<id>/telemetry)';
+    var serialHint=$('serialHint'); if(serialHint) serialHint.textContent='Client ID з плати або з QR-коду.';
     var serial=$('serial'); if(serial){ serial.required=true; }
     if($('scanCloudQr')) $('scanCloudQr').hidden=false;
+    if($('mqttFields')) $('mqttFields').hidden=false;
+    prefillMqtt();
     window.__deyeFormTransport='mqtt';
+  }
+  // Saved MQTT settings come back into the form, so manual edits start from
+  // the last working broker instead of an empty dialog.
+  function prefillMqtt(){
+    var raw=native('getMqttConfig'),cfg=null;
+    if(raw){ try{ cfg=JSON.parse(raw); }catch(e){ cfg=null; } }
+    if(!cfg){ if($('port')) $('port').value='8883'; return; }
+    if(cfg.host && $('host') && !$('host').value.trim()) $('host').value=cfg.host;
+    if($('port')) $('port').value=String(cfg.port||8883);
+    if(cfg.device && $('serial') && !$('serial').value.trim()) $('serial').value=cfg.device;
+    if(cfg.user && $('mqttUser')) $('mqttUser').value=cfg.user;
+    if($('mqttTls')) $('mqttTls').checked=cfg.tls!==false;
+    if(cfg.hasPassword && $('mqttPass')) $('mqttPass').placeholder='Збережено · введи новий, щоб змінити';
   }
   function wire(){
     var b=$('transportBoard'), m=$('transportMqtt');
@@ -58,6 +74,9 @@
       $('host').value=cfg.host;
       $('port').value=String(cfg.port);
       $('serial').value=cfg.device;
+      if($('mqttUser')) $('mqttUser').value=cfg.user||'';
+      if($('mqttTls')) $('mqttTls').checked=cfg.tls!==false;
+      if($('mqttPass')){ $('mqttPass').value=''; $('mqttPass').placeholder='Імпортовано з QR-коду'; }
       $('dialogStatus').textContent='Настройки EMQX импортированы. Подключаюсь по '+(cfg.tls?'TLS':'TCP')+'…';
       var form=$('connectionForm');
       if(form) form.requestSubmit();

@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-10 (android-shell 0.7.0: подключения board/MQTT, поиск логгеров, чтение с платы)
+Last updated: 2026-12-11 (android-shell 0.9.0: ручные настройки EMQX, QR, постоянный сеанс MQTT)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,17 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.9.0: облако EMQX, ручные настройки и QR
+
+- В форму «Сервер MQTT» добавлены поля логина, пароля и переключатель TLS (`index.html`, `connections-extra.js`). Без них ручное подключение к EMQX Cloud было невозможно: мост читал `mqttUsername`/`mqttPassword` из формы, но полей не было.
+- `app.js readForm()` передаёт `mqttUsername`, `mqttTls`, `mqttTopicPrefix` и `mqttPassword` только если поле пароля не пустое. Пустое поле сохраняет прежний пароль в `SharedPreferences`.
+- `setTransport()` для MQTT ставит `inputMode=text`, `maxLength=128` и подпись «Device ID»: раньше поле SN требовало только цифры и обрезало Client ID до 10 символов.
+- `prefillMqtt()` заполняет форму сохранёнными значениями через `Shell.call("getMqttConfig")`; мост теперь возвращает `user`, `topicPrefix`, `hasPassword`.
+- QR-импорт (`scanCloudQr`) дополнительно отдаёт `user` и `topicPrefix`; пароль остаётся только в `SharedPreferences` и в поле формы не попадает.
+- `MainActivity`: вместо `mqttConnectAndRead`/`mqttRefreshAsync` (новое подключение каждые 5 с) — постоянный сеанс `startMqttSession`/`mqttSession`/`stopMqttSession`: CONNECT, SUBSCRIBE `deye/<id>/telemetry`, PINGREQ каждые 30 с, переподключение с паузой 2..30 с. `handleMqttPayload` разбирает сообщение и отдаёт `onTelemetry`.
+- Версия: `versionName` 0.9.0, `versionCode` 10.
+- Проверено: `node --check` для `app.js` и `connections-extra.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоне, плате и в EMQX Cloud не проверено. Адрес развёртывания `j177d124` не вшит: его вводят вручную или берут из QR платы.
 
 ### 2026-12-10 — каталог сущностей ТЕХНІКА в `modbus-registers`
 
