@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.9.0: ручные настройки EMQX, QR, постоянный сеанс MQTT)
+Last updated: 2026-12-11 (android-shell 0.9.1: пустая заготовка MQTT без привязки к провайдеру)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.9.1: пустая заготовка MQTT
+
+- Владелец попросил не привязывать приложение к EMQX Cloud и оставить поля пустыми: адрес, логин и пароль он вводит вручную или получает из QR-кода платы.
+- Из `index.html` и `connections-extra.js` убраны все упоминания EMQX. Подсказки описывают MQTT 3.1.1 в общем виде.
+- Добавлено поле «Префікс теми» (`mqttTopic`, по умолчанию `deye`). `readForm()` передаёт его как `mqttTopicPrefix`; мост уже сохранял это значение в `SharedPreferences`.
+- `prefillMqtt()` восстанавливает сохранённые пользователем значения, включая префикс темы; встроенных адресов и учётных данных нет.
+- Переключатель TLS связан с портом: 8883 при TLS, 1883 без TLS; порт остаётся редактируемым.
+- Версия: `versionName` 0.9.1, `versionCode` 11.
+- Проверено: `node --check` для `app.js` и `connections-extra.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоне, плате и брокере не проверено.
 
 ### 2026-12-11 — android-shell 0.9.0: облако EMQX, ручные настройки и QR
 
