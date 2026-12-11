@@ -26,8 +26,6 @@ private:
   uint32_t otaSlotSize = 0;
   
   // HTML template stored in flash
-  static const char CONFIG_HTML[];
-  static const char CONTROL_HTML[];
   static const char CLOUD_HTML[];
   
   // Handlers
