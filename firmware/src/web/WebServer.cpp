@@ -2,6 +2,7 @@
 #include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include "../ota/OtaPolicy.h"
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
 #include "../protocol/SettingsCache.h"
@@ -1986,7 +1987,8 @@ void WebServerManager::handleOTA() {
             "var fd=new FormData();fd.append('firmware',file.files[0],file.files[0].name);"
             "var xhr=new XMLHttpRequest();xhr.open('POST','/ota');"
             "btn.disabled=true;btn.textContent='Прошивка...';p.style.display='block';st.className='muted';st.textContent='Загрузка...';"
-            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};"
+            "xhr.upload.onprogress=function(ev){if(ev.lengthComputable){var pct=Math.round(ev.loaded*100/ev.total);p.value=pct;st.textContent='Передано '+pct+'% ('+Math.round(ev.loaded/1024)+' KB)';}};
+            xhr.upload.onload=function(){st.textContent='Передача завершена. Проверка целостности и фиксация OTA-образа...';};"
             "xhr.onload=function(){if(xhr.status===200){st.className='muted';st.textContent='Прошивка применена, устройство перезагружается...';}"
             "else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);}};"
             "xhr.onerror=function(){btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='err';st.textContent='Соединение прервалось. Проверьте устройство.';};"
@@ -2004,6 +2006,8 @@ void WebServerManager::handleOTAUpload() {
     otaFailed = false;
     otaError = "";
     otaWritten = 0;
+    otaExpectedSize = upload.totalSize;
+    otaTargetAddress = 0;
 
     // Auth is checked here too: the upload callback runs before handleOTAResult().
     if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
@@ -2019,23 +2023,33 @@ void WebServerManager::handleOTAUpload() {
       otaError = "Нужен файл прошивки .bin";
       return;
     }
-    if (!esp_ota_get_next_update_partition(nullptr)) {
+    const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
+    if (!target) {
       otaFailed = true;
       otaError = "В таблице разделов нет свободного OTA-слота";
       return;
     }
 
-    uint32_t slotSize = ESP.getFreeSketchSpace();
-    if (upload.totalSize > 0 && upload.totalSize > slotSize) {
+    const uint32_t slotSize = ESP.getFreeSketchSpace();
+    const uint32_t imageSize = static_cast<uint32_t>(upload.totalSize);
+    const ota::UploadSizeReject sizeCheck = ota::validateUploadSize(imageSize, slotSize);
+    if (sizeCheck != ota::UploadSizeReject::None) {
       otaFailed = true;
-      otaError = "Файл больше слота OTA (" + String(slotSize / 1024) + " KB)";
-      Serial.printf("OTA: too big: %u > %u\n", (unsigned)upload.totalSize, (unsigned)slotSize);
+      if (sizeCheck == ota::UploadSizeReject::Empty) otaError = "Размер файла прошивки не определён";
+      else if (sizeCheck == ota::UploadSizeReject::SlotUnknown) otaError = "Не удалось определить размер OTA-слота";
+      else otaError = "Файл больше OTA-слота (" + String(slotSize / 1024) + " KB)";
+      Serial.printf("OTA: rejected image size=%u slot=%u\n", (unsigned)imageSize, (unsigned)slotSize);
       return;
     }
-    if (!Update.begin(slotSize, U_FLASH)) {
+
+    otaTargetAddress = target->address;
+    Serial.printf("OTA: target=%s address=0x%x image=%u slot=%u\n",
+                  target->label, (unsigned)target->address, (unsigned)imageSize, (unsigned)slotSize);
+    // Erase/write only the actual image length, not the entire OTA slot.
+    if (!Update.begin(imageSize, U_FLASH)) {
       otaFailed = true;
       otaError = String("Не удалось начать обновление: ") + Update.errorString();
-      Serial.printf("OTA: Update.begin failed: %s\n", Update.errorString());
+      Serial.printf("OTA: Update.begin(%u) failed: %s\n", (unsigned)imageSize, Update.errorString());
       return;
     }
     return;
@@ -2060,14 +2074,34 @@ void WebServerManager::handleOTAUpload() {
 
   if (upload.status == UPLOAD_FILE_END) {
     if (otaFailed) return;
-    if (!Update.end(true)) {
+    if (otaWritten != otaExpectedSize) {
       otaFailed = true;
-      otaError = String("Не удалось завершить обновление: ") + Update.errorString();
-      Serial.printf("OTA: Update.end failed: %s\n", Update.errorString());
+      otaError = "Размер принятого файла не совпадает с исходным: " +
+                 String((unsigned)otaWritten) + " / " + String((unsigned)otaExpectedSize) + " байт";
+      Update.abort();
+      Serial.printf("OTA: incomplete upload: %u / %u bytes\n",
+                    (unsigned)otaWritten, (unsigned)otaExpectedSize);
+      return;
+    }
+    // Exact-size begin + strict end: never activate a partially written image.
+    if (!Update.end()) {
+      otaFailed = true;
+      otaError = String("Не удалось завершить проверку OTA-образа: ") + Update.errorString();
+      Serial.printf("OTA: Update.end strict check failed: %s\n", Update.errorString());
+      return;
+    }
+    const esp_partition_t* boot = esp_ota_get_boot_partition();
+    if (!boot || boot->address != otaTargetAddress) {
+      otaFailed = true;
+      otaError = "Загрузочный раздел не совпал с разделом записанной прошивки";
+      esp_ota_set_boot_partition(esp_ota_get_running_partition());
+      Serial.printf("OTA: boot target mismatch, expected=0x%x actual=0x%x; restored running slot\n",
+                    (unsigned)otaTargetAddress, (unsigned)(boot ? boot->address : 0));
       return;
     }
     otaSuccess = true;
-    Serial.printf("OTA: finished, %u bytes written\n", (unsigned)otaWritten);
+    Serial.printf("OTA: verified image %u bytes; next boot=%s address=0x%x\n",
+                  (unsigned)otaWritten, boot->label, (unsigned)boot->address);
     return;
   }
 
@@ -2075,7 +2109,7 @@ void WebServerManager::handleOTAUpload() {
     Update.abort();
     otaFailed = true;
     otaError = "Загрузка прервана";
-    Serial.println("OTA: upload aborted");
+    Serial.println("OTA: upload aborted; running partition left unchanged");
   }
 }
 
