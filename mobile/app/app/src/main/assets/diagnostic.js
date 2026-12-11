@@ -4,7 +4,7 @@
  const call=(name,...args)=>{if(typeof window.Native?.[name]!=='function')throw Error(t('Інструмент доступний в Android-застосунку','This tool requires the Android app'));window.Native[name](...args);};
  const button=document.createElement('button');button.id='diagnosticCollectButton';button.type='button';button.className='neon blue full';
  button.innerHTML='<strong>Діагностичний ZIP · FC03</strong><small>Зібрати регістри для покращення підтримки</small>';
- const _psb=$('publicSupportButton'); if(_psb)_psb.before(button); else document.querySelector('#toolEntry')?.prepend(button);
+ $('publicSupportButton').before(button);
  const dialog=document.createElement('dialog');dialog.id='diagnosticDialog';dialog.setAttribute('aria-labelledby','diagnosticTitle');
  dialog.innerHTML='<div class="dialog-header"><h2 id="diagnosticTitle">Діагностичний ZIP</h2><button class="close" type="button" aria-label="Закрити">×</button></div><p id="diagnosticHint" class="helper"></p><label for="diagnosticTarget">Інвертор</label><select id="diagnosticTarget"></select><p id="diagnosticIdentity" class="helper"></p><progress id="diagnosticProgress" max="100" value="0" style="width:100%"></progress><p id="diagnosticStatus" role="status" aria-live="polite"></p><p id="diagnosticPrivacy" class="helper"></p><div style="display:grid;gap:10px"><button id="diagnosticStart" type="button" class="primary full">Зібрати ZIP</button><button id="diagnosticCancel" type="button" class="secondary full" hidden>Зупинити та зберегти частковий</button><button id="diagnosticShare" type="button" class="primary full" hidden>Зберегти або надіслати ZIP</button></div>';
  document.body.append(dialog);let session='',running=false,pending=false,active=null,last=null,preflight=null,preflightTimer;

@@ -1,3 +1,23 @@
+## Android app 0.10.0 — база ТЕХНІКА 0.9.27 без змін
+
+### Нова база
+- Застосунок зібрано з APK `mobile/test-apk/TEXHiKA-alfa` (ТЕХНІКА 0.9.27-alpha build 58). Файли в `assets/` ідентичні оригіналу: `diff -rq` без різниці.
+- Попередні правки в `index.html` і `app.js` (MQTT-поля, `connections-extra.js`, `native-bridge.js`) прибрано: через них сторінка не ініціалізувалася і кнопки не реагували.
+- Власні додатки винесено в один файл `assets/deye-hub-extras.js`. `MainActivity` вставляє його до скриптів сторінки через `WebViewCompat.addDocumentStartJavaScript`, тому файли ТЕХНІКА не редагуються.
+
+### Що додано
+- Кнопка «Deye Hub · MQTT» на головному екрані та в режимах «Нові підключення».
+- Діалог у стилі застосунку (кольори з `app.css`): два джерела — плата Deye Hub (HTTP `/api/live`, `/status`) і сервер MQTT.
+- MQTT 3.1.1: адреса, порт, TLS (8883/1883), логін, пароль, префікс теми (типово `deye`), Device ID. Поля порожні; значення вводить користувач.
+- QR-код зі сторінки плати `/cloud` заповнює поля діалогу.
+- `window.Native` для застосунку: `refresh`, `resumeMonitoring`, `pauseMonitoring`, `roleAccess`, `unlockExpert`, `openExternal`, `discover`, `stopDiscovery`, `scanWifi`, налаштування Android. Методи, яких немає (V5, Modbus TCP, запис у інвертор), не підмінено заглушками.
+
+### Перевірка
+- `node --check deye-hub-extras.js` — OK.
+- `./gradlew assembleDebug` — BUILD SUCCESSFUL.
+- Сторінку перевірено в headless Chrome із заглушкою мосту: `window.Native` створено, діалог Deye Hub відкривається, рідний діалог «Нові підключення» відкривається, помилок JS немає.
+- На телефоні, платі та брокері не перевірено.
+
 ## Android app 0.9.1 — MQTT без прив’язки до провайдера
 
 ### Порожня заготовка підключення

@@ -15,7 +15,7 @@
     $('expertPause').textContent='Пауза';$('expertPause').setAttribute('aria-pressed','false');
   }
   function close(){native('closeExpert');clearPassword();reset();if($('expertDialog').open)$('expertDialog').close();if($('expertPasswordDialog').open)$('expertPasswordDialog').close();}
-  $('expertButton').onclick=()=>{reset();access={serial:window.connectionSerial||'',profile:'auto',epoch:Date.now()};$('expertDialog').showModal();native('unlockExpert','');};
+  $('expertButton').onclick=()=>{clearPassword();$('expertPasswordError').textContent='';if(!$('expertPasswordDialog').open)$('expertPasswordDialog').showModal();$('expertPassword').focus();};
   $('expertPasswordForm').onsubmit=e=>{e.preventDefault();if(authPending || !$('expertPassword').value)return;authPending=true;$('unlockExpert').disabled=true;const password=$('expertPassword').value;$('expertPassword').value='';native('unlockExpert',password);};
   window.onExpertAccess=info=>{
     // A late Android reply must not reopen a dialog the user already dismissed.

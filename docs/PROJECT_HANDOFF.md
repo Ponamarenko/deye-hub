@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.9.1: пустая заготовка MQTT без привязки к провайдеру)
+Last updated: 2026-12-11 (android-shell 0.10.0: база ТЕХНІКА 0.9.27 без правок, свои дополнения отдельным файлом)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.10.0: база ТЕХНІКА 0.9.27 без правок
+
+- Владелец сообщил, что в сборке 0.9.x не работала ни одна кнопка, и попросил взять приложение из `mobile/test-apk/TEXHiKA-alfa` и не менять в нём ничего.
+- `mobile/app/app/src/main/assets/` целиком заменён файлами из APK ТЕХНІКА 0.9.27-alpha build 58 (`diff -rq` без разницы). Удалены `native-bridge.js`, `connections-extra.js`, `style.css` и все правки в `index.html`/`app.js` — именно они ломали инициализацию страницы.
+- Новый файл `assets/deye-hub-extras.js`: диалог «Deye Hub · MQTT» (плата по HTTP и брокер MQTT, поля пустые, импорт из QR) и `window.Native` только с теми методами, которые оболочка реально умеет. Файлы ТЕХНІКА не редактируются.
+- `MainActivity.kt` переписан: WebView, `WebViewAssetLoader`, вставка `deye-hub-extras.js` через `WebViewCompat.addDocumentStartJavaScript` (фолбэк на `evaluateJavascript` в `onPageStarted`/`onPageFinished`), мост `DeyeHub.call`, чтение `/api/live` + `/status`, постоянный MQTT-сеанс, поиск устройств по TCP, QR через ML Kit.
+- Версия: `versionName` 0.10.0, `versionCode` 12.
+- Проверено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL; страница в headless Chrome с заглушкой моста — `window.Native` создан, диалог Deye Hub и штатный диалог «Нові підключення» открываются, ошибок JS нет. На телефоне, плате и брокере не проверено.
 
 ### 2026-12-11 — android-shell 0.9.1: пустая заготовка MQTT
 

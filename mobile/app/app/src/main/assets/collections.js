@@ -175,7 +175,7 @@ $('combineSelected').onclick=()=>{if(busy||chosen.size<2)return;busy=true;update
 $('cancelCombine').onclick=()=>{selecting=false;chosen.clear();$('folderError').textContent='';renderList();};
 $('folderAddDevice').onclick=()=>{closeMenu();$('addDevice').click();};$('closeFolderMember').onclick=()=>picker.close();
 listPanel.addEventListener('toggle',()=>{if(!listPanel.open){cancelTileInteraction();if(selecting){selecting=false;chosen.clear();renderList();}}});
-for(const id of ['navMain','navTools'])$(id)?.addEventListener('click',cancelTileInteraction,{capture:true});
+for(const id of ['navMain','navTools','navAbout'])$(id).addEventListener('click',cancelTileInteraction,{capture:true});
 document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!e.composedPath().includes(menu)&&!e.composedPath().includes(menuAnchor))closeMenu();},true);
 menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeMenu(true);}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const buttons=[...menu.querySelectorAll('button')],at=buttons.indexOf(document.activeElement);buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:e.key==='ArrowDown'?(at+1)%buttons.length:(at+buttons.length-1)%buttons.length]?.focus();}});
 window.addEventListener('scroll',()=>closeMenu(),{passive:true});window.addEventListener('resize',()=>closeMenu());
@@ -211,6 +211,6 @@ window.onGroupSources=data=>{if(!source.d.open||!sourceState||data.group!==sourc
 window.onGroupSourceSelected=data=>{if(!sourceState||data.group!==sourceState.group||data.request!==sourceState.request)return;sourceBusy='';if(!data.ok)window.onNotice?.(data.error||'Не вдалося зберегти');else sourceHint.textContent='Збережено. Очікую нове читання обраного показника.';renderSources();};
 wrap('onGroupTelemetry',()=>{if(sourceState&&Date.now()-lastSourceRefresh>1000&&!sourceBusy)refreshSources();});
 wrap('onCollections',data=>{if(sourceState&&data.target!==sourceState.group)closeSources();});wrap('onGroupSelected',closeSources);wrap('onGroupClosed',closeSources);wrap('onAppPaused',closeSources);wrap('onActiveDevice',data=>{if(sourceState&&data.serial!=='group:'+sourceState.group)closeSources();});
-for(const id of ['navMain','navTools'])$(id)?.addEventListener('click',closeSources);
+for(const id of ['navMain','navTools','navAbout'])$(id).addEventListener('click',closeSources);
 window.closeGroupSourceDialog=()=>{if(!source.d.open)return false;closeSources();return true;};
 };

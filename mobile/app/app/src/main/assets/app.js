@@ -108,10 +108,9 @@ window.listenDirect = (()=>{
   function savedCaption(d){return d.transport==='modbus-tcp'?'Modbus TCP · '+(d.loggerSerial?'SN '+d.loggerSerial:(d.mode==='ap'?d.apHost:d.homeHost)||d.host||'—'):'SN '+d.serial;}
   function compactCaption(){return activeTransport==='modbus-tcp'?(activeLoggerSerial?'SN '+activeLoggerSerial:'Modbus TCP'):'SN '+(activeSerial||'—');}
   function setTransport(value,defaults=false){
-    formTransport=value==='modbus-tcp'?'modbus-tcp':value==='board'?'board':value==='mqtt'?'mqtt':value==='inverter-direct'?'inverter-direct':'v5';$('connectionTransport').value=formTransport;const tcp=formTransport==='modbus-tcp';const extra=formTransport==='board'||formTransport==='mqtt'||formTransport==='inverter-direct';$('transportV5').setAttribute('aria-pressed',String(!tcp&&!extra));$('transportTcp').setAttribute('aria-pressed',String(tcp));const tb=$('transportBoard');if(tb)tb.setAttribute('aria-pressed',String(formTransport==='board'));const tm=$('transportMqtt');if(tm)tm.setAttribute('aria-pressed',String(formTransport==='mqtt'));$('tcpActions').hidden=!tcp;$('findInverter').hidden=tcp;$('connectionSaved').hidden=tcp;
-    const mqtt=formTransport==='mqtt';
-    $('serial').required=!tcp;$('serial').inputMode=(tcp||mqtt)?'text':'numeric';$('serial').maxLength=mqtt?128:tcp?64:10;$('serial').placeholder=mqtt?'Client ID плати, наприклад deyehub-1a2b':tcp?'Необов’язково, наприклад D123456789AB':'Введи SN або натисни лупу';
-    $('serialLabel').textContent=mqtt?'Device ID · тема <префікс>/<id>/telemetry':tcp?'SN логера · необов’язково':'Серійний номер логера · SN';$('serialHint').textContent=mqtt?'Ідентифікатор плати: з QR-коду або введи вручну.':tcp?'Для назви збереженого пристрою. Для обміну Modbus TCP не потрібний.':'З наклейки або назви AP_…';$('serialLookupActions').hidden=tcp;$('snSearchButton').hidden=tcp;$('snSearchButton').disabled=tcp;$('loggerSetupButton').hidden=!tcp;$('loggerSetupInForm').hidden=!tcp;
+    formTransport=value==='modbus-tcp'?'modbus-tcp':'v5';$('connectionTransport').value=formTransport;const tcp=formTransport==='modbus-tcp';$('transportV5').setAttribute('aria-pressed',String(!tcp));$('transportTcp').setAttribute('aria-pressed',String(tcp));$('tcpActions').hidden=!tcp;$('findInverter').hidden=tcp;$('connectionSaved').hidden=tcp;
+    $('serial').required=!tcp;$('serial').inputMode=tcp?'text':'numeric';$('serial').maxLength=tcp?64:10;$('serial').placeholder=tcp?'Необов’язково, наприклад D123456789AB':'Введи SN або натисни лупу';
+    $('serialLabel').textContent=tcp?'SN логера · необов’язково':'Серійний номер логера · SN';$('serialHint').textContent=tcp?'Для назви збереженого пристрою. Для обміну Modbus TCP не потрібний.':'З наклейки або назви AP_…';$('serialLookupActions').hidden=tcp;$('snSearchButton').hidden=tcp;$('snSearchButton').disabled=tcp;$('loggerSetupButton').hidden=!tcp;$('loggerSetupInForm').hidden=!tcp;
     $('manualConnectionTitle').textContent=tcp?'Ввести IP та параметри Modbus TCP':'Ввести IP та SN вручну';$('transportHelp').textContent=tcp?'IP, порт і Unit ID — як у робочому підключенні HA. Типовий порт 502; у вашому логері може бути 8899.':'Для логерів SolarMan V5 потрібен числовий серійний номер.';
     if(defaults){$('port').value=tcp?502:8899;formDeviceId='';resetSearch();}updateConnectButton();
   }
@@ -210,18 +209,10 @@ window.listenDirect = (()=>{
     $('apNetworkHint').textContent='У налаштуваннях телефона обери '+(sn?'AP_'+sn:'AP_… свого логера')+' та введи пароль з наклейки. Потім повернись у застосунок.';
   }
   function formValid(){
-    const mqtt=window.__deyeFormTransport==='mqtt'||formTransport==='mqtt';
-    const tcp=formTransport==='modbus-tcp';
-    const rawHost=$('host').value.trim();
-    const ip=mqtt?rawHost.replace(/^(?:mqtts?|tcp|ssl):\/\//i,''):rawHost,sn=$('serial').value.trim();
-    if(mqtt){
-      if(!/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(ip))return false;
-      if(!/^[A-Za-z0-9._-]{1,128}$/.test(sn))return false;
-      return /^\d+$/.test($('port').value) && Number($('port').value)>=1 && Number($('port').value)<=65535;
-    }
-    if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return false;
-    if(tcp?!/^[A-Za-z0-9_-]{0,64}$/.test(sn):!/^\d{1,10}$/.test(sn))return false;
+    const ip=$('host').value.trim(),sn=$('serial').value.trim();
+    if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return false;const tcp=formTransport==='modbus-tcp';if(tcp?!/^[A-Za-z0-9_-]{0,64}$/.test(sn):!/^\d{1,10}$/.test(sn))return false;
     const octets=ip.split('.').map(Number);
+    const local=octets[0]===10 || octets[0]===172 && octets[1]>=16 && octets[1]<=31 || octets[0]===192 && octets[1]===168;
     return octets.every(n=>n<=255) && (tcp || Number(sn)>0 && Number(sn)<=4294967295) &&
       /^\d+$/.test($('port').value) && Number($('port').value)>=1 && Number($('port').value)<=65535 &&
       /^\d+$/.test($('slave').value) && Number($('slave').value)>=1 && Number($('slave').value)<=247;
@@ -526,10 +517,7 @@ window.listenDirect = (()=>{
   let wifiResumeTimer;function resumeWifiSearch(){if(!search?.wifiOff||!searchVisible()||window.Native?.wifiEnabled?.()!==true)return;clearTimeout(wifiResumeTimer);wifiResumeTimer=setTimeout(()=>{if(search?.wifiOff&&searchVisible())startSearch(choice.kind);},500);}
   window.listenDirect('onAppResumed',resumeWifiSearch);window.listenDirect('onNetworkChanged',resumeWifiSearch);
   function readForm(){
-    const extraT=window.__deyeFormTransport;const effectiveTransport=(extraT==='board'||extraT==='mqtt')?extraT:formTransport;
-    const mqtt=effectiveTransport==='mqtt';
-    const mqttPass=mqtt?($('mqttPass')?.value||''):'';
-    return {transport:effectiveTransport,deviceId:mqtt?$('serial').value.trim():formTransport==='modbus-tcp'?formDeviceId:'',mode,profile:$('profileSelect').value,label:$('deviceLabel').value.trim(),homeHost,apHost,host:mqtt?$('host').value.trim().replace(/^(?:mqtts?|tcp|ssl):\/\//i,''):$('host').value.trim(),serial:$('serial').value.trim(),port:Number($('port').value),slave:Number($('slave').value),...(mqtt?{mqttUsername:($('mqttUser')?.value||'').trim(),mqttTls:!!$('mqttTls')?.checked,mqttTopicPrefix:(($('mqttTopic')?.value||'').trim()||'deye'),...(mqttPass?{mqttPassword:mqttPass}:{})}:{}),...(mode==='ap'?{ssid:'AP_'+$('serial').value.trim(),manual:true}:{})};
+    return {transport:formTransport,deviceId:formTransport==='modbus-tcp'?formDeviceId:'',mode,profile:$('profileSelect').value,label:$('deviceLabel').value.trim(),homeHost,apHost,host:$('host').value.trim(),serial:$('serial').value.trim(),port:Number($('port').value),slave:Number($('slave').value),...(mode==='ap'?{ssid:'AP_'+$('serial').value.trim(),manual:true}:{})};
   }
   function connectForm(){if(search?.running)return;closeSerialCorrection();updateConnectButton();if(!formValid())return;const form=readForm();awaitingTelemetry=true;connectNavigate=true;pendingConnectSerial=form.serial;userConnectAt=Date.now();userConnectHost=form.host;native('connect',JSON.stringify(form));}
   function notice(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('toast').hidden=true,3000);}
@@ -658,7 +646,7 @@ const $=id=>document.getElementById(id),native=(name,...args)=>window.Native?.[n
 const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
 const wrap=window.listenDirect;
 const icons={navMain:'<rect x="2" y="2" width="20" height="20" rx="5"/><path d="M6 15a6 6 0 1 1 12 0M12 9v1M7.5 10.5l1 1M16.5 10.5l-1 1M12 15l3-3M7 18h10"/>',navTools:'<path d="M6 3v5m0 4v9M12 3v10m0 4v4M18 3v3m0 4v11"/><rect x="3.5" y="8" width="5" height="4" rx="1.5"/><rect x="9.5" y="13" width="5" height="4" rx="1.5"/><rect x="15.5" y="6" width="5" height="4" rx="1.5"/>',navAbout:'<rect x="2" y="2" width="20" height="20" rx="5"/><path d="M12 11v6M10 11h2M10 17h4"/><circle cx="12" cy="7" r=".8" fill="currentColor" stroke="none"/>'};
-for(const [id,paths]of Object.entries(icons)){const svg=($(id)?.querySelector('svg')||document.createElementNS('http://www.w3.org/2000/svg','svg'));svg.setAttribute('viewBox','0 0 24 24');svg.innerHTML=paths;}
+for(const [id,paths]of Object.entries(icons)){const svg=$(id).querySelector('svg');svg.setAttribute('viewBox','0 0 24 24');svg.innerHTML=paths;}
 // Native already consumes systemBars and IME. CSS adds no second safe-area reservation.
 const validation=$('connectionValidation');
 function validate(){const ip=$('host').value.trim(),octets=ip.split('.'),tcp=$('connectionTransport').value==='modbus-tcp',sn=$('serial').value.trim(),port=$('port').value,unit=$('slave').value;let error='';
@@ -725,7 +713,7 @@ const en=()=>document.documentElement.lang==='en',t=(uk,english)=>en()?english:u
 const svg=paths=>'<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths+'</svg>';
 const art={connection:'<path d="m13 21-3 3a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 0m3 0 2-2a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7 0m-5-1 9-9M25 2v7m-3.5-3.5h7"/>',expert:'<rect x="3" y="5" width="26" height="22" rx="4"/><path d="m6 17 4-3 3 6 4-11 4 8 5-1"/><circle cx="23" cy="23" r="1"/>',developer:'<rect x="7" y="7" width="18" height="18" rx="4"/><path d="m14 12-4 4 4 4m4-8 4 4-4 4M11 3v4m5-4v4m5-4v4M11 25v4m5-4v4m5-4v4M3 11h4m-4 5h4m-4 5h4m18-10h4m-4 5h4m-4 5h4"/>',screen:'<rect x="3" y="4" width="26" height="20" rx="4"/><path d="M16 24v5m-5 0h10"/><circle cx="16" cy="14" r="4"/><path d="M16 7v1m0 12v1M9 14h1m12 0h1m-12-5 1 1m8 8 1 1m-10 0 1-1m8-8 1-1"/>',simple:'<rect x="2" y="6" width="28" height="20" rx="5"/><path d="M6 21a8 8 0 0 1 16 0m-8 0 5-5M25 12h2m-2 6h2"/>',report:'<path d="M8 2h12l7 7v19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm12 0v8h7M11 15h9m-9 5h6m1 6 3 2 5-5"/>',refresh:'<path d="M25.5 12a10 10 0 1 0 .1 7M25.5 5.5V12H19"/>',help:'<circle cx="16" cy="16" r="12"/><path d="M12 12a4 4 0 0 1 8 0c0 3-4 3-4 6m0 5v.1"/>'};
 const simple=make('button',null,'neon green full');simple.id='simpleToolsButton';simple.type='button';simple.append(make('strong','Спрощений режим'),make('small','Великі картки · мінімум кнопок'));$('publicSupportButton').before(simple);simple.onclick=()=>window.configureSimpleMode?.();
-for(const [id,name]of [['toolsConnectionButton','connection'],['expertButton','expert'],['developerButton','developer'],['screenButton','screen'],['simpleToolsButton','simple']]){const b=$(id);if(!b)continue;icon=make('span',null,'tool-main-icon');icon.innerHTML=svg(art[name]);const text=make('span',null,'tool-main-text');while(b.firstChild)text.append(b.firstChild);b.append(icon,text);}
+for(const [id,name]of [['toolsConnectionButton','connection'],['expertButton','expert'],['developerButton','developer'],['screenButton','screen'],['simpleToolsButton','simple'],['publicSupportButton','report']]){const b=$(id),icon=make('span',null,'tool-main-icon');icon.innerHTML=svg(art[name]);const text=make('span',null,'tool-main-text');while(b.firstChild)text.append(b.firstChild);b.append(icon,text);}
 $('simpleRepair').insertAdjacentHTML('afterbegin',svg(art.refresh));for(const id of ['loggerSetupButton','loggerSetupInForm'])$(id).insertAdjacentHTML('afterbegin',svg(art.help));
 const setupHint=make('p',null,'helper');setupHint.id='loggerSetupHint';$('loggerSetupButton').after(setupHint);
 function setupState(){const b=$('loggerSetupButton');setupHint.hidden=b.hidden||!!$('host').value.trim()||b.getAttribute('aria-busy')==='true';setupHint.textContent=t('Спочатку знайдіть або введіть IP логера','Find or enter the logger IP first');}
@@ -745,7 +733,7 @@ wrap('onGroupTelemetry',()=>{const g=window.currentGroup?.();if(g?.display==='se
 info.addEventListener('click',e=>{if(e.target.closest('#deviceDetails button'))closeInfo();},true);
 // Information windows retain their own dismissal; no page-wide gesture handlers.
 wrap('onAppPaused',()=>{if(info.open)info.close();});
-for(const id of ['navMain','navTools'])$(id)?.addEventListener('click',()=>{if(info.open)closeInfo();});
+for(const id of ['navMain','navTools','navAbout'])$(id).addEventListener('click',()=>{if(info.open)closeInfo();});
 window.registerDirectBack(()=>{if(info.open){closeInfo();return true;}return false;});
 window.addEventListener('deye-lcd-tehnika-language',()=>{toolsTitle.textContent=t('Інструменти','Tools');setupState();});
 };
