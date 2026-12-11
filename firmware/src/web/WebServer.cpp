@@ -314,7 +314,7 @@ void WebServerManager::begin(bool provisioningMode) {
 
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
   server.on("/finish", HTTP_POST, [this]() {
-    server.send(200, "text/html; charset=utf-8", "<html><body style='font-family:sans-serif;padding:20px'><h3>Перезагрузка... Подключайтесь к вашей Wi-Fi сети и откройте устройство по IP.</h3></body></html>");
+    server.send(200, "text/html; charset=utf-8", "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#080d18'><body style='margin:0;padding:32px;background:#080d18;color:#edf3ff;font:16px system-ui'><main style='max-width:640px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'><h2>Перезагрузка</h2><p>Подключитесь к Wi-Fi и откройте устройство по IP-адресу.</p></main></body></html>");
     delay(800);
     ESP.restart();
   });
@@ -396,18 +396,19 @@ String WebServerManager::renderConfigPage() {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Deye Hub Wi-Fi Setup</title>
 <style>
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f5f5f5;color:#222}
-.card{max-width:480px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
-h1{margin:0 0 8px;font-size:1.4rem;color:#007cba} p{color:#555;margin:0 0 16px}
-label{display:block;font-weight:600;margin:12px 0 6px}
-input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:1rem;box-sizing:border-box}
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--line:#263650;--txt:#edf3ff;--muted:#91a2bd;--gold:#f5b942;--green:#25c58a}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;margin:0;padding:20px;background:radial-gradient(ellipse at 75% -15%,#1b3150 0,transparent 42%),var(--bg);color:var(--txt)}
+.card{max-width:480px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 10px 30px #0004}
+h1{margin:0 0 8px;font-size:1.4rem;color:var(--gold)}p{color:var(--muted);margin:0 0 16px}
+label{display:block;font-weight:600;margin:12px 0 6px;color:var(--muted)}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:1rem;background:#09111e;color:var(--txt);box-sizing:border-box}
 .row{display:flex;gap:8px}.row input{flex:1}
-button{width:100%;padding:12px;border:0;border-radius:8px;background:#007cba;color:#fff;font-size:1rem;font-weight:600;margin-top:16px;cursor:pointer}
-button.secondary{background:#eef6fb;color:#007cba;border:1px solid #cfe6f5;margin-top:8px}
-.status{padding:12px;border-radius:8px;margin-bottom:16px;font-size:.95rem}
-.ok{background:#e8f7ee;color:#1a7a42}.warn{background:#fff6e5;color:#8a5a00}
-.small{font-size:.85rem;color:#666;margin-top:14px;word-break:break-word}
-code{background:#f3f3f3;padding:2px 5px;border-radius:4px}
+button{width:100%;padding:12px;border:0;border-radius:8px;background:#c98b2c;color:#172033;font-size:1rem;font-weight:700;margin-top:16px;cursor:pointer}
+button.secondary{background:#1b2a42;color:var(--txt);border:1px solid var(--line);margin-top:8px}
+.status{padding:12px;border-radius:8px;margin-bottom:16px;font-size:.95rem;border:1px solid var(--line)}
+.ok{background:#123b32;color:#6be0b2}.warn{background:#47371b;color:#f4c66b}
+.small{font-size:.85rem;color:var(--muted);margin-top:14px;word-break:break-word}
+code{background:#09111e;padding:2px 5px;border-radius:4px}
 </style></head><body><div class="card">
 <h1>Deye Hub</h1>
 <p>Подключите устройство к вашей Wi‑Fi сети. После подключения здесь появится IP адрес для настройки с компьютера.</p>)HTML";
@@ -643,9 +644,9 @@ void WebServerManager::handleSave() {
     }
     server.send(200, "text/html; charset=utf-8",
       "<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-      "<body style='font-family:sans-serif;padding:20px;max-width:520px;margin:0 auto'>"
-      "<h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
-      "<p>Через минуту откройте страницу устройства снова.</p></body></html>");
+      "<body style='margin:0;padding:24px;background:#080d18;color:#edf3ff;font:16px system-ui'>"
+      "<main style='max-width:520px;margin:0 auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'><h3>Сохранено. Перезагрузка через 2 секунды...</h3>"
+      "<p>Через минуту откройте страницу устройства снова.</p></main></body></html>");
     server.client().flush();
     delay(1500);
     ESP.restart();
@@ -681,7 +682,7 @@ void WebServerManager::handleReboot() {
     return;
   }
   
-  server.send(200, "text/html; charset=utf-8", "<h3>Перезагрузка...</h3>");
+  server.send(200, "text/html; charset=utf-8", "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#080d18'><body style='margin:0;padding:32px;background:#080d18;color:#edf3ff;font:16px system-ui'><main style='max-width:640px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'><h2>Перезагрузка…</h2><p>Плата перезапускается.</p></main></body></html>");
   delay(1000);
   ESP.restart();
 }
@@ -1377,7 +1378,12 @@ void WebServerManager::handleNotFound() {
     server.sendHeader("Location", "/");
     server.send(302);
   } else {
-    server.send(404, "text/plain", "Not found");
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    server.send(404, "text/html; charset=utf-8",
+      "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#080d18'>"
+      "<body style='margin:0;padding:28px;background:#080d18;color:#edf3ff;font:15px system-ui'><main style='max-width:760px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'>"
+      "<h2>Страница не найдена</h2><p style='color:#91a2bd'>Запрошенный адрес отсутствует. Перейдите в нужный раздел Deye Hub.</p>"
+      "<nav style='display:flex;gap:12px;flex-wrap:wrap'><a style='color:#f5b942' href='/'>Обзор</a><a style='color:#f5b942' href='/#wifi'>Wi-Fi</a><a style='color:#f5b942' href='/#cloud'>Облако</a><a style='color:#f5b942' href='/#firmware'>Прошивка</a><a style='color:#f5b942' href='/#security'>Безопасность</a><a style='color:#f5b942' href='/#diagnostics'>Диагностика</a></nav></main></body></html>");
   }
 }
 
