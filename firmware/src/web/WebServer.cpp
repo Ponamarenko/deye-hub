@@ -242,6 +242,7 @@ void WebServerManager::begin(bool provisioningMode) {
     d["server"] = c.mqtt_server;
     d["port"] = c.mqtt_port;
     String json; serializeJson(d, json);
+    server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", json);
   });
   server.on("/api/cloud/qr-config", HTTP_GET, [this]() {
