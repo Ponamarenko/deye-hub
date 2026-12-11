@@ -143,6 +143,30 @@ void WebServerManager::begin(bool provisioningMode) {
     server.send(302, "text/plain", "");
   });
   server.on("/api/config", HTTP_GET, [this]() { handleApiConfig(); });
+  server.on("/api/system", HTTP_GET, [this]() {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+    DynamicJsonDocument d(3072);
+    JsonObject b=d.createNestedObject("board");
+    b["chip_model"]=ESP.getChipModel(); b["chip_revision"]=ESP.getChipRevision();
+    b["cpu_mhz"]=ESP.getCpuFreqMHz(); b["cores"]=ESP.getChipCores();
+    b["flash_bytes"]=ESP.getFlashChipSize(); b["flash_speed_hz"]=ESP.getFlashChipSpeed();
+    b["flash_mode"]="dio (configured)";
+    b["sketch_bytes"]=ESP.getSketchSize(); b["free_sketch_bytes"]=ESP.getFreeSketchSpace();
+    b["heap_bytes"]=ESP.getHeapSize(); b["free_heap_bytes"]=ESP.getFreeHeap();
+    b["min_free_heap_bytes"]=ESP.getMinFreeHeap(); b["psram_bytes"]=ESP.getPsramSize();
+    b["uptime_sec"]=millis()/1000; b["clock_source"]="browser";
+    JsonObject st=d.createNestedObject("storage");
+    st["LittleFS_mounted"]=true;
+    st["LittleFS_total_bytes"]=LittleFS.totalBytes(); st["LittleFS_used_bytes"]=LittleFS.usedBytes();
+    st["LittleFS_free_bytes"]=LittleFS.totalBytes()-LittleFS.usedBytes();
+    st["SPIFFS"]="not mounted / not used"; st["SD"]="no SD interface configured";
+    const esp_partition_t* run=esp_ota_get_running_partition();
+    const esp_partition_t* nxt=esp_ota_get_next_update_partition(nullptr);
+    st["running_partition"]=run?run->label:"?"; st["next_partition"]=nxt?nxt->label:"?";
+    String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
+    server.send(200,"application/json; charset=utf-8",out);
+  });
+
   server.on("/cloud", HTTP_GET, [this]() {
     if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
     server.sendHeader("Location", "/#cloud");
