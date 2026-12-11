@@ -20,14 +20,20 @@
 ├── data/
 │   ├── registers.json          # Full register list (machine-readable)
 │   ├── registers.csv           # Same as CSV
-│   └── app_field_mapping.json  # Android app field -> Modbus address
+│   ├── app_field_mapping.json  # Android app field -> Modbus address
+│   ├── register-profiles.json  # Model profile seeds and evidence classes
+│   ├── entity_catalog.json     # Logical entities of the ТЕХНІКА app, all variants
+│   ├── entity_catalog.csv      # Same, flat table (1447 rows)
+│   └── profiles/               # Per-variant CSV exports p1-0..p3-1
 ├── docs/
 │   ├── MODBUS_MAP.md           # Human-readable table
 │   ├── SCALING.md              # Scaling formulas
-│   └── PROTOCOLS.md            # SolarMan V5 / Modbus TCP details
+│   ├── PROTOCOLS.md            # SolarMan V5 / Modbus TCP details
+│   └── ENTITY_CATALOG.md       # ТЕХНІКА entity catalog reference
 ├── scripts/
 │   ├── parse_telemetry.py      # Python example parser
-│   └── write_setting.py        # Python example writer
+│   ├── write_setting.py        # Python example writer
+│   └── extract_entity_catalog.js  # Builds entity_catalog.json/.csv
 └── README.md
 ```
 
@@ -155,6 +161,32 @@ Example:
 "battery_soc": {"address_hex": "0x00B8", "address_dec": 184, "scale": 1, "unit": "%"},
 "work_mode": {"address_hex": "0x00F4", "address_dec": 244, "scale": 1, "unit": ""}
 ```
+
+## 🧩 Entity Catalog (ТЕХНІКА)
+
+The app `ua.tehnika.monitor` (ТЕХНІКА Deye) v0.9.27-alpha build 58 carries a catalog of logical
+entities. [`data/entity_catalog.json`](data/entity_catalog.json) holds all five profile
+variants, statistics and field descriptions. [`data/entity_catalog.csv`](data/entity_catalog.csv)
+holds the distinct variants as a flat table.
+
+| Variant | Family | Entities | Identical to |
+|---|---|---:|---|
+| `p1-0`, `p1-1`, `p1-2` | single phase | 199 | each other |
+| `p3-0` | three phase LV | 624 | — |
+| `p3-1` | three phase HV | 624 | — |
+
+`p3-0` and `p3-1` differ in two entries only: `today_losses_sensor` and `total_losses_sensor`
+carry extra HV registers (536; 537, 538).
+
+Rebuild both files from the repository root `deye-hub/`:
+
+```bash
+node modbus-registers/scripts/extract_entity_catalog.js \
+  mobile/app/app/src/main/assets/entity-catalog.js
+```
+
+Field meanings, per-family statistics and limits: [`docs/ENTITY_CATALOG.md`](docs/ENTITY_CATALOG.md).
+Every row is read-only reference; the catalog enables no write.
 
 ## 🐍 Python Usage Example
 

@@ -13,6 +13,21 @@
 - No physical ESP32 board, EMQX account, or Android device was available for hardware/cloud validation. The QR handoff and TLS connection must be verified on the user's devices.
 - Modbus remains read-only; no inverter write functionality is introduced.
 
+## Каталог сущностей из приложения ТЕХНіКА (modbus-registers)
+
+### Новый каталог
+- Добавлен скрипт `modbus-registers/scripts/extract_entity_catalog.js`: читает `assets/entity-catalog.js` приложения ТЕХНІКА Deye 0.9.27-alpha build 58 и пишет JSON и CSV.
+- Добавлен `modbus-registers/data/entity_catalog.json`: все пять вариантов профилей, статистика по семействам и описание полей.
+- Добавлен `modbus-registers/data/entity_catalog.csv`: плоская таблица, 1447 строк (по одной на сущность в каждом различающемся варианте).
+- Варианты p1-0, p1-1, p1-2 совпадают: 199 сущностей, регистры 0..326. Варианты p3-0 и p3-1 содержат по 624 сущности, регистры 0..10785.
+- p3-0 и p3-1 различаются в двух записях: `today_losses_sensor` (в p3-1 добавлен регистр 536) и `total_losses_sensor` (в p3-1 добавлены 537 и 538). Скрипт не сливает эти варианты и пишет различия в `meta.families`.
+- Обновлён `modbus-registers/README.md`; добавлен `modbus-registers/docs/ENTITY_CATALOG.md` с описанием полей, статистикой и ограничениями.
+
+### Проверено
+- `node --check modbus-registers/scripts/extract_entity_catalog.js` — OK.
+- JSON читается через `require()`; CSV — 1447 строк данных.
+- Каталог только для чтения: запись в инвертор не включалась. Значения из каталога на реальном инверторе не сверялись.
+
 ## Deye Hub firmware v1.4.17
 
 ### Исправление обмена с Solarman V5

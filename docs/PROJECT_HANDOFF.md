@@ -31,6 +31,8 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Catalogs include p1-0, p1-1, p1-2, p3-0, and p3-1. They are reference data, not blanket authorization to activate every field for every SKU.
 - Important unresolved collision: LP1 address `0x00BD` / decimal 189 is described as PV4 power in TEXHiKA and an independent LP1 YAML source, while the legacy Deye Hub decoder has treated it as battery status. Do not trust either semantic without exact model-specific validation; never silently decode it as confirmed battery status.
 - LP1 p1-0/1/2 share address definitions but can differ in scaling. LP3/HP3 share much of the P3 layout but LV/HV scales and calculated fields differ. Do not collapse scale variants without evidence.
+- Machine-readable entity catalog from the app: [`modbus-registers/data/entity_catalog.json`](../modbus-registers/data/entity_catalog.json) and `.csv` (1447 rows). Field meanings and statistics: [`modbus-registers/docs/ENTITY_CATALOG.md`](../modbus-registers/docs/ENTITY_CATALOG.md). Rebuild with `node modbus-registers/scripts/extract_entity_catalog.js mobile/app/app/src/main/assets/entity-catalog.js`.
+- In the source catalog, p1-0/p1-1/p1-2 are byte-identical (199 entities each). p3-0 and p3-1 are not: they differ in `today_losses_sensor` (p3-1 adds register 536) and `total_losses_sensor` (p3-1 adds 537, 538). Keep both variants; do not merge them.
 
 ### OTA and latest firmware release
 
@@ -63,6 +65,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-10 — каталог сущностей ТЕХНІКА в `modbus-registers`
+
+- Новый скрипт `modbus-registers/scripts/extract_entity_catalog.js`: вычисляет профили из `assets/entity-catalog.js`, пишет `data/entity_catalog.json` (все 5 вариантов, статистика, описание полей) и `data/entity_catalog.csv`.
+- Первая версия скрипта сливала p3-0 и p3-1 по ключу `p3`, из-за чего терялся вариант и в `source_profiles` оставался только один профиль. Проверка показала: p1-0/1/2 идентичны, p3-0 и p3-1 различаются в двух записях (`today_losses_sensor` — добавлен регистр 536; `total_losses_sensor` — добавлены 537 и 538). Скрипт исправлен: хранит все варианты, пишет `identical_variants` и `families.*.differences_from`.
+- CSV содержит только различающиеся варианты: p1-0, p3-0, p3-1 — 1447 строк.
+- Документация: новый `modbus-registers/docs/ENTITY_CATALOG.md`, обновлён `modbus-registers/README.md`.
+- Каталог только для чтения; запись в инвертор не включалась, значения на инверторе не сверялись.
+- Проверено: `node --check` скрипта — OK; JSON читается через `require()`; CSV — 1447 строк.
 
 ### 2026-12-10 — android-shell 0.7.0: подключения, поиск, чтение с платы
 
