@@ -1,8 +1,21 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR)
+Last updated: 2026-12-11 (Android 0.11.1 + firmware v1.4.28 Portal migration)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
+
+## Latest firmware work — 2026-12-11: v1.4.28 unified dark Portal
+
+- This feature branch was based on v1.4.27 `main` and has now incorporated the concurrent `main` commits through `d00580898c36` (Android shell 0.11.1). Android source changes and the updated Android release notes are preserved.
+- PR [#31 — v1.4.28 native dark Portal](https://github.com/Ponamarenko/deye-hub/pull/31), branch `feature/portal-ota-cloud-security-unified`.
+- `PortalPage.h`: OTA and Cloud are native Portal sections; iframe and obsolete mobilebar are removed. OTA upload uses the existing POST /ota multipart endpoint and the existing inactive-slot validation/switch logic. Cloud form, status polling, TLS/CA and explicit QR generation are inside Portal.
+- `WebServer.cpp`: GET /ota and /cloud redirect to Portal; POST upload remains intact. Added authenticated non-secret /api/cloud/config, authenticated /api/system, and authenticated /api/security/unlock. Cloud CA file changes are rolled back if config persistence fails. Captive provisioning, save/reboot responses and 404 use dark styling.
+- Security unlock changes only read_only/local_lock and restarts to apply runtime transport state. The exact AM3 profile remains unverified for inverter writes; WriteGuard, whitelist, ranges and readback are not bypassed. No Modbus write code was added.
+- Board diagnostics expose ESP32 model/revision, CPU, flash, sketch space, heap/PSRAM, LittleFS usage and all flash partitions. SD is not configured; SPIFFS is not mounted. Local clock uses browser time only; no hardware RTC was added.
+- Version is `1.4.28` in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency, OTA rollback and OTA transport are unchanged.
+- Validation at the time of this handoff update: ESP32-S3 build, rollback SDK config, host tests and Portal JavaScript syntax have passed on a preceding source-identical build; the latest CI run is pending after the Portal DOM check script fix. No physical ESP32-S3, LSW5 or AM3 hardware test has been performed.
+- Changed firmware/UI/CI files: `firmware/src/web/PortalPage.h`, `firmware/src/web/WebServer.cpp`, `firmware/src/web/WebServer.h`, `firmware/include/version.h`, `firmware/RELEASE_NOTES.md`, `.github/workflows/firmware-build.yml`. Root release notes and this handoff were merged with the concurrent Android 0.11.1 documentation updates.
+
 
 ## Product and hardware context
 

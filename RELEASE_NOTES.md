@@ -12,6 +12,16 @@
 - На телефоні, камері та галереї не перевірено; розпізнавання QR і відкриття камери треба перевірити на пристрої.
 - Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.1-android, файл `app-debug.apk`.
 
+## Firmware v1.4.28 — native dark Portal
+
+- OTA and Cloud are native Portal sections; iframe-based nested pages are removed.
+- OTA retains the authenticated multipart upload endpoint, inactive-slot verification, rollback status and manual slot switch. GET /ota redirects to #firmware; POST /ota remains the upload handler.
+- Cloud form uses a non-secret config endpoint, preserves empty-password semantics, TLS/CA options, explicit insecure-TLS toggle, and only generates QR after MQTT is connected and the user requests it.
+- Security page separately reports and clears read_only/local_lock. Clearing those flags does not bypass the AM3 profile gate, WriteGuard whitelist/ranges/readback or enable unverified inverter writes.
+- Added board/system diagnostics for ESP32, flash partitions, heap, LittleFS and browser-local time. SD/SPIFFS are reported as not configured/not mounted.
+- Unified captive setup, save/reboot, OTA result and 404 responses with dark styling.
+- Physical hardware validation is pending.
+
 ## Android app 0.11.0 — рідне підключення повернуто, свій сканер QR
 
 ### Рідне підключення (SolarMan V5 / Modbus TCP) знову працює

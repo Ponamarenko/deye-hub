@@ -1,5 +1,9 @@
 name: ESP32-S3 firmware build
 
+concurrency:
+  group: firmware-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -59,6 +63,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
           web = Path("firmware/src/web/WebServer.cpp").read_text(encoding="utf-8")
           header = Path("firmware/src/web/WebServer.h").read_text(encoding="utf-8")
           portal = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
@@ -71,7 +76,23 @@ jobs:
           assert 'name="full_config"' in portal and "/save?format=json" in portal
           assert 'd["wifi_password"]' not in web
           assert "Deye Hub Wi-Fi Setup" in web
-          print("Single Portal settings route verified; captive Wi-Fi provisioning retained.")
+          assert "<iframe" not in portal and "otaFrame" not in portal and "cloudFrame" not in portal
+          assert "CLOUD_HTML" not in web + header
+          assert "document.open" not in web + portal and "document.write" not in web + portal
+          assert 'server.on("/ota", HTTP_POST' in web and 'server.on("/update", HTTP_POST' in web
+          assert 'server.on("/api/cloud/config", HTTP_GET' in web
+          assert 'server.on("/api/security/unlock", HTTP_POST' in web
+          assert 'server.on("/api/system", HTTP_GET' in web
+          assert 'd["mqtt_password"]' not in web[web.index('server.on("/api/cloud/config"'):web.index('server.on("/api/cloud/status"')]
+          assert 'name="read_only"' not in portal
+          ids = re.findall(r'\bid="([^"]+)"', portal)
+          assert len(ids) == len(set(ids)), "Duplicate Portal element IDs"
+          pages = set(re.findall(r'id="page-([^"]+)"', portal))
+          targets = set(re.findall(r'data-page="([^"]+)"', portal))
+          assert targets <= pages, "Navigation target without a Portal page"
+          refs = set(re.findall(r"\$\('([^']+)'\)", portal))
+          assert refs <= set(ids), "Portal JavaScript references a missing element ID"
+          print("Unified Portal routes, IDs, OTA/Cloud APIs and captive provisioning verified.")
           PY
       - name: Run auto configuration g++ tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
