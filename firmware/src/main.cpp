@@ -133,10 +133,10 @@ void publishTelemetry();
 void publishSettings();
 
 static void rejectPendingOta(const char* reason) {
-  Serial.printf("OTA: rejecting unverified image: %s\\n", reason ? reason : "startup health check failed");
+  Serial.printf("OTA: rejecting unverified image: %s\n", reason ? reason : "startup health check failed");
   if (!otaPendingVerify) return;
   const esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
-  Serial.printf("OTA: mark invalid/rollback returned %s\\n", esp_err_to_name(err));
+  Serial.printf("OTA: mark invalid/rollback returned %s\n", esp_err_to_name(err));
   delay(1000);
   ESP.restart();
   while (true) delay(1000);
@@ -154,7 +154,7 @@ void setup() {
   
   const esp_partition_t* p = esp_ota_get_running_partition();
   if (p) {
-    Serial.printf("Running partition: %s addr=0x%x size=0x%x\\n", p->label, p->address, p->size);
+    Serial.printf("Running partition: %s addr=0x%x size=0x%x\n", p->label, p->address, p->size);
   } else {
     Serial.println("ERROR: running OTA partition is unavailable");
   }
@@ -344,7 +344,7 @@ void loop() {
       RuntimeStats::noteOtaState("valid");
       Serial.println("OTA: core services stable; image marked valid, rollback cancelled");
     } else {
-      Serial.printf("OTA: failed to confirm image: %s\\n", esp_err_to_name(err));
+      Serial.printf("OTA: failed to confirm image: %s\n", esp_err_to_name(err));
       rejectPendingOta("OTA image confirmation failed");
     }
   }
@@ -668,7 +668,7 @@ void autoConfigTask(void* pvParameters){
                ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
           d.error=lastReason;
         }
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
+        Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;
       }
       for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
       autoconfig::CandidateCheck identity;
@@ -679,26 +679,26 @@ void autoConfigTask(void* pvParameters){
       identity.modbusCrcValid=true; // Modbus FC03 payload CRC was validated by SolarmanV5Transport.
       if(!autoconfig::validLoggerCandidate(identity,loggerSn)){
         lastReason="V5 logger serial/CRC validation failed";
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());
+        Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());
         continue;
       }
       const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
-        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
+        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
       if(autoConfigRequestedSn) updated.inverter_sn=loggerSn;
       if(!config.save(updated)){
         lastReason="config save failed";
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
+        Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;
       }
       const bool applied=transport.setInverterIP(ip);
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
       RuntimeStats::noteDiscovery(true,ip,loggerSn,"verified Solarman V5 + Modbus CRC");
-      Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
+      Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\n",
           ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigPolicy.configured(changed);
