@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.0: рідне пряме підключення V5/Modbus TCP повернуто, Deye Hub окремим пунктом, свій сканер QR на камері)
+Last updated: 2026-12-11 (android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -65,6 +65,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-11 — android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR
+
+- Владелец повідомив: камера не відкривається і навіть не запитує дозвіл; просить додати вибір уже збереженого фото з галереї; щось зламалось у механізмі розпізнавання.
+- `QrScanActivity.kt`: запит дозволу переведено на `ActivityResultContracts.RequestPermission()` (стабільніше, ніж `requestPermissions`); якщо дозвіл вже є — камера відкривається одразу; при помилці відкриття показується текст помилки.
+- Додано кнопку «Вибрати фото з галереї» (`ActivityResultContracts.GetContent`); фото розпізнається тією ж моделлю ML Kit через `InputImage.fromFilePath` (EXIF враховується).
+- Виправлено обробку зображення з камери: `InputImage.fromMediaImage` з урахуванням повороту; помилки розпізнавання тепер показуються.
+- Версія: `versionName` 0.11.1, `versionCode` 14.
+- Перевірено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоні, камері та галереї не перевірено.
 
 ### 2026-12-11 — android-shell 0.11.0: прямое подключение возвращено, свой сканер QR
 
