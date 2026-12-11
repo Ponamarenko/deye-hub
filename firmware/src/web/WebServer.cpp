@@ -3,6 +3,7 @@
 #include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include "../ota/OtaPolicy.h"
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
