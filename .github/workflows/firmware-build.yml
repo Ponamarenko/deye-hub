@@ -89,7 +89,7 @@ jobs:
           pages = set(re.findall(r'id="page-([^"]+)"', portal))
           targets = set(re.findall(r'data-page="([^"]+)"', portal))
           assert targets <= pages, "Navigation target without a Portal page"
-          refs = set(re.findall(r"\$\('([^']+)'\\)", portal))
+          refs = set(re.findall(r"\$\('([^']+)'\)", portal))
           assert refs <= set(ids), "Portal JavaScript references a missing element ID"
           print("Unified Portal routes, IDs, OTA/Cloud APIs and captive provisioning verified.")
           PY
