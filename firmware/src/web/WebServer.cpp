@@ -293,24 +293,50 @@ void WebServerManager::begin(bool provisioningMode) {
 
     String pem = server.arg("ca_pem");
     pem.trim();
-    if (server.hasArg("clear_ca")) {
-      LittleFS.remove("/certs/ca.crt");
-    } else if (!pem.isEmpty()) {
-      if (!pem.startsWith("-----BEGIN CERTIFICATE-----") || pem.indexOf("-----END CERTIFICATE-----") < 0) {
-        server.send(400, "text/plain; charset=utf-8", "CA-сертификат должен быть в PEM-формате BEGIN/END CERTIFICATE."); return;
+    const bool hadOldCa = LittleFS.exists("/certs/ca.crt");
+    String oldCa;
+    if (hadOldCa) {
+      File oldFile = LittleFS.open("/certs/ca.crt", "r");
+      if (oldFile) { oldCa = oldFile.readString(); oldFile.close(); }
+      if (oldCa.isEmpty()) { server.send(500, "text/plain; charset=utf-8", "Не удалось прочитать текущий CA-сертификат."); return; }
+    }
+    const bool clearCa = server.hasArg("clear_ca");
+    if (!clearCa && !pem.isEmpty() &&
+        (!pem.startsWith("-----BEGIN CERTIFICATE-----") || pem.indexOf("-----END CERTIFICATE-----") < 0)) {
+      server.send(400, "text/plain; charset=utf-8", "CA-сертификат должен быть в PEM-формате BEGIN/END CERTIFICATE."); return;
+    }
+    const bool caWillExist = clearCa ? false : (!pem.isEmpty() || hadOldCa);
+    if (next.mqtt_use_tls && !next.mqtt_allow_insecure && !caWillExist) {
+      server.send(400, "text/plain; charset=utf-8", "Для TLS нужен CA-сертификат EMQX. Вставьте PEM или включите небезопасный режим только для диагностики."); return;
+    }
+    auto restoreCa = [&]() {
+      if (hadOldCa) {
+        if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
+        File restore = LittleFS.open("/certs/ca.crt", "w");
+        if (restore) { restore.print(oldCa); restore.close(); }
+      } else {
+        LittleFS.remove("/certs/ca.crt");
       }
+    };
+    bool caChanged = false;
+    if (clearCa) {
+      LittleFS.remove("/certs/ca.crt");
+      caChanged = true;
+    } else if (!pem.isEmpty()) {
       if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
       File ca = LittleFS.open("/certs/ca.crt", "w");
       if (!ca) { server.send(500, "text/plain; charset=utf-8", "Не удалось открыть файл сертификата."); return; }
       size_t written = ca.print(pem);
       ca.close();
-      if (written != pem.length()) { server.send(500, "text/plain; charset=utf-8", "Не удалось полностью сохранить CA-сертификат."); return; }
-    }
-    if (next.mqtt_use_tls && !next.mqtt_allow_insecure && !LittleFS.exists("/certs/ca.crt")) {
-      server.send(400, "text/plain; charset=utf-8", "Для TLS нужен CA-сертификат EMQX. Вставьте PEM или включите небезопасный режим только для диагностики."); return;
+      if (written != pem.length()) {
+        restoreCa();
+        server.send(500, "text/plain; charset=utf-8", "Не удалось полностью сохранить CA-сертификат."); return;
+      }
+      caChanged = true;
     }
     if (!config.save(next)) {
-      server.send(400, "text/plain; charset=utf-8", "Не удалось сохранить конфигурацию. Проверьте Wi-Fi и Client ID."); return;
+      if (caChanged) restoreCa();
+      server.send(400, "text/plain; charset=utf-8", "Не удалось сохранить конфигурацию. CA-сертификат восстановлен, остальные настройки не применены."); return;
     }
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json; charset=utf-8", R"JSON({"ok":true,"restarting":true})JSON");
