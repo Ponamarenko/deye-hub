@@ -26,7 +26,7 @@ assert 'name="full_config"' in portal
 assert 'id="unlockWrites"' in portal
 assert 'Снять read_only / local_lock' in portal
 assert "Обычное сохранение настроек Portal снова включает read_only." in portal
-assert "profile, WriteGuard, whitelist, диапазоны и readback остаются отдельными блокировками." in portal
+assert "профиль, WriteGuard, whitelist, диапазоны и readback остаются отдельными блокировками." in portal
 assert "Разблокировать запись" not in portal
 
 print("v1.4.29 security/partition source regressions passed.")
