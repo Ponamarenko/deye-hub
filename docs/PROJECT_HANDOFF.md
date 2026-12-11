@@ -87,6 +87,7 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - Сканер: запит дозволу на камеру відкладено до прив’язки `PreviewView` (`post`), щоб діалог дозволу з’являвся стабільно.
 - Версія: `versionName` 0.11.2, `versionCode` 15.
 - Перевірено: `node --check deye-hub-extras.js` — OK; `./gradlew assembleDebug` — BUILD SUCCESSFUL. На телефоні, камері та логері не перевірено.
+- Реліз: https://github.com/Ponamarenko/deye-hub/releases/tag/v0.11.2-android, файл `app-debug.apk`.
 
 ### 2026-12-11 — android-shell 0.11.1: сканер — камера, дозвіл, галерея, розпізнавання QR
 
