@@ -25,9 +25,6 @@ private:
   uint32_t otaTargetAddress = 0;
   uint32_t otaSlotSize = 0;
   
-  // HTML template stored in flash
-  static const char CLOUD_HTML[];
-  
   // Handlers
   void handleRoot();
   void handleSave();
