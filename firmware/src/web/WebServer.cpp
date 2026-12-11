@@ -659,8 +659,8 @@ void WebServerManager::handleSave() {
         return;
       }
     }
-    newCfg.link_require_sig = server.hasArg("link_require_sig");
-    newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    if (!server.hasArg("full_config")) newCfg.link_require_sig = server.hasArg("link_require_sig");
+    if (!server.hasArg("full_config")) newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
     if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
       server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
       return;
