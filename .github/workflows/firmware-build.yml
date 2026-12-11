@@ -63,6 +63,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
           web = Path("firmware/src/web/WebServer.cpp").read_text(encoding="utf-8")
           header = Path("firmware/src/web/WebServer.h").read_text(encoding="utf-8")
           portal = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
