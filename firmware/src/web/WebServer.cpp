@@ -253,7 +253,7 @@ void WebServerManager::begin(bool provisioningMode) {
       server.sendHeader("Location", "/");
     } else {
       if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-      server.sendHeader("Location", "/#settings");
+      server.sendHeader("Location", "/#wifi");
     }
     server.send(302, "text/plain", "");
   });
