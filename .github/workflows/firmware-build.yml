@@ -38,10 +38,10 @@ jobs:
         run: python -m pip install --upgrade platformio
       - name: Build current ESP32-S3 firmware
         working-directory: firmware
-        run: pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
+        run: set -o pipefail; pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
       - name: Build lean ESP32-S3 firmware
         working-directory: firmware
-        run: pio run -e esp32-s3-supermini-lean 2>&1 | tee /tmp/deye-lean-build.log
+        run: set -o pipefail; pio run -e esp32-s3-supermini-lean 2>&1 | tee /tmp/deye-lean-build.log
       - name: Capture firmware memory baseline and candidate sizes
         shell: bash
         run: |
@@ -51,8 +51,8 @@ jobs:
           echo "Deye Hub memory report" | tee -a "$REPORT"
           echo "Commit: $GITHUB_SHA" | tee -a "$REPORT"
           echo "Date: $(date -u +%FT%TZ)" | tee -a "$REPORT"
-          git fetch --no-tags origin main
-          git worktree add --detach /tmp/deye-memory-baseline origin/main
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git worktree add --detach /tmp/deye-memory-baseline refs/remotes/origin/main
           echo "=== BASELINE main / esp32-s3-supermini ===" | tee -a "$REPORT"
           (cd /tmp/deye-memory-baseline/firmware && pio run -e esp32-s3-supermini) 2>&1 | tee /tmp/deye-baseline-build.log
           grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
