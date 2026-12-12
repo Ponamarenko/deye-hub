@@ -1,159 +1,270 @@
-# Deye / Sunsynk Modbus Register Map
+# Deye / Sunsynk Modbus Register Map & Tools
 
 **Complete Modbus register map** for Deye (Sunsynk) hybrid inverters, extracted from:
 - `deye-hub/firmware/src/protocol/DeyeProtocol.cpp` — readable registers (FC 0x03)
-- `deye-hub/firmware/src/protocol/WriteGuard.cpp` — writable registers (FC 0x10 whitelist)
+- `deye-hub/firmware/src/protocol/WriteGuard.cpp` — writable registers (FC 0x06/0x10 whitelist)
+- Svitgrid ESP32 reverse engineering guides — LP1/LP3 full maps, TOU, SolarMan V5
 - Android app `ua.tehnika.monitor` (ТЕХНІКА) — logical field names mapping
 
+---
+
 ## 📋 Quick Stats
-- **Total registers**: 55
-- **Read-only (FC 0x03)**: 39
-- **Writable (FC 0x10)**: 16 (R/W 14, W-only 2)
-- **Protocol**: Modbus TCP (port 8899/502) / SolarMan V5
-- **Unit ID**: 1 (default)
-- **Byte order**: Big-endian
-- **Word order (U32/U64)**: Low-word first (register N = low, N+1 = high)
+
+| Metric | Value |
+|--------|-------|
+| **LP1 Registers** | 112 (0–330) |
+| **LP3 Registers** | 185 (Settings 100–200, Telemetry 500–685) |
+| **Read-only (FC 0x03)** | All telemetry + most settings |
+| **Read/Write (FC 0x06/0x10)** | 42 (LP1) + 30 (LP3) whitelisted |
+| **Protocols** | Modbus RTU/TCP, SolarMan V5 (TCP 8899), MQTT TLS |
+| **Transport** | RS485 9600 8N1 / Wi-Fi (SolarMan dongle) |
+| **Slave ID** | 1 (default) |
+| **Byte Order** | Big-endian |
+| **Word Order (U32/U64)** | Hi-word first (register N = high, N+1 = low) |
+
+---
 
 ## 📁 Repository Structure
+
 ```
-.
+modbus-registers/
+├── README.md                      # This file
+├── requirements.txt               # Python: pymodbus>=3.0.0
 ├── data/
-│   ├── registers.json          # Full register list (machine-readable)
-│   ├── registers.csv           # Same as CSV
-│   ├── app_field_mapping.json  # Android app field -> Modbus address
-│   ├── register-profiles.json  # Model profile seeds and evidence classes
-│   ├── entity_catalog.json     # Logical entities of the ТЕХНІКА app, all variants
-│   ├── entity_catalog.csv      # Same, flat table (1447 rows)
-│   └── profiles/               # Per-variant CSV exports p1-0..p3-1
+│   ├── registers.json             # Complete register map (both models, machine-readable)
+│   ├── lp1_registers.csv          # LP1 registers for Excel/Sheets
+│   ├── lp3_registers.csv          # LP3 registers for Excel/Sheets
+│   └── app_field_mapping.json     # Android app fields → Modbus addresses
 ├── docs/
-│   ├── MODBUS_MAP.md           # Human-readable table
-│   ├── SCALING.md              # Scaling formulas
-│   ├── PROTOCOLS.md            # SolarMan V5 / Modbus TCP details
-│   └── ENTITY_CATALOG.md       # ТЕХНІКА entity catalog reference
+│   ├── REGISTER_MAP_LP1.md        # LP1 detailed register documentation
+│   ├── REGISTER_MAP_LP3.md        # LP3 detailed register documentation
+│   ├── PROTOCOLS.md               # RS485, SolarMan V5, MQTT TLS protocols
+│   └── SCALING.md                 # Scaling formulas, decoding, pitfalls
 ├── scripts/
-│   ├── parse_telemetry.py      # Python example parser
-│   ├── write_setting.py        # Python example writer
-│   └── extract_entity_catalog.js  # Builds entity_catalog.json/.csv
-└── README.md
+│   ├── parse_telemetry.py         # Read all telemetry from inverter
+│   └── write_setting.py           # Write settings (validated against whitelist)
+└── examples/
+    └── esp32_deye_modbus/         # ESP32 firmware (RS485 + SolarMan + MQTT TLS)
+        ├── main.cpp
+        └── platformio.ini
 ```
 
-## 📦 Firmware Read Blocks
+---
 
-The firmware reads registers in blocks (FC 0x03). Fast blocks every cycle, slow blocks about once a minute.
+## 🚀 Quick Start
 
-| Block | Start | Count | Registers (Hex) | Type |
-|---|---|---|---|---|
-| Status | 0x003B | 1 | 0x003B | fast |
-| Grid voltage | 0x0096 | 16 | 0x0096-0x00A5 | fast |
-| Gen / power | 0x00A6 | 16 | 0x00A6-0x00B5 | fast |
-| Battery temp | 0x00B6 | 16 | 0x00B6-0x00C5 | fast |
-| Energy | 0x0046 | 15 | 0x0046-0x0054 | slow |
-| Temperatures | 0x005A | 2 | 0x005A-0x005B | slow |
-| PV total | 0x0060 | 2 | 0x0060-0x0061 | slow |
-| Alarm / PV | 0x0065 | 12 | 0x0065-0x0070 | slow |
-| Settings | 0x00CE | 43 | 0x00CE-0x00F8 | on demand |
-| Peak shaving | 0x0118, 0x0125 | 1 each | 0x0118, 0x0125 | on demand |
+### Python Scripts
 
-## 📊 Register Table
+```bash
+# Install dependencies
+pip install -r requirements.txt
 
-| Address (Hex) | Address (Dec) | Firmware Name | App Field | Type | Scale | Unit | R/W | Category | Description |
-|---|---|---|---|---|---|---|---|---|---|
-| 0x0000 | 0 | device_type | - | U16 | 1 |   | R | Device Info | Тип устройства |
-| 0x0003-0x0007 | 3-7 | serial | inverter_sn | 5xU16 ASCII | 1 |   | R | Device Info | Серийный номер (10 символов) |
-| 0x003B | 59 | status | state | U16 (0..4) | 1 |   | R | Status | 0=standby, 1=self_test, 2=normal, 3=alarm, 4=fault |
-| 0x0046 | 70 | today_charge_kwh | battery_charge_today | U16 | 0.1 | kWh | R | Battery | Заряд за сегодня |
-| 0x0047 | 71 | today_discharge_kwh | battery_discharge_today | U16 | 0.1 | kWh | R | Battery | Разряд за сегодня |
-| 0x0048-0x0049 | 72-73 | total_charge_kwh | - | U32 | 0.1 | kWh | R | Battery | Общий заряд |
-| 0x004A-0x004B | 74-75 | total_discharge_kwh | - | U32 | 0.1 | kWh | R | Battery | Общий разряд |
-| 0x004C | 76 | today_import_kwh | grid_import_today | U16 | 0.1 | kWh | R | Grid | Импорт за сегодня |
-| 0x004D | 77 | today_export_kwh | grid_export_today | U16 | 0.1 | kWh | R | Grid | Экспорт за сегодня |
-| 0x004E-0x0050 | 78,80 | total_import_kwh | grid_import_total | U32 | 0.1 | kWh | R | Grid | Общий импорт |
-| 0x004F | 79 | grid_freq_hz | grid_frequency | U16 | 0.01 | Hz | R | Grid | Частота сети |
-| 0x0051-0x0052 | 81-82 | total_export_kwh | grid_export_total | U32 | 0.1 | kWh | R | Grid | Общий экспорт |
-| 0x0054 | 84 | load_today_kwh | load_today | U16 | 0.1 | kWh | R | Load | Потребление за сегодня |
-| 0x005A | 90 | dc_temp_c | temp_dc | U16 | 0.1 | °C | R | Temperature | Температура DC: (raw-1000)*0.1 |
-| 0x005B | 91 | ac_temp_c | temp_ac | U16 | 0.1 | °C | R | Temperature | Температура AC: (raw-1000)*0.1 |
-| 0x0060-0x0061 | 96-97 | pv_total_kwh | pv_total | U32 | 0.1 | kWh | R | PV | Общая генерация (hi<<16 \| lo) |
-| 0x0065-0x0066 | 101-102 | alarm_mask | alarm | U32 | 1 | bitmask | R | Alarms | Маска алармов |
-| 0x0067-0x006A | 103-106 | fault_mask | fault | U64 | 1 | bitmask | R | Alarms | Маска неисправностей |
-| 0x006C | 108 | pv_today_kwh | pv_today | U16 | 0.1 | kWh | R | PV | Генерация за сегодня |
-| 0x006D | 109 | pv1_v | pv1_voltage | U16 | 0.1 | V | R | PV | Напряжение PV1 |
-| 0x006E | 110 | pv1_a | pv1_current | U16 | 0.1 | A | R | PV | Ток PV1 |
-| 0x006F | 111 | pv2_v | pv2_voltage | U16 | 0.1 | V | R | PV | Напряжение PV2 |
-| 0x0070 | 112 | pv2_a | pv2_current | U16 | 0.1 | A | R | PV | Ток PV2 |
-| 0x0096 | 150 | grid_voltage_v | grid_voltage | U16 | 0.1 | V | R | Grid | Напряжение сети |
-| 0x009C | 156 | load_voltage_v | load_voltage | U16 | 0.1 | V | R | Load | Напряжение нагрузки |
-| 0x00A6 | 166 | gen_w | generator_power | U16 | 1 | W | R | Generator | Мощность генератора |
-| 0x00A9 | 169 | grid_power_w | grid_power | int16 | scale | W | R | Grid | Мощность сети (+ импорт, − экспорт) |
-| 0x00AC | 172 | ct_power_w | grid_ct_power | int16 | scale | W | R | Grid | Мощность по CT датчику |
-| 0x00AF | 175 | inverter_w | load_inverter_power | int16 | 1 | W | R | Load | Мощность от инвертора на нагрузку |
-| 0x00B2 | 178 | load_power_w | load_power | int16 | scale | W | R | Load | Общая мощность нагрузки |
-| 0x00B6 | 182 | battery_temp_c | battery_temp | U16 | 0.1 | °C | R | Battery | Температура батареи: (raw-1000)*0.1 |
-| 0x00B7 | 183 | battery_voltage_v | battery_voltage | U16 | 0.01 | V | R | Battery | Напряжение батареи |
-| 0x00B8 | 184 | battery_soc | soc | U16 | 1 | % | R | Battery | Заряд (State of Charge) |
-| 0x00BA | 186 | pv1_w | pv1_power | int16 | 1 | W | R | PV | Мощность PV1 |
-| 0x00BB | 187 | pv2_w | pv2_power | int16 | 1 | W | R | PV | Мощность PV2 |
-| 0x00BD | 189 | battery_status | battery_state | U16 (0/1/2) | 1 |   | R | Status | 0=charge, 1=standby, 2=discharge |
-| 0x00BE | 190 | battery_power_w | battery_power | int16 | 1 | W | R | Battery | Мощность батареи (− заряд, + разряд) |
-| 0x00BF | 191 | battery_current_a | battery_current | int16 | 0.01/0.1 (auto) | A | R | Battery | Ток батареи (знаковый, масштаб авто) |
-| 0x00C2 | 194 | grid_relay | grid_connected | Bit 0 | 1 |   | R | Status | Реле сети (0=отключено, 1=подключено) |
-| 0x00CE | 206 | zero_export_w | zero_export_power | U16 | 1 | W | R/W | Settings | Лимит нулевого экспорта (0..1000) |
-| 0x00D2 | 210 | max_charge_a | battery_max_charging_current | U16 | 1 | A | R/W | Battery Settings | Макс. ток заряда (0..240) |
-| 0x00D3 | 211 | max_discharge_a | battery_max_discharging_current | U16 | 1 | A | R/W | Battery Settings | Макс. ток разряда (0..240) |
-| 0x00D9 | 217 | shutdown_soc | battery_shutdown | U16 | 1 | % | R/W | Battery Settings | SOC отключения (0..100) |
-| 0x00DA | 218 | restart_soc | battery_restart | U16 | 1 | % | R/W | Battery Settings | SOC перезапуска (0..100) |
-| 0x00DB | 219 | low_soc | battery_low | U16 | 1 | % | R/W | Battery Settings | SOC низкого заряда (0..100) |
-| 0x00E5 | 229 | grid_charge_start_soc | grid_charge_start_soc | U16 | 1 | % | R/W | Battery Settings | SOC старта заряда от сети (0..100) |
-| 0x00E6 | 230 | grid_charge_a | grid_charge_current | U16 | 1 | A | R/W | Battery Settings | Ток заряда от сети (0..240) |
-| 0x00E7 | 231 | generator_charge | generator_charge | U16 (0/1) | 1 |   | R/W | Battery Settings | Заряд от генератора |
-| 0x00E8 | 232 | grid_charge | grid_charge | U16 (0/1) | 1 |   | R/W | Battery Settings | Заряд от сети |
-| 0x00F3 | 243 | energy_pattern | energy_pattern | U16 (0/1) | 1 |   | R/W | Work Mode | 0=Batt First, 1=Load First |
-| 0x00F4 | 244 | work_mode | work_mode | U16 (0/1/2) | 1 |   | R/W | Work Mode | 0=Sell, 1=Load, 2=CT |
-| 0x00F5 | 245 | max_sell_w | max_sell_power | U16 | 1 | W | R/W | Work Mode | Лимит продажи (0..30000) |
-| 0x00F8 | 248 | tou_enabled | time_of_use | Bit 0 | 1 |   | R/W | Status | Time of Use включен |
-| 0x0118 | 280 | grid_peak_shaving | grid_peak_shaving | U16 (0/1) | 1 |   | W | Status | Вкл. пиковое сглаживание (только запись) |
-| 0x0125 | 293 | grid_peak_shaving_power | grid_peak_shaving_power | U16 | 1 | W | W | Work Mode | Лимит пикового сглаживания (0..30000) |
+# Read telemetry (LP1 - single phase)
+python scripts/parse_telemetry.py 192.168.1.100
 
-## 🔧 Scaling Formulas
+# Read telemetry (LP3 - three phase)
+python scripts/parse_telemetry.py 192.168.1.100 --model lp3
 
-| Register Type | Scale | Formula |
-|---|---|---|
-| Voltages (PV, Grid, Battery, Load) | ×0.1 | `value * 0.1` |
-| Currents (PV, Battery) | ×0.1 / ×0.01 | `value * 0.1` или `value * 0.01` |
-| Frequency | ×0.01 | `value * 0.01` |
-| SOC / Percentages | ×1 | `value` |
-| Powers (W) | ×1 | `value` |
-| Energy (kWh) | ×0.1 | `value * 0.1` |
-| Temperatures | (raw−1000)×0.1 | `(value - 1000) * 0.1` |
-| U32 (total_energy) | ×0.1 | `(hi << 16 \| lo) * 0.1` |
-| U64 (fault_mask) | ×1 | `(hi << 32 \| mid_hi << 16 \| mid_lo << 8 \| lo)` |
+# Read telemetry + settings as JSON
+python scripts/parse_telemetry.py 192.168.1.100 --settings --json
 
-## 🔑 Writable Registers (FC 0x10 Whitelist)
+# Write a setting (with validation & verification)
+python scripts/write_setting.py 192.168.1.100 max_charge_current 60
 
-Only these registers can be written (enforced by `WriteGuard.cpp`):
+# Write LP3 setting
+python scripts/write_setting.py 192.168.1.100 work_mode 2 --model lp3
 
-| Address | Name | Range | Description |
-|---|---|---|---|
-| 0x00CE | zero_export_power | 0..1000 W | Лимит нулевого экспорта |
-| 0x00D2 | max_charge_current | 0..240 A | Макс. ток заряда |
-| 0x00D3 | max_discharge_current | 0..240 A | Макс. ток разряда |
-| 0x00D9 | shutdown_soc | 0..100 % | SOC отключения |
-| 0x00DA | restart_soc | 0..100 % | SOC перезапуска |
-| 0x00DB | low_soc | 0..100 % | SOC низкого заряда |
-| 0x00E5 | grid_charge_start_soc | 0..100 % | SOC старта заряда от сети |
-| 0x00E6 | grid_charge_current | 0..240 A | Ток заряда от сети |
-| 0x00E7 | generator_charge | 0/1 | Вкл. заряд от генератора |
-| 0x00E8 | grid_charge | 0/1 | Вкл. заряд от сети |
-| 0x00F3 | energy_pattern | 0/1 | 0=Batt First, 1=Load First |
-| 0x00F4 | work_mode | 0/1/2 | 0=Sell, 1=Load, 2=CT |
-| 0x00F5 | max_sell_power | 0..30000 W | Лимит продажи |
-| 0x00F8 | time_of_use_enable | 0/1 | Вкл. Time of Use |
-| 0x0118 | grid_peak_shaving | 0/1 | Вкл. пиковое сглаживание |
-| 0x0125 | grid_peak_shaving_power | 0..30000 W | Лимит пикового сглаживания |
+# List all writable registers
+python scripts/write_setting.py --list --model lp1
+```
 
-## 📱 Android App Field Mapping
+### ESP32 Firmware (PlatformIO)
 
-The Android app `ua.tehnika.monitor` (ТЕХНІКА) uses logical field names. See [`data/app_field_mapping.json`](data/app_field_mapping.json) for complete mapping.
+```bash
+cd examples/esp32_deye_modbus
+
+# Configure in main.cpp:
+# - WiFi credentials
+# - MQTT broker (EMQX Cloud)
+# - IS_THREE_PHASE_LP3 (true/false)
+# - USE_SOLARMAN_WIFI (true/false)
+# - RS485 pins or SolarMan logger IP/SN
+
+# Build & upload
+pio run -t upload
+
+# Monitor
+pio device monitor
+```
+
+---
+
+## ⚡ Key Registers at a Glance
+
+### LP1 (Single Phase: SG01LP1/SG03LP1/SG05LP1)
+
+| Function | Register | Type | Scale | R/W |
+|----------|----------|------|-------|-----|
+| Battery SOC | 184 | UINT16 | 1 | R |
+| Battery Voltage | 183 | UINT16 | 0.01 | R |
+| Battery Power | 190 | INT16 | 1 | R |
+| PV1 Power | 186 | UINT16 | 1 | R |
+| PV2 Power | 187 | UINT16 | 1 | R |
+| Grid Power | 169 | INT16 | 1* | R |
+| Load Power | 178 | INT16 | 1* | R |
+| Work Mode | 244 | UINT16 | 1 | R/W |
+| Max Charge Current | 210 | UINT16 | 1 | R/W |
+| Max Discharge Current | 211 | UINT16 | 1 | R/W |
+| Grid Charge Enable | 232 | UINT16 | 1 | R/W |
+| TOU Slots (1-6) | 250-279 | UINT16 | various | R/W |
+
+> *Grid/Load power scale is model-dependent
+
+### LP3 (Three Phase: SG04LP3/SG05LP3/HP3)
+
+| Function | Register | Type | Scale | R/W |
+|----------|----------|------|-------|-----|
+| Battery SOC | 588 | UINT16 | 1 | R |
+| Battery Voltage | 587 | UINT16 | 0.01 | R |
+| Battery Power | 590 | INT16 | 1 | R |
+| PV1 Power | 672 | UINT16 | 1 | R |
+| PV2 Power | 673 | UINT16 | 1 | R |
+| Grid L1/L2/L3 Voltage | 598/599/600 | UINT16 | 0.1 | R |
+| CT Total Power | 619 | INT16 | 1 | R |
+| Load Total Power | 653 | INT16 | 1 | R |
+| Work Mode | 142 | UINT16 | 1 | R/W |
+| Max Charge Current | 108 | UINT16 | 1 | R/W |
+| Max Discharge Current | 109 | UINT16 | 1 | R/W |
+| Grid Charge Enable | 130 | UINT16 | 1 | R/W |
+| TOU Config | 146 | UINT16 | bitmask | R/W |
+| TOU Slots (1-6) | 148-177 | UINT16 | various | R/W |
+
+---
+
+## ⚠️ Critical Safety Warnings
+
+| Model | Register | Action | Consequence |
+|-------|----------|--------|-------------|
+| **LP1** | **80 (0x0050)** | Write | **Deep Standby** - inverter becomes unresponsive |
+| **LP3** | **0–50** | Write | **Deep Standby** - system registers |
+| Both | Any | Read >16 regs | Timeout/CRC errors |
+| Both | Any | No delay | Controller overload |
+
+**Always**: Read max 16 registers per request, 80ms delay between requests, verify writes by reading back.
+
+---
+
+## 🔧 Work Modes
+
+| Value | Mode | Description |
+|-------|------|-------------|
+| 0 | **Selling First** | Export excess solar to grid |
+| 1 | **Zero Export to Load** | Self-consumption priority (load first) |
+| 2 | **Zero Export to CT** | CT-limited export (grid-tie limit) |
+
+**Energy Pattern (LP1 only):**
+- 0 = Battery First
+- 1 = Load First
+
+---
+
+## 📊 TOU (Time of Use) Configuration
+
+### LP1 (Registers 248–279)
+| Register | Purpose | Format |
+|----------|---------|--------|
+| 248 | Enable | 0/1 |
+| 250–255 | Slot 1–6 Start | HH×100+MM (e.g., 2330 = 23:30) |
+| 256–261 | Slot 1–6 Power | Watts |
+| 268–273 | Slot 1–6 SOC | % |
+| 274–279 | Slot 1–6 Grid Charge | 0/1 |
+
+### LP3 (Register 146 + 148–177)
+**Register 146 is a bitmask:**
+- Bit 0: TOU Enable
+- Bits 1–6: Monday–Sunday
+- Value 255 = Enabled all days
+
+| Registers | Purpose |
+|-----------|---------|
+| 148–153 | Slot 1–6 Start (HHMM) |
+| 154–159 | Slot 1–6 Power (W) |
+| 166–171 | Slot 1–6 SOC (%) |
+| 172–177 | Slot 1–6 Grid Charge (0/1) |
+
+---
+
+## 🌐 Protocols Supported
+
+### 1. RS485 Modbus RTU (Recommended)
+- Direct cable to inverter RJ45 (Pins 1/8 = B-, 2/7 = A+)
+- 9600 8N1, Slave ID 1
+- Most reliable, no Wi-Fi dependency
+
+### 2. SolarMan V5 over Wi-Fi (TCP 8899)
+- Uses Deye Wi-Fi dongle local API
+- Wraps Modbus RTU in SolarMan V5 frame (0xA5 header, logger SN, checksum, 0x15)
+- No internet required, fully local
+
+### 3. MQTT TLS (Cloud Bridge)
+- ESP32 → EMQX Cloud (port 8883)
+- Topics: `deye/telemetry` (pub), `deye/command` (sub), `deye/ack` (pub)
+- JSON command format: `{"cmd": "set_charge_current", "val": 60}`
+
+---
+
+## 📖 Documentation
+
+| Document | Description |
+|----------|-------------|
+| [`docs/REGISTER_MAP_LP1.md`](docs/REGISTER_MAP_LP1.md) | Complete LP1 register reference with decoding |
+| [`docs/REGISTER_MAP_LP3.md`](docs/REGISTER_MAP_LP3.md) | Complete LP3 register reference with decoding |
+| [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md) | RS485, SolarMan V5, MQTT TLS implementation details |
+| [`docs/SCALING.md`](docs/SCALING.md) | All scaling formulas, status decoding, multi-register handling |
+| [`data/registers.json`](data/registers.json) | Machine-readable complete register map |
+| [`data/app_field_mapping.json`](data/app_field_mapping.json) | Android app field → Modbus address mapping |
+
+---
+
+## 🐍 Python Usage Examples
+
+### Read Telemetry
+```python
+from pymodbus.client import ModbusTcpClient
+
+client = ModbusTcpClient("192.168.1.100", port=8899)
+client.connect()
+
+# Read battery SOC (LP1: reg 184)
+result = client.read_holding_registers(184, 1, slave=1)
+soc = result.registers[0]  # Already in %
+
+# Read PV1 Voltage (LP1: reg 109, scale 0.1)
+result = client.read_holding_registers(109, 1, slave=1)
+pv1_v = result.registers[0] * 0.1
+
+# Read U32 total PV energy (LP1: regs 96-97)
+result = client.read_holding_registers(96, 2, slave=1)
+pv_total = ((result.registers[0] << 16) | result.registers[1]) * 0.1
+
+client.close()
+```
+
+### Write Setting
+```python
+# Set max charge current to 50A (LP1: reg 210)
+client.write_register(210, 50, slave=1)
+
+# Verify
+result = client.read_holding_registers(210, 1, slave=1)
+assert result.registers[0] == 50
+```
+
+---
+
+## 📱 Android App Mapping
+
+The app `ua.tehnika.monitor` (ТЕХНІКА) uses logical field names. See [`data/app_field_mapping.json`](data/app_field_mapping.json) for complete mapping.
 
 Example:
 ```json
@@ -162,76 +273,33 @@ Example:
 "work_mode": {"address_hex": "0x00F4", "address_dec": 244, "scale": 1, "unit": ""}
 ```
 
-## 🧩 Entity Catalog (ТЕХНІКА)
+---
 
-The app `ua.tehnika.monitor` (ТЕХНІКА Deye) v0.9.27-alpha build 58 carries a catalog of logical
-entities. [`data/entity_catalog.json`](data/entity_catalog.json) holds all five profile
-variants, statistics and field descriptions. [`data/entity_catalog.csv`](data/entity_catalog.csv)
-holds the distinct variants as a flat table.
+## 🔗 References & Sources
 
-| Variant | Family | Entities | Identical to |
-|---|---|---:|---|
-| `p1-0`, `p1-1`, `p1-2` | single phase | 199 | each other |
-| `p3-0` | three phase LV | 624 | — |
-| `p3-1` | three phase HV | 624 | — |
+| Source | Description |
+|--------|-------------|
+| `deye-hub/firmware/src/protocol/DeyeProtocol.cpp` | Original firmware telemetry parsing |
+| `deye-hub/firmware/src/protocol/WriteGuard.cpp` | Firmware write whitelist |
+| Svitgrid ESP32 guides | Reverse engineered LP1/LP3 maps, SolarMan V5 |
+| Svitgrid HA | https://github.com/svitgrid/home-assistant-svitgrid |
+| ESPHome Deye | https://github.com/Lewa-Reka/esphome-deye-inverter |
+| Modbus TCP for Deye | https://github.com/Imanol82/Modbus-TCP-for-Deye-Inverter |
+| MarkLabs Register List | https://marklabs.pl/en/deye-modbus-complete-register-list/ |
 
-`p3-0` and `p3-1` differ in two entries only: `today_losses_sensor` and `total_losses_sensor`
-carry extra HV registers (536; 537, 538).
-
-Rebuild both files from the repository root `deye-hub/`:
-
-```bash
-node modbus-registers/scripts/extract_entity_catalog.js \
-  mobile/app/app/src/main/assets/entity-catalog.js
-```
-
-Field meanings, per-family statistics and limits: [`docs/ENTITY_CATALOG.md`](docs/ENTITY_CATALOG.md).
-Every row is read-only reference; the catalog enables no write.
-
-## 🐍 Python Usage Example
-
-```python
-from pymodbus.client import ModbusTcpClient
-
-client = ModbusTcpClient("192.168.1.100", port=8899, unit=1)
-client.connect()
-
-# Read battery SOC (0x00B8)
-result = client.read_holding_registers(address=0x00B8, count=1, slave=1)
-soc = result.registers[0]  # already in %
-
-# Read PV1 Voltage (0x006D) - scale ×0.1
-result = client.read_holding_registers(address=0x006D, count=1, slave=1)
-pv1_v = result.registers[0] * 0.1
-
-# Read U32 total PV energy (0x0060-0x0061)
-result = client.read_holding_registers(address=0x0060, count=2, slave=1)
-pv_total = ((result.registers[1] << 16) | result.registers[0]) * 0.1
-
-# Write max charge current (0x00D2) - 50A
-client.write_register(address=0x00D2, value=50, slave=1)
-
-client.close()
-```
-
-## ⚠️ Notes
-
-1. **Word order**: U32/U64 are low-word first (register N = low, N+1 = high).
-2. **Signed integers**: pv1_w, pv2_w, battery_power_w, battery_current_a, grid_power_w, ct_power_w, load_power_w, inverter_w are signed int16.
-3. **Battery current scale**: auto 0.01 or 0.1 A/LSB, detected from energy balance.
-4. **Grid/CT/load power scale**: model-dependent, 1 or 10 W/LSB, detected from energy balance.
-5. **Non-consecutive U32**: total_import_kwh uses 0x004E (low) and 0x0050 (high); 0x004F is grid frequency.
-6. **Temperatures**: (raw - 1000) * 0.1 °C.
-7. **TOU registers** (slots 1-6) are NOT in this map — likely in a different region.
-8. **Alarm/Fault bitmasks**: bit meanings need Deye documentation.
-9. **Battery profiles** (Lithium mode, BMS profile) are read-only in this map.
-
-## 📄 Sources
-
-- `deye-hub/firmware/src/protocol/DeyeProtocol.cpp` — telemetry parsing
-- `deye-hub/firmware/src/protocol/WriteGuard.cpp` — write whitelist
-- `ТЕХНІКА.ver.0.1.19.build.20.apk` — Android app reverse engineering
+---
 
 ## 📜 License
 
-MIT — Free to use for any Deye/Sunsynk integration projects.
+**MIT License** — Free to use for any Deye/Sunsynk integration projects.
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Add register mappings for new models
+3. Improve decoding/formulas
+4. Submit PR with source references
+
+**Note**: Only add registers verified against actual firmware or official documentation.
