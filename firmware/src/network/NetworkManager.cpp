@@ -277,6 +277,9 @@ void NetworkManager::connectMQTT() {
     );
   }
   
+  // Publish the connection state before releasing the TLS gate so an
+  // exclusive HTTPS request cannot miss a just-completed MQTT handshake.
+  mqttConnected = connected;
   if (tlsConnectLocked) xSemaphoreGive(tlsSessionMutex);
 
   if (connected) {
