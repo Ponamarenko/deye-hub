@@ -1452,7 +1452,9 @@ void WebServerManager::handleNotFound() {
 }
 
 bool WebServerManager::authenticate() {
-  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+  const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
     return false;
   }
   return true;
