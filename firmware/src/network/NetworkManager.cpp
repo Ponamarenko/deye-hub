@@ -280,7 +280,6 @@ void NetworkManager::connectMQTT() {
   // Publish the connection state before releasing the TLS gate so an
   // exclusive HTTPS request cannot miss a just-completed MQTT handshake.
   mqttConnected = connected;
-  if (tlsConnectLocked) xSemaphoreGive(tlsSessionMutex);
 
   if (connected) {
     mqttConnected = true;
@@ -300,6 +299,7 @@ void NetworkManager::connectMQTT() {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
   }
+  if (tlsConnectLocked) xSemaphoreGive(tlsSessionMutex);
 }
 
 void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int length) {
