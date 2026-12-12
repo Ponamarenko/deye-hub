@@ -22,6 +22,8 @@
 #include "../network/NetworkManager.h"
 #include <esp_system.h>
 #include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "../diag/MemoryDiagnostics.h"
 #include "../net/IngestClient.h"
 #include "../ota/OtaClient.h"
