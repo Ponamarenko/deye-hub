@@ -40,12 +40,19 @@ void NetworkManager::begin() {
 
 void NetworkManager::loop() {
   // Telemetry timestamps are only useful with real time.
-  if (WiFi.isConnected()) startTimeSync();
+  if (WiFi.isConnected()) {
+    startTimeSync();
+    if (!timeSyncLogged && time(nullptr) > 1600000000) {
+      timeSyncLogged = true;
+      deyeLogMemoryStage("after_ntp");
+    }
+  }
 
   // Check WiFi status (managed by WebServer)
   if (!wifiConnected) {
     if (WiFi.isConnected()) {
       wifiConnected = true;
+      deyeLogMemoryStage("after_wifi");
       startMDNS();
       loadCACert();
       connectMQTT();
@@ -117,7 +124,6 @@ void NetworkManager::startTimeSync() {
   timeSyncStarted = true;
   configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov");
   Serial.println("NTP: time sync started");
-  deyeLogMemoryStage("after_ntp_start");
 }
 
 void NetworkManager::connectWiFi() {
