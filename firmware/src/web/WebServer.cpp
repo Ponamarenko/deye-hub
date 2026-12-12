@@ -198,11 +198,15 @@ void WebServerManager::begin(bool provisioningMode) {
     st["running_partition"]=run?run->label:"?"; st["next_partition"]=nxt?nxt->label:"?";
     JsonArray parts=d.createNestedArray("partitions");
     esp_partition_iterator_t it=esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    const esp_partition_iterator_t originalIterator = it;
     while(it) {
       const esp_partition_t* part=esp_partition_get(it);
       if(part) { JsonObject item=parts.createNestedObject(); item["label"]=part->label; item["type"]=part->type; item["subtype"]=part->subtype; item["address"]=part->address; item["size_bytes"]=part->size; }
       it=esp_partition_next(it);
     }
+    // esp_partition_next() invalidates the previous iterator and leaves it NULL
+    // after the final entry; release the original handle to avoid leaking it.
+    esp_partition_iterator_release(originalIterator);
     String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
     server.send(200,"application/json; charset=utf-8",out);
   });

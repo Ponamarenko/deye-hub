@@ -1,3 +1,11 @@
+## Firmware v1.4.29 — security and partition maintenance
+
+- Preserves the documented full_config behavior: regular Portal configuration saves re-enable read_only; Security now explains this explicitly.
+- Releases the original ESP partition iterator after /api/system enumeration to prevent repeated system-info requests from leaking iterator allocations.
+- Renames the combined Security action to “Снять read_only / local_lock”; actual AM3 inverter writes remain blocked by the unverified profile and independent WriteGuard checks.
+- No inverter register writes, profile changes, partition layout changes, flash-mode/frequency changes, or OTA rollback changes.
+- Release pending CI and explicit publication decision.
+
 ## Android app 0.11.2 — міст window.Native відновлено, камера та кнопка конфігурації
 
 ### Виправлено
