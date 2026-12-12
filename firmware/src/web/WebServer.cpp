@@ -870,7 +870,8 @@ void WebServerManager::handleStatus() {
   auto addTaskMemory = [&tasks](const char* name, TaskHandle_t handle, uint32_t stackSize) {
     JsonObject task = tasks.createNestedObject();
     task["name"] = name;
-    task["stack_hwm_bytes"] = handle ? uxTaskGetStackHighWaterMark(handle) : 0;
+    if (handle) task["stack_hwm_bytes"] = uxTaskGetStackHighWaterMark(handle);
+    else task["stack_hwm_bytes"] = nullptr;
     task["stack_size"] = stackSize;
   };
   addTaskMemory("InverterPoller", pollerTaskHandle, 24576);
