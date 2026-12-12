@@ -7,6 +7,7 @@
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
 #include "../config/ConfigManager.h"
+#include "TlsAdmissionPolicy.h"
 
 class NetworkManager {
 private:
@@ -25,6 +26,8 @@ private:
   bool tlsTrusted = false;  // CA loaded; false means TLS must not start
   unsigned long lastTlsLog = 0;
   bool mdnsStarted = false;
+  SemaphoreHandle_t tlsSessionMutex = nullptr;
+  String tlsAdmissionError;
 
   void startMDNS();
   
@@ -49,6 +52,9 @@ public:
   bool isMQTTConnected() const { return mqttConnected; }
   bool isFullyConnected() const { return wifiConnected && mqttConnected; }
   bool isTlsSessionActive() const { return mqttConnected && config.getMqttUseTls(); }
+  bool beginExclusiveTlsSession(String& reason);
+  void endExclusiveTlsSession();
+  const char* getTlsAdmissionError() const { return tlsAdmissionError.c_str(); }
   
   // Publishing
   bool publishTelemetry(JsonVariantConst telemetry);
