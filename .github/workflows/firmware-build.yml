@@ -36,6 +36,9 @@ jobs:
           python-version: "3.11"
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
+      - name: Build current ESP32-S3 firmware
+        working-directory: firmware
+        run: pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
       - name: Capture firmware memory baseline and candidate sizes
         shell: bash
         run: |
@@ -45,22 +48,30 @@ jobs:
           echo "Deye Hub memory report" | tee -a "$REPORT"
           echo "Commit: $GITHUB_SHA" | tee -a "$REPORT"
           echo "Date: $(date -u +%FT%TZ)" | tee -a "$REPORT"
-          echo | tee -a "$REPORT"
           git fetch --no-tags origin main
           git worktree add --detach /tmp/deye-memory-baseline origin/main
-          python -m pip install --upgrade platformio
           echo "=== BASELINE main / esp32-s3-supermini ===" | tee -a "$REPORT"
           (cd /tmp/deye-memory-baseline/firmware && pio run -e esp32-s3-supermini) 2>&1 | tee /tmp/deye-baseline-build.log
           grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
-          BASE_ELF=$(find /tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini -maxdepth 1 -name '*.elf' -print -quit)
-          if [ -n "$BASE_ELF" ]; then
-            SIZE=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-size' -print -quit)
-            NM=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-nm' -print -quit)
-            "$SIZE" -A "$BASE_ELF" | tee -a "$REPORT"
-            echo "=== BASELINE TOP 40 SYMBOLS ===" | tee -a "$REPORT"
-            "$NM" --size-sort -S "$BASE_ELF" | tail -n 40 | tee -a "$REPORT"
-          fi
-          echo "=== BASELINE SDK CONFIG ===" | tee -a "$REPORT"
+          SIZE=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-size' -print -quit)
+          NM=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-nm' -print -quit)
+          for item in "BASELINE:/tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini"; do
+            label="${item%%:*}"; dir="${item#*:}"
+            ELF=$(find "$dir" -maxdepth 1 -name '*.elf' -print -quit)
+            echo "=== $label ELF SECTIONS ===" | tee -a "$REPORT"
+            if [ -n "$ELF" ]; then
+              "$SIZE" -A "$ELF" | tee -a "$REPORT"
+              echo "=== $label TOP 40 SYMBOLS ===" | tee -a "$REPORT"
+              "$NM" --size-sort -S "$ELF" | tail -n 40 | tee -a "$REPORT"
+            else
+              echo "ELF: не найдено" | tee -a "$REPORT"
+            fi
+          done
+          echo "=== BASELINE BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
+          echo "=== CANDIDATE BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-candidate-build.log | tee -a "$REPORT" || true
+          echo "=== SDK CONFIG (ESP32-S3) ===" | tee -a "$REPORT"
           SDK_H=$(find "$HOME/.platformio/packages" -type f -name sdkconfig.h -path '*esp32s3*' -print -quit)
           if [ -n "$SDK_H" ]; then
             for key in CONFIG_SPIRAM_USE_MALLOC CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL CONFIG_LWIP_MAX_SOCKETS CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN CONFIG_BT_ENABLED CONFIG_BT_NIMBLE_ENABLED CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC; do
@@ -69,18 +80,6 @@ jobs:
           else
             echo "sdkconfig.h: не найдено" | tee -a "$REPORT"
           fi
-          echo "=== CANDIDATE BUILD SIZE ===" | tee -a "$REPORT"
-          grep -E "RAM:|Flash:" /tmp/deye-candidate-build.log | tee -a "$REPORT" || true
-          echo "=== CANDIDATE ELF SECTIONS ===" | tee -a "$REPORT"
-          ELF=$(find firmware/.pio/build/esp32-s3-supermini -maxdepth 1 -name '*.elf' -print -quit)
-          if [ -n "$ELF" ]; then
-            "$SIZE" -A "$ELF" | tee -a "$REPORT"
-            echo "=== CANDIDATE TOP 40 SYMBOLS ===" | tee -a "$REPORT"
-            "$NM" --size-sort -S "$ELF" | tail -n 40 | tee -a "$REPORT"
-          fi
-      - name: Build current ESP32-S3 firmware
-        working-directory: firmware
-        run: pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
       - name: Upload memory size report
         if: always()
         uses: actions/upload-artifact@v4
