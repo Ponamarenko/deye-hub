@@ -750,6 +750,8 @@ void WebServerManager::handleApiConfig() {
   d["wifi_password_set"] = !c.wifi_password.isEmpty();
   d["hostname"] = c.hostname;
   d["transport_mode"] = (int)c.transport_mode;
+  d["ble_available"] = DEYE_ENABLE_BLE != 0;
+  d["rs485_available"] = DEYE_ENABLE_RS485 != 0;
   d["inverter_model"] = c.inverter_model;
   d["inverter_profile"] = c.inverter_profile;
   d["protocol_version"] = c.protocol_version;
