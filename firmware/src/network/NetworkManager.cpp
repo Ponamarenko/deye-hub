@@ -4,6 +4,7 @@
 #include <Update.h>
 #include "version.h"
 #include "../diag/MemoryDiagnostics.h"
+#include <esp_heap_caps.h>
 
 NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
@@ -11,6 +12,7 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
     handleMQTTMessage(topic, payload, length);
   });
   mqttClient.setBufferSize(2048);
+  tlsSessionMutex = xSemaphoreCreateMutex();
 }
 
 void NetworkManager::begin() {
@@ -408,6 +410,34 @@ void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocumen
 
 void NetworkManager::onTelemetryRequest(void (*callback)(const JsonDocument&)) {
   telemetryCallback = callback;
+}
+
+bool NetworkManager::beginExclusiveTlsSession(String& reason) {
+  reason = "";
+  if (!tlsSessionMutex || xSemaphoreTake(tlsSessionMutex, 0) != pdTRUE) {
+    reason = "TLS session already active";
+    tlsAdmissionError = reason;
+    return false;
+  }
+  const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  if (!tls_admission::canStart(largest)) {
+    reason = "TLS refused: largest free heap block below 48 KB";
+    tlsAdmissionError = reason;
+    xSemaphoreGive(tlsSessionMutex);
+    return false;
+  }
+  tlsAdmissionError = "";
+  // Close persistent MQTT TLS before constructing another TLS client.
+  if (mqttConnected) {
+    mqttClient.disconnect();
+    wifiClient.stop();
+    mqttConnected = false;
+  }
+  return true;
+}
+
+void NetworkManager::endExclusiveTlsSession() {
+  if (tlsSessionMutex) xSemaphoreGive(tlsSessionMutex);
 }
 
 void NetworkManager::checkOTAUpdate() {
