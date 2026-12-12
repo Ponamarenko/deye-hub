@@ -1221,7 +1221,9 @@ void WebServerManager::handleOTAUpload() {
     otaSlotSize = 0;
 
     // Auth is checked here too: the upload callback runs before handleOTAResult().
-    if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+    const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
       otaFailed = true;
       otaError = "Требуется авторизация";
       Serial.println("OTA: rejected, no auth");
