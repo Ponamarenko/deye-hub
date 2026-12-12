@@ -193,7 +193,7 @@ void NetworkManager::loadCACert() {
   if (caSize > 0 && wifiClient.loadCACert(caFile, caSize)) {
     tlsTrusted = true;
     Serial.println("TLS: CA certificate loaded");
-  } else if (cfg.mqtt_allow_insecure) {
+  } else if (allowInsecure) {
     wifiClient.setInsecure();
     Serial.println("TLS: CA load failed, unverified mode allowed by config");
   } else {
