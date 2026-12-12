@@ -267,7 +267,7 @@ void setup() {
   bool provisioning = config.isProvisioningMode() || cfg.wifi_ssid.isEmpty();
   Serial.printf("setup: provisioning=%d wifi_ssid='%s' len=%d\n", provisioning ? 1 : 0, cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   webServer.begin(provisioning);
-  Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
 
   // ArduinoOTA setup for OTA updates
   String otaHostname = config.getMqttClientId().isEmpty() ? String("deyehub") : config.getMqttClientId();
@@ -293,11 +293,11 @@ void setup() {
 
   Serial.println("Step 7: Network...");
   // Initialize NetworkManager (may block briefly while trying STA)
-  Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
   network.begin();
   if (WiFi.isConnected()) deyeLogMemoryStage("after_wifi");
   fallbackAp.begin();
-  Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
   network.onCommand(handleMQTTCommand);
   
   Serial.println("Step 8: Tasks...");
@@ -667,10 +667,10 @@ void pollerTask(void* pvParameters) {
 bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   if(!autoConfigMutex)return false;
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-  const Config cfg=config.get();
-  autoConfigPolicy.inverterAuto=cfg.inverter_auto;
+  const bool inverterAuto = config.getInverterAuto();
+  autoConfigPolicy.inverterAuto = inverterAuto;
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
-      autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
+      autoConfigOtaBusy,manual,config.getInverterIP().isEmpty(),config.getInverterSN(),autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
@@ -715,8 +715,7 @@ void autoConfigTask(void* pvParameters){
     DiscoveryGate::end();vTaskDelete(nullptr);return;
   }
   const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
-  const Config initialConfig=config.get();
-  const String savedIp=initialConfig.inverter_ip;
+  const String savedIp=config.getInverterIP();
   std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
       local.toString(),mask.toString(),WiFi.gatewayIP().toString(),&autoConfigCancelRequested,savedIp,&autoConfigScanDiag);
   const uint32_t configuredSn=config.getInverterSN();
@@ -1047,15 +1046,17 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
 
   // Signed commands (v1.3.0). The secret comes from the config, so it may change
   // at runtime; the gate is cheap to reconfigure.
-  const Config& linkCfg = config.get();
-  linkGate.configure(linkCfg.link_secret.c_str(), linkCfg.link_require_sig);
+  const String linkSecret = config.getLinkSecret();
+  const String deviceId = config.getMqttClientId();
+  const bool requireSignature = config.getLinkRequireSig();
+  linkGate.configure(linkSecret.c_str(), requireSignature);
   const devlink::Verdict verdict = devlink::checkCommand(
-      linkGate, linkCfg.mqtt_client_id.c_str(), doc, cmdId.c_str(), command.c_str(),
+      linkGate, deviceId.c_str(), doc, cmdId.c_str(), command.c_str(),
       (uint32_t)time(nullptr), millis());
   if (verdict != devlink::Verdict::Ok && verdict != devlink::Verdict::NotRequired) {
     Serial.printf("Link: command refused: %s\n", devlink::verdictReason(verdict));
     if (verdict == devlink::Verdict::BadSignature) {
-      devlink::logCanonical(linkCfg.mqtt_client_id.c_str(), cmdId.c_str(),
+      devlink::logCanonical(deviceId.c_str(), cmdId.c_str(),
                          doc["ts"] | (uint32_t)0, command.c_str(),
                          doc["params"].as<JsonObjectConst>());
     }
