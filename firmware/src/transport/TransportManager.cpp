@@ -14,8 +14,7 @@ TransportManager::~TransportManager() {
 }
 
 bool TransportManager::initialize() {
-  const Config& cfg = config.get();
-  currentMode = cfg.transport_mode;
+  currentMode = config.getTransportMode();
   return switchTransport(currentMode);
 }
 
