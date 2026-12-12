@@ -5,8 +5,11 @@
 #include <WiFiClientSecure.h>
 #include <LittleFS.h>
 #include <ESPmDNS.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <ArduinoJson.h>
 #include "../config/ConfigManager.h"
+#include "../net/TlsAdmissionPolicy.h"
 
 class NetworkManager {
 private:
@@ -22,9 +25,13 @@ private:
   unsigned long lastMqttReconnectAttempt = 0;
   unsigned long lastMqttDisabledLog = 0;
   bool timeSyncStarted = false;
+  bool timeSyncLogged = false;
   bool tlsTrusted = false;  // CA loaded; false means TLS must not start
   unsigned long lastTlsLog = 0;
   bool mdnsStarted = false;
+  SemaphoreHandle_t tlsSessionMutex = nullptr;
+  volatile bool tlsSessionActiveExclusive = false;
+  String tlsAdmissionError;
 
   void startMDNS();
   
@@ -48,6 +55,10 @@ public:
   bool isWiFiConnected() const { return wifiConnected; }
   bool isMQTTConnected() const { return mqttConnected; }
   bool isFullyConnected() const { return wifiConnected && mqttConnected; }
+  bool isTlsSessionActive() const { return mqttConnected && config.getMqttUseTls(); }
+  bool beginExclusiveTlsSession(String& reason);
+  void endExclusiveTlsSession();
+  const char* getTlsAdmissionError() const { return tlsAdmissionError.c_str(); }
   
   // Publishing
   bool publishTelemetry(JsonVariantConst telemetry);

@@ -3,6 +3,8 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include "version.h"
+#include "../diag/MemoryDiagnostics.h"
+#include <esp_heap_caps.h>
 
 NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
@@ -10,6 +12,7 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
     handleMQTTMessage(topic, payload, length);
   });
   mqttClient.setBufferSize(2048);
+  tlsSessionMutex = xSemaphoreCreateRecursiveMutex();
 }
 
 void NetworkManager::begin() {
@@ -17,8 +20,7 @@ void NetworkManager::begin() {
   
   // WiFi is now managed by WebServer (AP_STA + STA connect).
   // Just wait for WiFi to be connected, then start MQTT.
-  const Config& cfg = config.get();
-  if (cfg.wifi_ssid.isEmpty()) {
+  if (config.getWiFiSSIDSafe().isEmpty()) {
     wifiConnected = false;
     Serial.println("WiFi SSID not configured, MQTT will wait for WiFi setup");
     return;
@@ -38,18 +40,25 @@ void NetworkManager::begin() {
 
 void NetworkManager::loop() {
   // Telemetry timestamps are only useful with real time.
-  if (WiFi.isConnected()) startTimeSync();
+  if (WiFi.isConnected()) {
+    startTimeSync();
+    if (!timeSyncLogged && time(nullptr) > 1600000000) {
+      timeSyncLogged = true;
+      deyeLogMemoryStage("after_ntp");
+    }
+  }
 
   // Check WiFi status (managed by WebServer)
   if (!wifiConnected) {
     if (WiFi.isConnected()) {
       wifiConnected = true;
+      deyeLogMemoryStage("after_wifi");
       startMDNS();
-      const Config& cfg = config.get();
       loadCACert();
       connectMQTT();
       if (mqttEnabled) {
-        Serial.printf("WiFi ready, MQTT connecting to %s:%d\n", cfg.mqtt_server.c_str(), cfg.mqtt_port);
+        const String server = config.getMqttServer();
+        Serial.printf("WiFi ready, MQTT connecting to %s:%u\n", server.c_str(), config.getMqttPort());
       }
     } else {
       // Wait for WebServer to connect
@@ -77,8 +86,11 @@ void NetworkManager::loop() {
         lastMqttReconnectAttempt = millis();
         connectMQTT();
       }
-    } else {
-      mqttClient.loop();
+    } else if (tlsSessionMutex && xSemaphoreTakeRecursive(tlsSessionMutex, 0) == pdTRUE) {
+      // Prevent an exclusive HTTPS request from closing the TLS socket while
+      // PubSubClient is processing a packet or invoking its callback.
+      if (!tlsSessionActiveExclusive && mqttConnected) mqttClient.loop();
+      xSemaphoreGiveRecursive(tlsSessionMutex);
     }
   } else {
     // MQTT disabled - log once per minute
@@ -94,8 +106,8 @@ void NetworkManager::loop() {
 
 void NetworkManager::startMDNS() {
   if (mdnsStarted) return;
-  const Config& cfg = config.get();
-  String host = cfg.hostname.isEmpty() ? cfg.mqtt_client_id : cfg.hostname;
+  const String configuredHost = config.getHostname();
+  String host = configuredHost.isEmpty() ? config.getMqttClientId() : configuredHost;
   host.replace(" ", "-");
   if (host.isEmpty()) host = "deyehub";
 
@@ -118,15 +130,17 @@ void NetworkManager::startTimeSync() {
 }
 
 void NetworkManager::connectWiFi() {
-  const Config& cfg = config.get();
+  const String ssid = config.getWiFiSSIDSafe();
+  const String password = config.getWiFiPassword();
+  const String clientId = config.getMqttClientId();
   
-  if (cfg.wifi_ssid.isEmpty()) {
+  if (ssid.isEmpty()) {
     wifiConnected = false;
     Serial.println("WiFi SSID not configured, skipping STA connect");
     return;
   }
 
-  Serial.printf("Connecting to WiFi: %s\n", cfg.wifi_ssid.c_str());
+  Serial.printf("Connecting to WiFi: %s\n", ssid.c_str());
   // Preserve AP mode if captive portal is active
   wifi_mode_t mode = WiFi.getMode();
   if (mode == WIFI_AP || mode == WIFI_AP_STA) {
@@ -134,7 +148,7 @@ void NetworkManager::connectWiFi() {
   } else {
     WiFi.mode(WIFI_STA);
   }
-  WiFi.begin(cfg.wifi_ssid.c_str(), cfg.wifi_password.c_str());
+  WiFi.begin(ssid.c_str(), password.c_str());
   
   int attempts = 0;
   while (WiFi.status() != WL_CONNECTED && attempts < 20) {
@@ -150,7 +164,7 @@ void NetworkManager::connectWiFi() {
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
     
     // Setup mDNS
-    if (MDNS.begin(cfg.mqtt_client_id.c_str())) {
+    if (MDNS.begin(clientId.c_str())) {
       MDNS.addService("http", "tcp", 80);
       Serial.println("mDNS started");
     }
@@ -164,9 +178,10 @@ void NetworkManager::connectWiFi() {
 // the user explicitly allowed an unverified connection in the config.
 void NetworkManager::loadCACert() {
   tlsTrusted = false;
-  const Config& cfg = config.get();
+  const bool useTls = config.getMqttUseTls();
+  const bool allowInsecure = config.getMqttAllowInsecure();
 
-  if (!cfg.mqtt_use_tls) {
+  if (!useTls) {
     wifiClient.setInsecure();
     Serial.println("TLS: off, plain MQTT");
     return;
@@ -174,7 +189,7 @@ void NetworkManager::loadCACert() {
 
   File caFile = LittleFS.open("/certs/ca.crt", "r");
   if (!caFile) {
-    if (cfg.mqtt_allow_insecure) {
+    if (allowInsecure) {
       wifiClient.setInsecure();
       Serial.println("TLS: no /certs/ca.crt, unverified mode allowed by config");
     } else {
@@ -187,7 +202,7 @@ void NetworkManager::loadCACert() {
   if (caSize > 0 && wifiClient.loadCACert(caFile, caSize)) {
     tlsTrusted = true;
     Serial.println("TLS: CA certificate loaded");
-  } else if (cfg.mqtt_allow_insecure) {
+  } else if (allowInsecure) {
     wifiClient.setInsecure();
     Serial.println("TLS: CA load failed, unverified mode allowed by config");
   } else {
@@ -197,12 +212,17 @@ void NetworkManager::loadCACert() {
 }
 
 void NetworkManager::connectMQTT() {
-  if (!wifiConnected) return;
+  if (!wifiConnected || tlsSessionActiveExclusive) return;
   
-  const Config& cfg = config.get();
+  const String mqttServer = config.getMqttServer();
+  const uint16_t mqttPort = config.getMqttPort();
+  const bool useTls = config.getMqttUseTls();
+  const String clientId = config.getMqttClientId();
+  const String username = config.getMqttUsername();
+  const String password = config.getMqttPassword();
   
   // Check if MQTT is enabled (server configured)
-  if (cfg.mqtt_server.isEmpty()) {
+  if (mqttServer.isEmpty()) {
     if (!mqttEnabled) {
       mqttEnabled = false;
       // Log once per minute
@@ -216,7 +236,7 @@ void NetworkManager::connectMQTT() {
   
   // No silent downgrade: a TLS connection without a trusted certificate is
   // only possible when the user enabled it explicitly.
-  if (cfg.mqtt_use_tls && !tlsTrusted) {
+  if (useTls && !tlsTrusted) {
     if (millis() - lastTlsLog >= 60000) {
       lastTlsLog = millis();
       Serial.println("MQTT: TLS requested but no trusted certificate; not connecting");
@@ -225,38 +245,53 @@ void NetworkManager::connectMQTT() {
     return;
   }
 
+  bool tlsConnectLocked = false;
+  if (useTls) {
+    if (!tlsSessionMutex || xSemaphoreTakeRecursive(tlsSessionMutex, 0) != pdTRUE) return;
+    if (tlsSessionActiveExclusive) {
+      xSemaphoreGiveRecursive(tlsSessionMutex);
+      return;
+    }
+    tlsConnectLocked = true;
+  }
+
   mqttEnabled = true;
-  mqttClient.setServer(cfg.mqtt_server.c_str(), cfg.mqtt_port);
+  mqttClient.setServer(mqttServer.c_str(), mqttPort);
   
   // Last Will Testament
-  String lwtTopic = "deye/" + cfg.mqtt_client_id + "/status";
+  String lwtTopic = "deye/" + clientId + "/status";
   String lwtPayload = "{\"online\":false}";
   
   Serial.printf("Connecting to MQTT: %s:%d (client_id: %s)\n", 
-                cfg.mqtt_server.c_str(), cfg.mqtt_port, cfg.mqtt_client_id.c_str());
+                mqttServer.c_str(), mqttPort, clientId.c_str());
   
   bool connected = false;
-  if (cfg.mqtt_username.length() > 0) {
+  if (username.length() > 0) {
     connected = mqttClient.connect(
-      cfg.mqtt_client_id.c_str(),
-      cfg.mqtt_username.c_str(),
-      cfg.mqtt_password.c_str(),
+      clientId.c_str(),
+      username.c_str(),
+      password.c_str(),
       lwtTopic.c_str(), 1, true, lwtPayload.c_str()
     );
   } else {
     connected = mqttClient.connect(
-      cfg.mqtt_client_id.c_str(),
+      clientId.c_str(),
       lwtTopic.c_str(), 1, true, lwtPayload.c_str()
     );
   }
   
+  // Publish the connection state before releasing the TLS gate so an
+  // exclusive HTTPS request cannot miss a just-completed MQTT handshake.
+  mqttConnected = connected;
+
   if (connected) {
     mqttConnected = true;
     Serial.println("MQTT connected");
+    deyeLogMemoryStage("after_mqtt");
     
     // Subscribe to command topics
-    String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
-    String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
+    String cmdTopic = "deye/" + clientId + "/cmd";
+    String configTopic = "deye/" + clientId + "/config";
     mqttClient.subscribe(cmdTopic.c_str(), 1);
     mqttClient.subscribe(configTopic.c_str(), 1);
     Serial.printf("Subscribed to: %s, %s\n", cmdTopic.c_str(), configTopic.c_str());
@@ -267,6 +302,7 @@ void NetworkManager::connectMQTT() {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
   }
+  if (tlsConnectLocked) xSemaphoreGiveRecursive(tlsSessionMutex);
 }
 
 void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int length) {
@@ -287,9 +323,9 @@ void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int 
     return;
   }
   
-  const Config& cfg = config.get();
-  String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
-  String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
+  const String clientId = config.getMqttClientId();
+  String cmdTopic = "deye/" + clientId + "/cmd";
+  String configTopic = "deye/" + clientId + "/config";
   
   if (topicStr == cmdTopic && commandCallback) {
     commandCallback(payloadStr, doc);
@@ -304,8 +340,7 @@ bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
     return false; // Don't buffer if MQTT disabled
   }
   
-  const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/telemetry";
+  String topic = "deye/" + config.getMqttClientId() + "/telemetry";
   
   String payload;
   serializeJson(telemetry, payload);
@@ -323,8 +358,7 @@ bool NetworkManager::publishSettings(JsonVariantConst settings) {
     return false; // Don't buffer if MQTT disabled
   }
   
-  const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/settings";
+  String topic = "deye/" + config.getMqttClientId() + "/settings";
   
   String payload;
   serializeJson(settings, payload);
@@ -342,14 +376,13 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
     return false;
   }
   
-  const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/status";
+  String topic = "deye/" + config.getMqttClientId() + "/status";
   
   StaticJsonDocument<512> doc;
   doc["online"] = (status == "online");
   doc["fw"] = DEYE_HUB_VERSION;
-  doc["transport"] = cfg.transport_mode;
-  doc["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["transport"] = config.getTransportMode();
+  doc["poll_interval_sec"] = config.getPollIntervalSec();
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
   doc["heap"] = ESP.getFreeHeap();
@@ -378,8 +411,7 @@ bool NetworkManager::publishAck(const String& cmdId, bool ok, const char* error,
                                JsonVariantConst extra) {
   if (!mqttConnected) return false;
 
-  const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/cmd_ack";
+  String topic = "deye/" + config.getMqttClientId() + "/cmd_ack";
 
   StaticJsonDocument<384> doc;
   doc["cmd_id"] = cmdId;
@@ -405,6 +437,37 @@ void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocumen
 
 void NetworkManager::onTelemetryRequest(void (*callback)(const JsonDocument&)) {
   telemetryCallback = callback;
+}
+
+bool NetworkManager::beginExclusiveTlsSession(String& reason) {
+  reason = "";
+  if (!tlsSessionMutex || xSemaphoreTakeRecursive(tlsSessionMutex, 0) != pdTRUE) {
+    reason = "TLS session already active";
+    tlsAdmissionError = reason;
+    return false;
+  }
+  tlsSessionActiveExclusive = true;
+  // Close persistent MQTT TLS first so its socket and session memory are released.
+  if (mqttConnected && config.getMqttUseTls()) {
+    mqttClient.disconnect();
+    wifiClient.stop();
+    mqttConnected = false;
+  }
+  const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  if (!tls_admission::canStart(largest)) {
+    reason = "TLS refused: largest free heap block below 48 KB";
+    tlsAdmissionError = reason;
+    tlsSessionActiveExclusive = false;
+    xSemaphoreGiveRecursive(tlsSessionMutex);
+    return false;
+  }
+  tlsAdmissionError = "";
+  return true;
+}
+
+void NetworkManager::endExclusiveTlsSession() {
+  tlsSessionActiveExclusive = false;
+  if (tlsSessionMutex) xSemaphoreGiveRecursive(tlsSessionMutex);
 }
 
 void NetworkManager::checkOTAUpdate() {

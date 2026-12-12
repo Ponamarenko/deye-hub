@@ -1,3 +1,5 @@
+#include "../../include/BuildFeatures.h"
+#if DEYE_ENABLE_RS485
 #include "Rs485Transport.h"
 
 Rs485Transport::Rs485Transport(HardwareSerial& serialPort, int dePin)
@@ -271,3 +273,4 @@ uint16_t Rs485Transport::calculateCRC16(const uint8_t* data, size_t len) {
   }
   return crc;
 }
+#endif

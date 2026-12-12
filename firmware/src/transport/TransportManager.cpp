@@ -1,8 +1,11 @@
 #include "TransportManager.h"
 
-TransportManager::TransportManager(ConfigManager& configManager) 
-  : config(configManager), rs485Serial(1) { // UART1 for RS-485
-}
+TransportManager::TransportManager(ConfigManager& configManager)
+  : config(configManager)
+#if DEYE_ENABLE_RS485
+  , rs485Serial(1)
+#endif
+{}
 
 TransportManager::~TransportManager() {
   if (currentTransport) {
@@ -14,8 +17,7 @@ TransportManager::~TransportManager() {
 }
 
 bool TransportManager::initialize() {
-  const Config& cfg = config.get();
-  currentMode = cfg.transport_mode;
+  currentMode = config.getTransportMode();
   return switchTransport(currentMode);
 }
 
@@ -32,10 +34,15 @@ bool TransportManager::switchTransport(TransportMode mode) {
   
   switch (mode) {
     case TRANSPORT_BLE: {
+#if DEYE_ENABLE_BLE
       if (!bleTransport) {
         bleTransport = new BleWibleTransport(config.getBleMac(), config.getBleName(), config.getBleKeepConnected());
       }
       currentTransport = bleTransport;
+#else
+      lastError = "BLE не входит в эту сборку";
+      return false;
+#endif
       break;
     }
     case TRANSPORT_WIFI_SOLARMAN: {
@@ -46,6 +53,7 @@ bool TransportManager::switchTransport(TransportMode mode) {
       break;
     }
     case TRANSPORT_RS485: {
+#if DEYE_ENABLE_RS485
       if (!rs485Transport) {
         // UART1 pins: GPIO12=TX, GPIO13=RX (configurable via menuconfig)
         rs485Serial.begin(config.getRs485Baud(), SERIAL_8N1, 13, 12);
@@ -54,6 +62,10 @@ bool TransportManager::switchTransport(TransportMode mode) {
         rs485Transport->setBaudRate(config.getRs485Baud());
       }
       currentTransport = rs485Transport;
+#else
+      lastError = "RS-485 не входит в эту сборку";
+      return false;
+#endif
       break;
     }
     default:
@@ -100,9 +112,9 @@ const char* TransportManager::getTransportName() const {
     return currentTransport->getTransportName();
   }
   switch (currentMode) {
-    case TRANSPORT_BLE: return "BLE WiBLE";
+    case TRANSPORT_BLE: return DEYE_ENABLE_BLE ? "BLE WiBLE" : "BLE (не входит в эту сборку)";
     case TRANSPORT_WIFI_SOLARMAN: return "WiFi Solarman V5";
-    case TRANSPORT_RS485: return "RS-485 Modbus RTU";
+    case TRANSPORT_RS485: return DEYE_ENABLE_RS485 ? "RS-485 Modbus RTU" : "RS-485 (не входит в эту сборку)";
     default: return "Unknown";
   }
 }

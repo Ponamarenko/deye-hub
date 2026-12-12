@@ -1,3 +1,16 @@
+# Unreleased — memory and footprint optimization
+
+- Added a CI size report comparing main baseline, debug candidate and lean candidate, including PlatformIO RAM/Flash, ELF sections, top symbols and ESP32-S3 sdkconfig macros.
+- Added /status memory metrics and Serial memory milestones. Debug-only PSRAM probe allocates and immediately frees test buffers; no production buffer is moved to PSRAM.
+- Added lean release environment without NimBLE or unused NeoPixel dependency; BLE and RS-485 implementations are compile-time optional while existing debug defaults preserve both transports.
+- Serialized HTTPS ingest/OTA with MQTT TLS, gated by a 48 KB largest-free-block admission policy. MQTT reconnect remains handled by NetworkManager.
+- Streamed /api/live and /api/settings JSON in chunks to avoid a second combined response String; host regression tests assert byte-identical JSON bodies.
+- InverterWriter is created only when writes are enabled; read-only settings queue requests are handled by the existing poller while the writer is absent. WriteGuard and read_only remain unchanged.
+- Targeted getters replace full Config copies in selected hot paths. Remaining copies used for complete configuration updates are intentionally retained.
+- No task stack sizes, partitions, flash mode/frequency, OTA layout or inverter write permissions changed. Release publication is not part of this PR. Physical hardware validation remains pending.
+
+---
+
 # Deye Hub firmware v1.4.31
 
 - Исправлена совместимость TCP/8899 с LSW5 firmware 5406: транспорт принимает стандартный Solarman V5 и корректные CRC-кадры Modbus RTU без V5-оболочки.

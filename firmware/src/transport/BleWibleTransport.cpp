@@ -1,3 +1,5 @@
+#include "../../include/BuildFeatures.h"
+#if DEYE_ENABLE_BLE
 #include "BleWibleTransport.h"
 
 BleWibleTransport* BleWibleTransport::s_instance = nullptr;
@@ -411,3 +413,5 @@ bool BleWibleTransport::discover(String& outMac, String& outName, uint32_t timeo
   scan->clearResults();
   return found;
 }
+
+#endif

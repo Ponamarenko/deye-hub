@@ -20,6 +20,7 @@
 #include "protocol/HistoryBuffer.h"
 #include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
+#include "protocol/WriterTaskPolicy.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
 #include "../include/AutoConfigPolicy.h"
@@ -30,6 +31,7 @@
 #include "ota/OtaClient.h"
 #include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
+#include "diag/MemoryDiagnostics.h"
 #include "web/WebServer.h"
 #include "version.h"
 
@@ -62,6 +64,8 @@ static volatile bool pollerTaskStarted = false;
 static volatile bool networkTaskStarted = false;
 static volatile bool webTaskStarted = false;
 static volatile bool writerTaskStarted = false;
+static volatile bool writerTaskStopRequested = false;
+static volatile bool writerTaskExited = false;
 static volatile bool watchdogTaskStarted = false;
 
 // Queues
@@ -82,7 +86,7 @@ static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
 struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
-static TaskHandle_t autoConfigTaskHandle = nullptr;
+TaskHandle_t autoConfigTaskHandle = nullptr;
 
 // Command structure for inter-task communication (queued by value: no heap).
 struct InverterCommand {
@@ -145,6 +149,8 @@ static void rejectPendingOta(const char* reason) {
 void setup() {
   Serial.begin(115200);
   delay(500);
+  deyeLogMemoryStage("setup_start");
+  deyeRunMemoryProbe();
   
   Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
@@ -261,7 +267,7 @@ void setup() {
   bool provisioning = config.isProvisioningMode() || cfg.wifi_ssid.isEmpty();
   Serial.printf("setup: provisioning=%d wifi_ssid='%s' len=%d\n", provisioning ? 1 : 0, cfg.wifi_ssid.c_str(), cfg.wifi_ssid.length());
   webServer.begin(provisioning);
-  Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: after webServer.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
 
   // ArduinoOTA setup for OTA updates
   String otaHostname = config.getMqttClientId().isEmpty() ? String("deyehub") : config.getMqttClientId();
@@ -287,10 +293,11 @@ void setup() {
 
   Serial.println("Step 7: Network...");
   // Initialize NetworkManager (may block briefly while trying STA)
-  Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
   network.begin();
+  if (WiFi.isConnected()) deyeLogMemoryStage("after_wifi");
   fallbackAp.begin();
-  Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
+  { const String ssid = config.getWiFiSSIDSafe(); Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", ssid.c_str(), ssid.length()); }
   network.onCommand(handleMQTTCommand);
   
   Serial.println("Step 8: Tasks...");
@@ -304,16 +311,21 @@ void setup() {
   const BaseType_t webCreate = xTaskCreatePinnedToCore(
     webTask, "WebServer", 16384, NULL, 4, &webTaskHandle, 1
   );
-  const BaseType_t writerCreate = xTaskCreatePinnedToCore(
-    writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
-  );
+  BaseType_t writerCreate = pdPASS;
+  if (writer_task_policy::shouldRun(config.writesEnabled())) {
+    writerCreate = xTaskCreatePinnedToCore(
+      writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
+    );
+  } else {
+    writerTaskStarted = true; // intentionally omitted while writes are disabled
+  }
   const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
 
   if (pollerCreate != pdPASS || networkCreate != pdPASS || webCreate != pdPASS ||
       writerCreate != pdPASS || watchdogCreate != pdPASS || !pollerTaskHandle ||
-      !networkTaskHandle || !webTaskHandle || !writerTaskHandle || !watchdogTaskHandle) {
+      !networkTaskHandle || !webTaskHandle || (writer_task_policy::shouldRun(config.writesEnabled()) && !writerTaskHandle) || !watchdogTaskHandle) {
     Serial.println("ERROR: one or more critical FreeRTOS tasks could not be created");
     rejectPendingOta("critical FreeRTOS task creation failed");
     while (1) delay(1000);
@@ -352,6 +364,30 @@ void loop() {
 
   // ArduinoOTA (espota) needs handle() from a loop; web OTA lives in WebServer
   ArduinoOTA.handle();
+  // Create/stop the 8 KB writer only when the current safety flags allow writes.
+  if (writerTaskExited) {
+    writerTaskHandle = nullptr;
+    writerTaskExited = false;
+    writerTaskStopRequested = false;
+    writerTaskStarted = false;
+  }
+  if (writer_task_policy::shouldRun(config.writesEnabled())) {
+    if (!writerTaskHandle) {
+      writerTaskStopRequested = false;
+      const BaseType_t created = xTaskCreatePinnedToCore(
+        writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0);
+      if (created == pdPASS && writerTaskHandle) {
+        esp_task_wdt_add(writerTaskHandle);
+      } else {
+        writerTaskHandle = nullptr;
+        Serial.println("Writer task creation failed while writes were enabled");
+      }
+    }
+  } else if (writerTaskHandle) {
+    writerTaskStopRequested = true;
+  } else {
+    writerTaskStarted = true;
+  }
   // Main loop just feeds watchdog
   esp_task_wdt_reset();
   vTaskDelay(pdMS_TO_TICKS(100));
@@ -448,6 +484,35 @@ void pollerTask(void* pvParameters) {
       }
       deyeProtocol->setTransport(transport.getTransport());
       Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
+    }
+
+    if (!writerTaskHandle && commandQueue) {
+      InverterCommand queued = {};
+      if (xQueueReceive(commandQueue, &queued, 0) == pdPASS) {
+        CommandAck ack = {};
+        strncpy(ack.cmd_id, queued.cmd_id, sizeof(ack.cmd_id) - 1);
+        ack.addr = queued.addr;
+        ack.value = queued.value;
+        if (queued.type != InverterCommand::CMD_READ_SETTINGS) {
+          ack.ok = false;
+          strncpy(ack.error, "Writes disabled; writer task is not running", sizeof(ack.error) - 1);
+        } else if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          StaticJsonDocument<1024> settings;
+          ack.ok = deyeProtocol && deyeProtocol->readSettings(settings);
+          if (ack.ok) {
+            String settingsStr;
+            serializeJson(settings["settings"], settingsStr);
+            SettingsCache::set(settingsStr);
+          } else if (deyeProtocol) {
+            strncpy(ack.error, deyeProtocol->getLastError(), sizeof(ack.error) - 1);
+          }
+          xSemaphoreGive(transportMutex);
+        } else {
+          ack.ok = false;
+          strncpy(ack.error, "Transport busy", sizeof(ack.error) - 1);
+        }
+        if (xQueueSend(ackQueue, &ack, 0) != pdPASS) Serial.println("Ack queue full, result dropped");
+      }
     }
 
     // Periodic telemetry polling
@@ -602,10 +667,10 @@ void pollerTask(void* pvParameters) {
 bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   if(!autoConfigMutex)return false;
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
-  const Config cfg=config.get();
-  autoConfigPolicy.inverterAuto=cfg.inverter_auto;
+  const bool inverterAuto = config.getInverterAuto();
+  autoConfigPolicy.inverterAuto = inverterAuto;
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
-      autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
+      autoConfigOtaBusy,manual,config.getInverterIP().isEmpty(),config.getInverterSN(),autoConfigTaskRunning);
   if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
@@ -650,8 +715,7 @@ void autoConfigTask(void* pvParameters){
     DiscoveryGate::end();vTaskDelete(nullptr);return;
   }
   const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
-  const Config initialConfig=config.get();
-  const String savedIp=initialConfig.inverter_ip;
+  const String savedIp=config.getInverterIP();
   std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
       local.toString(),mask.toString(),WiFi.gatewayIP().toString(),&autoConfigCancelRequested,savedIp,&autoConfigScanDiag);
   const uint32_t configuredSn=config.getInverterSN();
@@ -747,7 +811,7 @@ void writerTask(void* pvParameters) {
   Serial.println("Writer task started on core " + String(xPortGetCoreID()));
   InverterCommand cmd;
 
-  while (true) {
+  while (!writerTaskStopRequested) {
     esp_task_wdt_reset();
     if (xQueueReceive(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) continue;
 
@@ -756,7 +820,10 @@ void writerTask(void* pvParameters) {
     ack.addr = cmd.addr;
     ack.value = cmd.value;
 
-    if (!transport.isConnected() || !deyeProtocol) {
+    if (cmd.type != InverterCommand::CMD_READ_SETTINGS && !config.writesEnabled()) {
+      ack.ok = false;
+      strncpy(ack.error, "Writes disabled", sizeof(ack.error) - 1);
+    } else if (!transport.isConnected() || !deyeProtocol) {
       ack.ok = false;
       strncpy(ack.error, "Transport not connected", sizeof(ack.error) - 1);
     } else if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000)) != pdTRUE) {
@@ -776,6 +843,10 @@ void writerTask(void* pvParameters) {
       Serial.println("Ack queue full, result dropped");
     }
   }
+  writerTaskStarted = false;
+  writerTaskExited = true;
+  esp_task_wdt_delete(NULL);
+  vTaskDelete(nullptr);
 }
 
 // ============================================================================
@@ -975,15 +1046,17 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
 
   // Signed commands (v1.3.0). The secret comes from the config, so it may change
   // at runtime; the gate is cheap to reconfigure.
-  const Config& linkCfg = config.get();
-  linkGate.configure(linkCfg.link_secret.c_str(), linkCfg.link_require_sig);
+  const String linkSecret = config.getLinkSecret();
+  const String deviceId = config.getMqttClientId();
+  const bool requireSignature = config.getLinkRequireSig();
+  linkGate.configure(linkSecret.c_str(), requireSignature);
   const devlink::Verdict verdict = devlink::checkCommand(
-      linkGate, linkCfg.mqtt_client_id.c_str(), doc, cmdId.c_str(), command.c_str(),
+      linkGate, deviceId.c_str(), doc, cmdId.c_str(), command.c_str(),
       (uint32_t)time(nullptr), millis());
   if (verdict != devlink::Verdict::Ok && verdict != devlink::Verdict::NotRequired) {
     Serial.printf("Link: command refused: %s\n", devlink::verdictReason(verdict));
     if (verdict == devlink::Verdict::BadSignature) {
-      devlink::logCanonical(linkCfg.mqtt_client_id.c_str(), cmdId.c_str(),
+      devlink::logCanonical(deviceId.c_str(), cmdId.c_str(),
                          doc["ts"] | (uint32_t)0, command.c_str(),
                          doc["params"].as<JsonObjectConst>());
     }

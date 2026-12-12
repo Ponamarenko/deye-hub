@@ -36,9 +36,67 @@ jobs:
           python-version: "3.11"
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
-      - name: Build ESP32-S3 firmware
+      - name: Build current ESP32-S3 firmware
         working-directory: firmware
-        run: pio run -e esp32-s3-supermini
+        run: set -o pipefail; pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
+      - name: Build lean ESP32-S3 firmware
+        working-directory: firmware
+        run: set -o pipefail; pio run -e esp32-s3-supermini-lean 2>&1 | tee /tmp/deye-lean-build.log
+      - name: Capture firmware memory baseline and candidate sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/size-report.txt"
+          : > "$REPORT"
+          echo "Deye Hub memory report" | tee -a "$REPORT"
+          echo "Commit: $GITHUB_SHA" | tee -a "$REPORT"
+          echo "Date: $(date -u +%FT%TZ)" | tee -a "$REPORT"
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git worktree add --detach /tmp/deye-memory-baseline refs/remotes/origin/main
+          echo "=== BASELINE main / esp32-s3-supermini ===" | tee -a "$REPORT"
+          (cd /tmp/deye-memory-baseline/firmware && pio run -e esp32-s3-supermini) 2>&1 | tee /tmp/deye-baseline-build.log
+          grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
+          SIZE=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-size' -print -quit)
+          NM=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-nm' -print -quit)
+          for item in "BASELINE:/tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE_DEBUG:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE_LEAN:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini-lean"; do
+            label="${item%%:*}"; dir="${item#*:}"
+            ELF=$(find "$dir" -maxdepth 1 -name '*.elf' -print -quit)
+            echo "=== $label ELF SECTIONS ===" | tee -a "$REPORT"
+            if [ -n "$ELF" ]; then
+              "$SIZE" -A "$ELF" | tee -a "$REPORT"
+              echo "=== $label TOP 40 SYMBOLS ===" | tee -a "$REPORT"
+              "$NM" --size-sort -S "$ELF" | tail -n 40 | tee -a "$REPORT"
+            else
+              echo "ELF: не найдено" | tee -a "$REPORT"
+            fi
+          done
+          echo "=== BASELINE BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
+          echo "=== CANDIDATE BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-candidate-build.log | tee -a "$REPORT" || true
+          echo "=== LEAN BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-lean-build.log | tee -a "$REPORT" || true
+          for item in "BASELINE:/tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini" "DEBUG:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini" "LEAN:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini-lean"; do
+            label="${item%%:*}"; dir="${item#*:}"
+            echo "=== SDK CONFIG $label (ESP32-S3) ===" | tee -a "$REPORT"
+            SDK_H=$(find "$dir" -type f -name sdkconfig.h -print -quit)
+            if [ -z "$SDK_H" ]; then SDK_H=$(find "$HOME/.platformio/packages" -type f -name sdkconfig.h -path '*esp32s3*' -print -quit); fi
+            if [ -n "$SDK_H" ]; then
+              for key in CONFIG_SPIRAM_USE_MALLOC CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL CONFIG_LWIP_MAX_SOCKETS CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN CONFIG_BT_ENABLED CONFIG_BT_NIMBLE_ENABLED CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC; do
+                grep -E "^#define ${key}([[:space:]]|$)" "$SDK_H" | head -n 1 || echo "$key: не найдено"
+              done | tee -a "$REPORT"
+            else
+              echo "sdkconfig.h: не найдено" | tee -a "$REPORT"
+            fi
+          done
+      - name: Upload memory size report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: size-report-${{ github.sha }}
+          path: size-report.txt
+          if-no-files-found: warn
+          retention-days: 30
       - name: Verify rollback-enabled bootloader SDK config
         run: |
           SDKCONFIG="$HOME/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/sdkconfig"
@@ -100,6 +158,14 @@ jobs:
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
       - name: Validate host TCP scanner script
         run: python -m py_compile tools/scan8899.py
+      - name: Upload lean firmware build artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deye-hub-esp32-s3-lean-${{ github.sha }}
+          path: firmware/.pio/build/esp32-s3-supermini-lean/firmware.bin
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload firmware build artifact
         if: success()
         uses: actions/upload-artifact@v4

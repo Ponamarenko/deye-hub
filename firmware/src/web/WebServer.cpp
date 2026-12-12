@@ -15,15 +15,30 @@
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
+#include "MemoryJsonStream.h"
 #include "../protocol/HistoryBuffer.h"
 #include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
 #include "../network/NetworkManager.h"
 #include <esp_system.h>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include "../diag/MemoryDiagnostics.h"
+#include "../net/IngestClient.h"
+#include "../ota/OtaClient.h"
 
 // Implemented in main.cpp.
 extern DeyeProtocol* deyeProtocol;
 extern NetworkManager network;
+extern IngestClient ingest;
+extern OtaClient otaClient;
+extern TaskHandle_t pollerTaskHandle;
+extern TaskHandle_t writerTaskHandle;
+extern TaskHandle_t networkTaskHandle;
+extern TaskHandle_t webTaskHandle;
+extern TaskHandle_t watchdogTaskHandle;
+extern TaskHandle_t autoConfigTaskHandle;
 extern bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 extern String loggerAutoConfigStatusJson();
 extern void cancelLoggerAutoConfig();
@@ -738,6 +753,8 @@ void WebServerManager::handleApiConfig() {
   d["wifi_password_set"] = !c.wifi_password.isEmpty();
   d["hostname"] = c.hostname;
   d["transport_mode"] = (int)c.transport_mode;
+  d["ble_available"] = DEYE_ENABLE_BLE != 0;
+  d["rs485_available"] = DEYE_ENABLE_RS485 != 0;
   d["inverter_model"] = c.inverter_model;
   d["inverter_profile"] = c.inverter_profile;
   d["protocol_version"] = c.protocol_version;
@@ -779,26 +796,15 @@ void WebServerManager::handleApiSettings() {
   const String cached = SettingsCache::get();
   const uint32_t age = SettingsCache::ageMs();
   const bool available = (age != UINT32_MAX) && !cached.isEmpty();
-  const Config c = config.get();
-
-  String out;
-  out.reserve(cached.length() + 192);
-  out += "{\"available\":";
-  out += available ? "true" : "false";
-  out += ",\"age_sec\":";
-  out += available ? String((long)(age / 1000)) : String(-1);
-  out += ",\"read_only\":";
-  out += c.read_only ? "true" : "false";
-  out += ",\"local_lock\":";
-  out += c.local_lock ? "true" : "false";
-  out += ",\"writes_enabled\":";
-  out += WriteGuard::writesEnabled(c.read_only, c.local_lock) ? "true" : "false";
-  out += ",\"settings\":";
-  out += available ? cached : String("null");
-  out += "}";
+  const bool readOnly = config.getReadOnly();
+  const bool localLock = config.getLocalLock();
 
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  memory_json_stream::settings(age, available, readOnly, localLock, cached.c_str(),
+    [this](const char* chunk) { server.sendContent(chunk); });
+  server.sendContent("");
 }
 
 void WebServerManager::handleApiSettingsRefresh() {
@@ -856,6 +862,31 @@ void WebServerManager::handleStatus() {
   doc["local_lock"] = config.getLocalLock();
   doc["writes_enabled"] = config.writesEnabled();
   doc["heap"] = ESP.getFreeHeap();
+  JsonObject memory = doc.createNestedObject("memory");
+  memory["heap_free"] = ESP.getFreeHeap();
+  memory["heap_min"] = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  memory["heap_largest_block"] = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  memory["psram_free"] = ESP.getFreePsram();
+  memory["psram_size"] = ESP.getPsramSize();
+  JsonArray tasks = memory.createNestedArray("tasks");
+  auto addTaskMemory = [&tasks](const char* name, TaskHandle_t handle, uint32_t stackSize) {
+    JsonObject task = tasks.createNestedObject();
+    task["name"] = name;
+    if (handle) task["stack_hwm_bytes"] = uxTaskGetStackHighWaterMark(handle);
+    else task["stack_hwm_bytes"] = nullptr;
+    task["stack_size"] = stackSize;
+  };
+  addTaskMemory("InverterPoller", pollerTaskHandle, 24576);
+  addTaskMemory("NetworkManager", networkTaskHandle, 8192);
+  addTaskMemory("WebServer", webTaskHandle, 16384);
+  addTaskMemory("InverterWriter", writerTaskHandle, 8192);
+  addTaskMemory("Watchdog", watchdogTaskHandle, 2048);
+  addTaskMemory("LoggerAutoConfig", autoConfigTaskHandle, 8192);
+  JsonObject tls = memory.createNestedObject("tls");
+  tls["mqtt"] = network.isTlsSessionActive();
+  tls["ingest"] = ingest.isTlsSessionActive();
+  tls["ota"] = otaClient.isTlsSessionActive();
+  tls["admission_error"] = network.getTlsAdmissionError();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
   doc["partition_name"] = slotName(running);
@@ -1019,22 +1050,15 @@ void WebServerManager::handleApiLive() {
   String cached = TelemetryCache::get();
   uint32_t age = TelemetryCache::ageMs();
 
-  String out;
-  out.reserve(cached.length() + 1600);
-  out += "{\"age_ms\":";
-  out += (age == UINT32_MAX) ? String(-1) : String((long)age);
-  out += ",\"stale\":";
-  out += (age == UINT32_MAX || age > 30000) ? "true" : "false";
-  out += ",\"telemetry\":";
-  out += cached.isEmpty() ? String("null") : cached;
   // Flat field names for the map card and the mobile shell. Missing values
   // stay null: a card field never becomes a made-up zero.
-  out += ",\"fields\":";
-  out += buildLiveFields(cached);
-  out += "}";
-
+  String fields = buildLiveFields(cached);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  memory_json_stream::live(age, cached.c_str(), fields.c_str(),
+    [this](const char* chunk) { server.sendContent(chunk); });
+  server.sendContent("");
 }
 
 // GET /api/history[?points=240] — in-RAM chart data, one point per minute.
@@ -1202,7 +1226,9 @@ void WebServerManager::handleOTAUpload() {
     otaSlotSize = 0;
 
     // Auth is checked here too: the upload callback runs before handleOTAResult().
-    if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+    const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
       otaFailed = true;
       otaError = "Требуется авторизация";
       Serial.println("OTA: rejected, no auth");
@@ -1317,7 +1343,9 @@ void WebServerManager::handleOTAUpload() {
 }
 
 void WebServerManager::handleOTAResult() {
-  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+  const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
     server.requestAuthentication(BASIC_AUTH, "Deye Hub");
     return;
   }
@@ -1427,7 +1455,9 @@ void WebServerManager::handleNotFound() {
 }
 
 bool WebServerManager::authenticate() {
-  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+  const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
     return false;
   }
   return true;

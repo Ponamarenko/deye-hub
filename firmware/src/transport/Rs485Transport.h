@@ -1,7 +1,9 @@
 #pragma once
-
+#include "../../include/BuildFeatures.h"
 #include "IModbusTransport.h"
 #include <HardwareSerial.h>
+
+#if DEYE_ENABLE_RS485
 
 class Rs485Transport : public IModbusTransport {
 private:
@@ -43,3 +45,25 @@ public:
   void setSlaveID(uint8_t id) { slaveID = id; }
   void setDEPin(int pin) { dePin = pin; if (pin >= 0) pinMode(pin, OUTPUT); }
 };
+#else
+class Rs485Transport : public IModbusTransport {
+public:
+  Rs485Transport(HardwareSerial&, int = -1) {}
+  ~Rs485Transport() {}
+  bool connect() override { return false; }
+  void disconnect() override {}
+  bool isConnected() const override { return false; }
+  const char* getTransportName() const override { return "RS-485 (не входит в эту сборку)"; }
+  bool readHoldingRegisters(uint16_t, uint16_t, uint16_t*, uint16_t = 64) override { return false; }
+  bool writeMultipleRegisters(uint16_t, const uint16_t*, uint16_t) override { return false; }
+  const char* getLastError() const override { return "RS-485 не входит в эту сборку"; }
+  uint32_t getSerial() const override { return 0; }
+  void setTimeout(uint32_t) override {}
+  uint32_t getTimeout() const override { return 0; }
+  void setReadOnly(bool) override {}
+  bool getReadOnly() const override { return true; }
+  void setBaudRate(uint32_t) {}
+  void setSlaveID(uint8_t) {}
+  void setDEPin(int) {}
+};
+#endif

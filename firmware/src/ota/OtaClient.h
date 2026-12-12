@@ -37,6 +37,7 @@ class OtaClient {
   const char* getState() const { return state; }
   const ota::Manifest& getManifest() const { return manifest; }
   uint8_t getAttempts() const { return retry.attempts(); }
+  bool isTlsSessionActive() const { return tlsSessionActive; }
 
  private:
   ConfigManager& config;
@@ -45,6 +46,7 @@ class OtaClient {
   uint32_t lastCheckMs = 0;
   String lastError;
   const char* state = "idle";
+  volatile bool tlsSessionActive = false;
 
   bool fetchManifest(const String& url, ota::Manifest& out, String& error);
   bool install(const String& url, uint32_t expectedSize, const char* sha256Hex, String& error);

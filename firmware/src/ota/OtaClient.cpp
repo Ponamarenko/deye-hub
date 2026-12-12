@@ -8,8 +8,10 @@
 
 #include "../link/LinkCrypto.h"
 #include "version.h"
+#include "../network/NetworkManager.h"
 
 extern void setLoggerAutoConfigOtaBusy(bool busy);
+extern NetworkManager network;
 
 namespace {
 
@@ -23,6 +25,16 @@ bool hexEqualsDigest(const char* hex, const uint8_t digest[32]) {
   if (!devlink::fromHex(hex, expected, sizeof(expected), &len) || len != 32) return false;
   return devlink::constantTimeEqual(expected, digest, sizeof(expected));
 }
+
+struct TlsActivityGuard {
+  volatile bool& active;
+  ~TlsActivityGuard() { active = false; }
+};
+struct TlsCoordinatorGuard {
+  NetworkManager& manager;
+  bool active;
+  ~TlsCoordinatorGuard() { if (active) manager.endExclusiveTlsSession(); }
+};
 
 void copyField(char* dst, size_t cap, const char* src) {
   if (!src) {
@@ -53,6 +65,15 @@ void OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const Stri
 }
 
 bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& error) {
+  const bool useTls = url.startsWith("https://");
+  String admissionError;
+  if (useTls && !network.beginExclusiveTlsSession(admissionError)) {
+    error = admissionError;
+    return false;
+  }
+  TlsCoordinatorGuard tlsCoordinator{network, useTls};
+  tlsSessionActive = useTls;
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
@@ -128,6 +149,15 @@ bool OtaClient::install(const String& url, uint32_t expectedSize, const char* sh
     return false;
   }
 
+  const bool useTls = url.startsWith("https://");
+  String admissionError;
+  if (useTls && !network.beginExclusiveTlsSession(admissionError)) {
+    error = admissionError;
+    return false;
+  }
+  TlsCoordinatorGuard tlsCoordinator{network, useTls};
+  tlsSessionActive = useTls;
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
