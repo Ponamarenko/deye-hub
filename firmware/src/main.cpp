@@ -484,6 +484,12 @@ void pollerTask(void* pvParameters) {
             transport.getTransport() ? transport.getTransport()->getSerial() : 0);
 
         if (ok) {
+          // A valid telemetry cycle proves the logger path is healthy; reset
+          // the consecutive failure counter even if TCP stayed open.
+          if (autoConfigMutex) xSemaphoreTake(autoConfigMutex, portMAX_DELAY);
+          autoConfigPolicy.noteConnectionResult(true);
+          if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
+
           // Print compact JSON to Serial
           String telemetryStr;
           serializeJson(telemetry, telemetryStr);
@@ -518,8 +524,19 @@ void pollerTask(void* pvParameters) {
             }
           }
         } else {
+          // TCP may remain connected while Solarman V5/Modbus reads time out.
+          // Count failed reads too, so automatic logger rescan covers this case.
+          if (autoConfigMutex) xSemaphoreTake(autoConfigMutex, portMAX_DELAY);
+          const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
+          if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
+
           // Keep the last snapshot: /api/live reports its age and staleness.
-          Serial.printf("Poller: Telemetry read failed: %s\n", deyeProtocol->getLastError());
+          const char* pollError = deyeProtocol->getLastError();
+          Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
+          if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
+            Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
+            startLoggerAutoConfig(false);
+          }
         }
       } else if (!transport.isConnected()) {
         // Exponential backoff reconnect: 5s, 10s, 20s, 40s, 60s max
