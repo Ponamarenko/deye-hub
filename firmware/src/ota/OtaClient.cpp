@@ -8,8 +8,10 @@
 
 #include "../link/LinkCrypto.h"
 #include "version.h"
+#include "../network/NetworkManager.h"
 
 extern void setLoggerAutoConfigOtaBusy(bool busy);
+extern NetworkManager network;
 
 namespace {
 
@@ -27,6 +29,11 @@ bool hexEqualsDigest(const char* hex, const uint8_t digest[32]) {
 struct TlsActivityGuard {
   volatile bool& active;
   ~TlsActivityGuard() { active = false; }
+};
+struct TlsCoordinatorGuard {
+  NetworkManager& manager;
+  bool active;
+  ~TlsCoordinatorGuard() { if (active) manager.endExclusiveTlsSession(); }
 };
 
 void copyField(char* dst, size_t cap, const char* src) {
@@ -58,11 +65,18 @@ void OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const Stri
 }
 
 bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& error) {
+  const bool useTls = url.startsWith("https://");
+  String admissionError;
+  if (useTls && !network.beginExclusiveTlsSession(admissionError)) {
+    error = admissionError;
+    return false;
+  }
+  TlsCoordinatorGuard tlsCoordinator{network, useTls};
+  tlsSessionActive = useTls;
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
-  tlsSessionActive = url.startsWith("https://");
-  TlsActivityGuard tlsGuard{tlsSessionActive};
   http.addHeader("X-Device-Id", config.getMqttClientId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
   http.addHeader("Accept", "application/json");
@@ -135,11 +149,18 @@ bool OtaClient::install(const String& url, uint32_t expectedSize, const char* sh
     return false;
   }
 
+  const bool useTls = url.startsWith("https://");
+  String admissionError;
+  if (useTls && !network.beginExclusiveTlsSession(admissionError)) {
+    error = admissionError;
+    return false;
+  }
+  TlsCoordinatorGuard tlsCoordinator{network, useTls};
+  tlsSessionActive = useTls;
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
-  tlsSessionActive = url.startsWith("https://");
-  TlsActivityGuard tlsGuard{tlsSessionActive};
   http.addHeader("X-Device-Id", config.getMqttClientId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
 
