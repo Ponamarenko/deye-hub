@@ -794,12 +794,13 @@ void WebServerManager::handleApiSettings() {
   const String cached = SettingsCache::get();
   const uint32_t age = SettingsCache::ageMs();
   const bool available = (age != UINT32_MAX) && !cached.isEmpty();
-  const Config c = config.get();
+  const bool readOnly = config.getReadOnly();
+  const bool localLock = config.getLocalLock();
 
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
-  memory_json_stream::settings(age, available, c.read_only, c.local_lock, cached.c_str(),
+  memory_json_stream::settings(age, available, readOnly, localLock, cached.c_str(),
     [this](const char* chunk) { server.sendContent(chunk); });
   server.sendContent("");
 }
@@ -1338,7 +1339,9 @@ void WebServerManager::handleOTAUpload() {
 }
 
 void WebServerManager::handleOTAResult() {
-  if (!server.authenticate(config.get().web_username.c_str(), config.get().web_password.c_str())) {
+  const String username = config.getWebUsername();
+  const String password = config.getWebPassword();
+  if (!server.authenticate(username.c_str(), password.c_str())) {
     server.requestAuthentication(BASIC_AUTH, "Deye Hub");
     return;
   }
