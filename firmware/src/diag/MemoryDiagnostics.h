@@ -1,24 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <esp_heap_caps.h>
-#include <esp_idf_version.h>
-#if ESP_IDF_VERSION_MAJOR >= 5
-#include <esp_memory_utils.h>
-#else
-#include <soc/soc.h>
-// Arduino-ESP32 2.0.x uses ESP-IDF 4.4, which has no public esp_memory_utils.h.
-// Keep the esp_ptr_external_ram API shape using the SoC's official PSRAM range.
-static inline bool esp_ptr_external_ram(const void* p) {
-#if CONFIG_SPIRAM
-  const uintptr_t address = reinterpret_cast<uintptr_t>(p);
-  return address >= SOC_EXTRAM_DATA_LOW && address < SOC_EXTRAM_DATA_HIGH;
-#else
-  (void)p;
-  return false;
-#endif
-}
-#endif
-#include "../../include/BuildFeatures.h"
+// Arduino-ESP32 exposes esp_ptr_external_ram() through soc_memory_types.h.#include "../../include/BuildFeatures.h"
 
 inline void deyeLogMemoryStage(const char* stage) {
   Serial.printf("MEM stage=%s heap_free=%u heap_min=%u heap_largest_block=%u psram_free=%u psram_size=%u\n",
