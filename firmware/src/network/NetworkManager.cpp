@@ -242,6 +242,16 @@ void NetworkManager::connectMQTT() {
     return;
   }
 
+  bool tlsConnectLocked = false;
+  if (useTls) {
+    if (!tlsSessionMutex || xSemaphoreTake(tlsSessionMutex, 0) != pdTRUE) return;
+    if (tlsSessionActiveExclusive) {
+      xSemaphoreGive(tlsSessionMutex);
+      return;
+    }
+    tlsConnectLocked = true;
+  }
+
   mqttEnabled = true;
   mqttClient.setServer(mqttServer.c_str(), mqttPort);
   
@@ -267,6 +277,8 @@ void NetworkManager::connectMQTT() {
     );
   }
   
+  if (tlsConnectLocked) xSemaphoreGive(tlsSessionMutex);
+
   if (connected) {
     mqttConnected = true;
     Serial.println("MQTT connected");
