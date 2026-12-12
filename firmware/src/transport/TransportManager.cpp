@@ -72,9 +72,9 @@ bool TransportManager::switchTransport(TransportMode mode) {
       lastError = currentTransport->getLastError();
       Serial.printf("TransportManager: Failed to connect %s: %s\n", 
                     currentTransport->getTransportName(), lastError.c_str());
-      // Keep the object for reconnect(), but report "not initialised" so the
-      // poller retries initialize() (and, with no IP, discovery) next cycle.
-      currentTransport = nullptr;
+      // Keep the transport object alive so the poller can retry connect()
+      // on subsequent cycles (Solarman V5 may need SN learning from reply).
+      // Do NOT null out currentTransport here.
       return false;
     }
     Serial.printf("TransportManager: Connected via %s\n", currentTransport->getTransportName());

@@ -272,10 +272,14 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       inverterSN = sn;
       serialLearned = true;
       Serial.printf("Solarman: learned logger SN %u from reply\n", (unsigned)sn);
-    } else if (sn != inverterSN) {
-      lastError = "Serial mismatch: expected " + String((unsigned)inverterSN) + ", received " + String((unsigned)sn);
-      Serial.printf("Solarman: %s\\n", lastError.c_str());
-      return false;
+    } else if (sn != 0 && inverterSN != 0 && sn != inverterSN) {
+      // Serial mismatch is not fatal: the logger may report a different SN
+      // than the one stored in config (e.g. after a logger replacement).
+      // Learn the correct SN from the reply and keep the connection alive.
+      Serial.printf("Solarman: serial mismatch: configured=%u, received=%u, learning received SN\n",
+                    (unsigned)inverterSN, (unsigned)sn);
+      inverterSN = sn;
+      serialLearned = true;
     }
 
     const size_t modbusLength = payloadLength - 14;
