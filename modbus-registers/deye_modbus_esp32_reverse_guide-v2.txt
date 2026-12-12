@@ -1,0 +1,478 @@
+================================================================================
+ТЕХНИЧЕСКАЯ СПРАВКА: ИНВЕРТОР DEYE (LP1 / LP3 MODBUS, КОД ESP32 RS485, РЕВЕРС .BIN)
+================================================================================
+
+Для автономной работы с инверторами Deye (без облака и без Home Assistant) через
+ESP32 вся карта регистров Deye и логика протоколов полностью открыты и проверены
+сообществом, а при желании вы всё равно можете разобрать .bin-файл Svitgrid.
+
+--------------------------------------------------------------------------------
+1. КАРТА РЕГИСТРОВ MODBUS И КОМАНДЫ УПРАВЛЕНИЯ DEYE (ОДНОФАЗНЫЕ LP1)
+--------------------------------------------------------------------------------
+У инверторов Deye два разных семейства адресных пространств (оба работают через
+Holding Registers, функция чтения 0x03, запись одиночного регистра 0x06 или
+нескольких 0x10, скорость по RS485 — 9600 8N1, Slave ID = 1):
+
+* Однофазные (SG01LP1 / SG03LP1 / SG05LP1): адреса в диапазоне 0–330.
+* Трёхфазные и высоковольтные (SG04LP3 / SG05LP3 / HP3, например 12 кВт):
+  адреса в диапазоне 500–685 (телеметрия) и 100–200 (настройки/TOU).
+
+КРИТИЧЕСКОЕ ПРЕДУПРЕЖДЕНИЕ ПО DEYE:
+- Никогда не пишите в регистр 80 на LP1 (и в системные служебные регистры 0-50
+  на LP3) — это может перевести инвертор в глубокий сон (Deep Standby).
+- Читайте регистры небольшими пакетами (по 10–16 регистров за раз) с паузой
+  50–100 мс, чтобы не перегружать контроллер связи внутри инвертора.
+
+Основные регистры для однофазных Deye LP1 (0–330):
+
+1. Серийный номер (10 байт)
+   - Регистр (Dec): 3–7 | Тип: UINT16 (ASCII, 5 регистров подряд) | Доступ: Read
+
+2. Общий статус инвертора
+   - Регистр (Dec): 59 | Тип: UINT16 | Значения: 0=Standby, 2=Normal, 4=Fault | Доступ: Read
+
+3. Температура DC / AC
+   - Регистр (Dec): 90 / 91 | Тип: INT16 | Множитель: × 0.1, смещение -100 (°C) | Доступ: Read
+
+4. Генерация PV за день / всего
+   - Регистр (Dec): 108 / 96 | Тип: UINT16 | Множитель: × 0.1 (кВт·ч) | Доступ: Read
+
+5. Напряжение / Ток PV1
+   - Регистр (Dec): 109 / 110 | Тип: UINT16 | Множитель: × 0.1 (В / А) | Доступ: Read
+
+6. Напряжение / Ток PV2
+   - Регистр (Dec): 111 / 112 | Тип: UINT16 | Множитель: × 0.1 (В / А) | Доступ: Read
+
+7. Мощность PV1 / PV2
+   - Регистр (Dec): 186 / 187 | Тип: UINT16 | Множитель: × 1 (Вт) | Доступ: Read
+
+8. Напряжение / Частота сети
+   - Регистр (Dec): 150 / 79 | Тип: UINT16 | Множитель: × 0.1 (В) / × 0.01 (Гц) | Доступ: Read
+
+9. Мощность сети (Grid) / CT
+   - Регистр (Dec): 169 / 172 | Тип: INT16 | Множитель: × 1 (Вт, '+' импорт, '-' экспорт) | Доступ: Read
+
+10. Мощность нагрузки (Load)
+    - Регистр (Dec): 178 | Тип: INT16 | Множитель: × 1 (Вт) | Доступ: Read
+
+11. Напряжение / SOC АКБ
+    - Регистр (Dec): 183 / 184 | Тип: UINT16 | Множитель: × 0.01 (В) / × 1 (%) | Доступ: Read
+
+12. Мощность / Ток АКБ
+    - Регистр (Dec): 190 / 191 | Тип: INT16 | Множитель: × 1 (Вт) / × 0.01 (А) | Доступ: Read
+
+13. Макс. ток заряда / разряда АКБ
+    - Регистр (Dec): 210 / 211 | Тип: UINT16 | Множитель: × 1 (А, от 0 до 185) | Доступ: Read / Write
+
+14. Ток заряда АКБ от сети
+    - Регистр (Dec): 230 | Тип: UINT16 | Множитель: × 1 (А) | Доступ: Read / Write
+
+15. Заряд от генератора / от сети
+    - Регистр (Dec): 231 / 232 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл | Доступ: Read / Write
+
+16. Режим работы (Work Mode)
+    - Регистр (Dec): 244 | Тип: UINT16 | Значения: 0=Selling First, 1=Zero Export to Load, 2=Zero Export to CT | Доступ: Read / Write
+
+17. Экспорт в сеть (Solar Sell)
+    - Регистр (Dec): 247 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл | Доступ: Read / Write
+
+18. Таймер Time of Use (TOU)
+    - Регистр (Dec): 248 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл | Доступ: Read / Write
+
+19. Слоты TOU 1–6 (Время старта)
+    - Регистр (Dec): 250–255 | Тип: UINT16 | Формат: Часы × 100 + Минуты (напр. 2330 = 23:30) | Доступ: Read / Write
+
+20. Слоты TOU 1–6 (Мощность)
+    - Регистр (Dec): 256–261 | Тип: UINT16 | Множитель: × 1 (Вт) | Доступ: Read / Write
+
+21. Слоты TOU 1–6 (SOC %)
+    - Регистр (Dec): 268–273 | Тип: UINT16 | Множитель: × 1 (%) | Доступ: Read / Write
+
+22. Слоты TOU 1–6 (Заряд от сети)
+    - Регистр (Dec): 274–279 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл | Доступ: Read / Write
+
+
+--------------------------------------------------------------------------------
+2. КАРТА РЕГИСТРОВ ДЛЯ ТРЁХФАЗНЫХ DEYE LP3 (SUN-8K/10K/12K-SG04LP3 / SG05LP3)
+--------------------------------------------------------------------------------
+Для трёхфазных инверторов (например, Deye 12 кВт LP3) регистры разделены на два
+основных блока: настройки управления (100–200) и пофазная телеметрия (500–685).
+
+А. НАСТРОЙКИ И УПРАВЛЕНИЕ LP3 (ДИАПАЗОН 100–200, READ / WRITE):
+
+1. Макс. ток заряда АКБ (Battery Max Charge Current)
+   - Регистр (Dec): 108 | Тип: UINT16 | Множитель: × 1 (А, например 0–240 А)
+
+2. Макс. ток разряда АКБ (Battery Max Discharge Current)
+   - Регистр (Dec): 109 | Тип: UINT16 | Множитель: × 1 (А)
+
+3. Ток заряда АКБ от генератора / от сети
+   - Регистр (Dec): 126 / 128 | Тип: UINT16 | Множитель: × 1 (А)
+
+4. Разрешение заряда от генератора / от сети
+   - Регистр (Dec): 127 / 130 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл
+
+5. Режим работы (Work Mode / Energy Management)
+   - Регистр (Dec): 142 | Тип: UINT16 | Значения: 0 = Selling First, 1 = Zero Export to Load, 2 = Zero Export to CT
+
+6. Разрешение продажи в сеть (Solar Sell)
+   - Регистр (Dec): 145 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл
+
+7. Включение расписания Time of Use (TOU)
+   - Регистр (Dec): 146 | Тип: UINT16 | Значения: битовая маска (Bit 0 = вкл. TOU, Bits 1..6 = дни недели Пн-Вс; 255 = все дни)
+
+8. Слоты TOU 1–6: Время старта
+   - Регистры (Dec): 148, 149, 150, 151, 152, 153 | Тип: UINT16 | Формат: Часы × 100 + Минуты (2330 = 23:30)
+
+9. Слоты TOU 1–6: Мощность разряда/заряда (Вт)
+   - Регистры (Dec): 154, 155, 156, 157, 158, 159 | Тип: UINT16 | Множитель: × 1 (Вт)
+
+10. Слоты TOU 1–6: Целевой уровень SOC (%)
+    - Регистры (Dec): 166, 167, 168, 169, 170, 171 | Тип: UINT16 | Множитель: × 1 (%)
+
+11. Слоты TOU 1–6: Разрешение заряда от сети (Grid Charge)
+    - Регистры (Dec): 172, 173, 174, 175, 176, 177 | Тип: UINT16 | Значения: 0 = Выкл, 1 = Вкл
+
+Б. ТЕЛЕМЕТРИЯ LP3 (ДИАПАЗОН 500–685, READ ONLY):
+
+1. Статус работы инвертора (Running Status)
+   - Регистр (Dec): 500 | Тип: UINT16 | Значения: 0=Standby, 1=SelfCheck, 2=Normal, 3=Alarm, 4=Fault
+
+2. Генерация PV за день / всего (Low + High word)
+   - Регистр (Dec): 529 / 534–535 | Тип: UINT16 / UINT32 | Множитель: × 0.1 (кВт·ч)
+
+3. Температура радиатора DC / радиатора AC (IGBT)
+   - Регистр (Dec): 540 / 541 | Тип: INT16 | Множитель: × 0.1, смещение -100 (°C)
+
+4. Температура АКБ / Напряжение АКБ / SOC АКБ
+   - Регистр (Dec): 586 / 587 / 588 | Тип: INT16 / UINT16 / UINT16 | Множители: × 0.1 (-100 °C) / × 0.01 (В) / × 1 (%)
+
+5. Мощность АКБ / Ток АКБ
+   - Регистр (Dec): 590 / 591 | Тип: INT16 | Множитель: × 1 (Вт, '+' разряд, '-' заряд) / × 0.01 (А)
+
+6. Напряжение сети по фазам L1 / L2 / L3
+   - Регистр (Dec): 598 / 599 / 600 | Тип: UINT16 | Множитель: × 0.1 (В)
+
+7. Частота сети (Grid Frequency)
+   - Регистр (Dec): 609 | Тип: UINT16 | Множитель: × 0.01 (Гц)
+
+8. Мощность внешней сети (External CT) по фазам L1 / L2 / L3 и Сумма
+   - Регистр (Dec): 616 / 617 / 618 / 619 | Тип: INT16 | Множитель: × 1 (Вт, '+' импорт, '-' экспорт)
+
+9. Мощность на клеммах Grid инвертора L1 / L2 / L3 и Сумма
+   - Регистр (Dec): 622 / 623 / 624 / 625 | Тип: INT16 | Множитель: × 1 (Вт)
+
+10. Напряжение резервного выхода (Load) по фазам L1 / L2 / L3
+    - Регистр (Dec): 644 / 645 / 646 | Тип: UINT16 | Множитель: × 0.1 (В)
+
+11. Мощность нагрузки (Load) по фазам L1 / L2 / L3 и Сумма
+    - Регистр (Dec): 650 / 651 / 652 / 653 | Тип: INT16 | Множитель: × 1 (Вт)
+
+12. Мощность генератора (GEN port) L1 / L2 / L3 и Сумма
+    - Регистр (Dec): 664 / 665 / 666 / 667 | Тип: INT16 | Множитель: × 1 (Вт)
+
+13. Мощность солнечных полей PV1 / PV2 (и PV3 / PV4 при наличии)
+    - Регистр (Dec): 672 / 673 (674 / 675) | Тип: UINT16 | Множитель: × 1 (Вт)
+
+14. Напряжение и Ток PV1 / PV2
+    - Регистр (Dec): 676 (V1), 677 (I1), 678 (V2), 679 (I2) | Тип: UINT16 | Множитель: × 0.1 (В / А)
+
+Полезные ссылки с полными картами регистров Deye:
+- Репозиторий Svitgrid HA (карты регистров): https://github.com/svitgrid/home-assistant-svitgrid
+- ESPHome Deye Inverter (YAML-карты LP1 и LP3): https://github.com/Lewa-Reka/esphome-deye-inverter
+- Modbus TCP for Deye Inverter (modbus.yaml): https://github.com/Imanol82/Modbus-TCP-for-Deye-Inverter/blob/main/modbus.yaml
+- Справочник MarkLabs Deye Modbus Register List: https://marklabs.pl/en/deye-modbus-complete-register-list/
+
+
+--------------------------------------------------------------------------------
+3. ГОТОВЫЙ C++ КОД ДЛЯ ESP32 (ОПРОС И УПРАВЛЕНИЕ DEYE ПО RS485)
+--------------------------------------------------------------------------------
+Ниже приведён рабочий скетч для Arduino / PlatformIO (ESP32, ESP32-S3, ESP32-C3,
+ESP32-C6) с использованием библиотеки ModbusMaster (docwalker/ModbusMaster).
+Подходит для преобразователей RS485 с автонаправлением (XY-017 / MAX485 Auto)
+или с ручным пином DE/RE.
+
+Подключение к разъёму RJ45 инвертора Deye (порт Modbus или BMS 485):
+- RJ45 Pin 1 и Pin 8 -> B- на модуле RS485
+- RJ45 Pin 2 и Pin 7 -> A+ на модуле RS485
+
+Код (main.cpp / sketch.ino):
+--------------------------------------------------------------------------------
+#include <Arduino.h>
+#include <ModbusMaster.h>
+
+// Настройка пинов UART для ESP32 (измените под свою плату, например C6 или S3)
+#define RX_PIN 16
+#define TX_PIN 17
+// Если используете модуль MAX485 с ручным переключением DE/RE, раскомментируйте:
+// #define MAX485_DE_RE_PIN 4
+
+#define DEYE_SLAVE_ID 1
+#define DEYE_BAUDRATE 9600
+
+// Переключите на true, если у вас трёхфазный инвертор (LP3), false — для однофазного (LP1)
+const bool IS_THREE_PHASE_LP3 = false;
+
+HardwareSerial rs485Serial(1);
+ModbusMaster node;
+
+struct DeyeTelemetry {
+  float batteryVoltage = 0.0f;
+  uint16_t batterySoc = 0;
+  float batteryCurrent = 0.0f;
+  int16_t batteryPower = 0;
+  int16_t gridPower = 0;
+  int16_t loadPower = 0;
+  uint16_t pv1Power = 0;
+  uint16_t pv2Power = 0;
+  float gridVoltage = 0.0f;
+  bool valid = false;
+};
+
+DeyeTelemetry deyeData;
+
+// Колбэки для ручного управления DE/RE (если используется классический MAX485)
+void preTransmission() {
+#ifdef MAX485_DE_RE_PIN
+  digitalWrite(MAX485_DE_RE_PIN, HIGH);
+#endif
+}
+
+void postTransmission() {
+#ifdef MAX485_DE_RE_PIN
+  digitalWrite(MAX485_DE_RE_PIN, LOW);
+#endif
+}
+
+// Безопасная запись одного регистра (функция 0x06) с проверкой чтения
+bool writeDeyeRegister(uint16_t regAddress, uint16_t value) {
+  // Защита от случайной записи в опасный регистр сна LP1
+  if (!IS_THREE_PHASE_LP3 && regAddress == 80) {
+    Serial.println("[ERROR] Запись в регистр 80 запрещена!");
+    return false;
+  }
+
+  uint8_t result = node.writeSingleRegister(regAddress, value);
+  if (result != node.ku8MBSuccess) {
+    Serial.printf("[MODBUS WRITE ERR] Reg %u, Code: 0x%02X
+", regAddress, result);
+    return false;
+  }
+
+  delay(60); // Пауза для применения настройки контроллером Deye
+
+  // Верификация записанного значения
+  if (node.readHoldingRegisters(regAddress, 1) == node.ku8MBSuccess) {
+    uint16_t readBack = node.getResponseBuffer(0);
+    if (readBack == value) {
+      Serial.printf("[MODBUS WRITE OK] Reg %u = %u подтверждено
+", regAddress, value);
+      return true;
+    }
+  }
+  Serial.printf("[MODBUS VERIFY WARN] Reg %u не совпал при чтении
+", regAddress);
+  return false;
+}
+
+// Примеры высокоуровневых команд управления инвертором
+bool setMaxChargeCurrent(uint16_t amps) {
+  uint16_t reg = IS_THREE_PHASE_LP3 ? 108 : 210;
+  return writeDeyeRegister(reg, amps);
+}
+
+bool setGridChargeEnable(bool enable) {
+  uint16_t reg = IS_THREE_PHASE_LP3 ? 130 : 232;
+  return writeDeyeRegister(reg, enable ? 1 : 0);
+}
+
+// 0 = Selling First, 1 = Zero Export to Load, 2 = Zero Export to CT
+bool setWorkMode(uint16_t mode) {
+  if (mode > 2) return false;
+  uint16_t reg = IS_THREE_PHASE_LP3 ? 142 : 244;
+  return writeDeyeRegister(reg, mode);
+}
+
+// Чтение телеметрии для однофазного Deye LP1 (пакетами <= 16 регистров)
+bool pollDeyeLP1() {
+  // Пакет 1: Сеть и мощность (регистры 169..184 — ровно 16 регистров)
+  uint8_t res1 = node.readHoldingRegisters(169, 16);
+  if (res1 != node.ku8MBSuccess) {
+    Serial.printf("[LP1 ERR] Блок 169..184, ошибка 0x%02X
+", res1);
+    return false;
+  }
+
+  deyeData.gridPower      = (int16_t)node.getResponseBuffer(0);        // 169: Grid Power (Вт)
+  deyeData.loadPower      = (int16_t)node.getResponseBuffer(9);        // 178: Load Power (Вт)
+  deyeData.batteryVoltage = node.getResponseBuffer(14) * 0.01f;        // 183: Battery V (В)
+  deyeData.batterySoc     = node.getResponseBuffer(15);                // 184: Battery SOC (%)
+
+  delay(80); // Обязательная пауза между пакетами
+
+  // Пакет 2: Солнце и мощность/ток АКБ (регистры 186..191 — 6 регистров)
+  uint8_t res2 = node.readHoldingRegisters(186, 6);
+  if (res2 != node.ku8MBSuccess) {
+    Serial.printf("[LP1 ERR] Блок 186..191, ошибка 0x%02X
+", res2);
+    return false;
+  }
+
+  deyeData.pv1Power       = node.getResponseBuffer(0);                 // 186: PV1 (Вт)
+  deyeData.pv2Power       = node.getResponseBuffer(1);                 // 187: PV2 (Вт)
+  deyeData.batteryPower   = (int16_t)node.getResponseBuffer(4);        // 190: Battery Power (Вт)
+  deyeData.batteryCurrent = (int16_t)node.getResponseBuffer(5) * 0.01f;// 191: Battery Current (А)
+
+  delay(80);
+
+  // Пакет 3: Напряжение сети (регистр 150)
+  if (node.readHoldingRegisters(150, 1) == node.ku8MBSuccess) {
+    deyeData.gridVoltage = node.getResponseBuffer(0) * 0.1f;
+  }
+
+  deyeData.valid = true;
+  return true;
+}
+
+// Чтение телеметрии для трёхфазного Deye LP3 (пакетами <= 16 регистров)
+bool pollDeyeLP3() {
+  // Пакет 1: Батарея (регистры 587..591 — 5 регистров)
+  uint8_t res1 = node.readHoldingRegisters(587, 5);
+  if (res1 != node.ku8MBSuccess) {
+    Serial.printf("[LP3 ERR] Блок 587..591, ошибка 0x%02X
+", res1);
+    return false;
+  }
+
+  deyeData.batteryVoltage = node.getResponseBuffer(0) * 0.01f;         // 587: Battery V
+  deyeData.batterySoc     = node.getResponseBuffer(1);                 // 588: Battery SOC (%)
+  deyeData.batteryPower   = (int16_t)node.getResponseBuffer(3);        // 590: Battery Power (Вт)
+  deyeData.batteryCurrent = (int16_t)node.getResponseBuffer(4) * 0.01f;// 591: Battery Current (А)
+
+  delay(80);
+
+  // Пакет 2: Суммарная мощность сети CT (619) и фаза L1 (598)
+  if (node.readHoldingRegisters(598, 1) == node.ku8MBSuccess) {
+    deyeData.gridVoltage = node.getResponseBuffer(0) * 0.1f;           // 598: Grid L1 (В)
+  }
+  delay(60);
+
+  if (node.readHoldingRegisters(619, 1) == node.ku8MBSuccess) {
+    deyeData.gridPower = (int16_t)node.getResponseBuffer(0);           // 619: Total CT Grid Power (Вт)
+  }
+  delay(60);
+
+  // Пакет 3: Суммарная нагрузка Load (653)
+  if (node.readHoldingRegisters(653, 1) == node.ku8MBSuccess) {
+    deyeData.loadPower = (int16_t)node.getResponseBuffer(0);           // 653: Total Load Power (Вт)
+  }
+  delay(60);
+
+  // Пакет 4: Мощность PV1 и PV2 (672..673)
+  if (node.readHoldingRegisters(672, 2) == node.ku8MBSuccess) {
+    deyeData.pv1Power = node.getResponseBuffer(0);                     // 672: PV1 (Вт)
+    deyeData.pv2Power = node.getResponseBuffer(1);                     // 673: PV2 (Вт)
+  }
+
+  deyeData.valid = true;
+  return true;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+#ifdef MAX485_DE_RE_PIN
+  pinMode(MAX485_DE_RE_PIN, OUTPUT);
+  digitalWrite(MAX485_DE_RE_PIN, LOW);
+#endif
+
+  rs485Serial.begin(DEYE_BAUDRATE, SERIAL_8N1, RX_PIN, TX_PIN);
+  node.begin(DEYE_SLAVE_ID, rs485Serial);
+  node.preTransmission(preTransmission);
+  node.postTransmission(postTransmission);
+
+  Serial.println("ESP32 Deye RS485 Modbus клиент запущен.");
+
+  // Пример отправки команды управления при старте (при необходимости):
+  // setMaxChargeCurrent(60); // Установить макс. ток заряда АКБ 60 А
+}
+
+unsigned long lastPollMs = 0;
+
+void loop() {
+  if (millis() - lastPollMs >= 3000) { // Опрос каждые 3 секунды
+    lastPollMs = millis();
+
+    bool ok = IS_THREE_PHASE_LP3 ? pollDeyeLP3() : pollDeyeLP1();
+    if (ok && deyeData.valid) {
+      Serial.printf("АКБ: %.2f В | SOC: %u%% | Ток: %.2f А | Мощн: %d Вт || "
+                    "Сеть: %.1f В (%d Вт) | Нагрузка: %d Вт | PV: %u + %u Вт
+",
+                    deyeData.batteryVoltage, deyeData.batterySoc,
+                    deyeData.batteryCurrent, deyeData.batteryPower,
+                    deyeData.gridVoltage, deyeData.gridPower,
+                    deyeData.loadPower, deyeData.pv1Power, deyeData.pv2Power);
+    }
+  }
+}
+--------------------------------------------------------------------------------
+
+
+--------------------------------------------------------------------------------
+4. ЛОГИКА ЛОКАЛЬНОГО ОПРОСА БЕЗ ОБЛАКА (КАК РАБОТАЕТ SVITGRID И ESP32)
+--------------------------------------------------------------------------------
+В статье проекта Svitgrid (https://svitgrid.app/uk/deye/modbus) описаны два
+физических канала, которыми прошивка общается с инвертором:
+
+1) Прямой кабель RS485 / RS232 (наиболее надёжный вариант для ESP32):
+   - На Deye порт Modbus или BMS 485 (пины RJ45: Pin 1 / 8 = B-, Pin 2 / 7 = A+;
+     либо для RS232 на разъёме DB9: Pin 2 = TX, Pin 3 = RX, Pin 5 = GND).
+   - На стороне ESP32 используется стандартный драйвер UART (9600 бод, 8N1) и
+     библиотека ModbusMaster (Arduino/PlatformIO) или esp-modbus (ESP-IDF).
+   - Цикл опроса строится пакетами по 10–16 регистров с паузой 50–100 мс между
+     запросами, чтобы не перегружать слабый контроллер связи внутри Deye.
+   - Команды записи отправляются немедленно (вне очереди опроса) с последующей
+     верификацией чтением того же регистра.
+
+2) Локально по Wi-Fi через штатный свисток Solarman (порт 8899, протокол Solarman V5):
+   - Если кабеля нет, Deye-логгер слушает локальный TCP порт 8899.
+   - Протокол Solarman V5 — это обёртка (фрейм с заголовком 0xA5, длиной пакета,
+     серийным номером логгера в little-endian и контрольной суммой), внутри
+     которой лежит стандартный кадр Modbus RTU (вместе с его CRC16) и
+     завершающий байт 0x15.
+   - ESP32 может опрашивать Deye по Wi-Fi без проводов и без китайского облака,
+     заворачивая Modbus RTU в пакет Solarman V5.
+   - Готовая реализация логики на C++: https://github.com/klatremis/esphome-for-deye
+
+
+--------------------------------------------------------------------------------
+5. ДИЗАССЕМБЛИРОВАНИЕ И РЕВЕРС-ИНЖИНИРИНГ .BIN ПРОШИВКИ ESP32
+--------------------------------------------------------------------------------
+Чтобы изучить скачанный .bin файл Svitgrid Edge (строки, эндпоинты, логику парсинга):
+
+1) Быстрый поиск строк и конфигов (Linux / WSL):
+   strings -n 6 firmware.bin | grep -E "http|mqtt|ws:|modbus|deye|svitgrid|register"
+
+   Эта команда покажет все URL-адреса серверов, топики, JSON-ключи и логи отладки.
+
+2) Распаковка разделов и конвертация .bin в .elf для дизассемблера:
+   Сырой .bin для ESP32 не содержит заголовков секций для дизассемблера, поэтому
+   его нужно пересобрать в ELF с помощью утилит:
+   - esp32s3_image_parser (для ESP32-S3): https://github.com/marcel-cd/esp32s3_image_parser
+   - ESP-Firmware-Toolbox: https://github.com/wilco375/ESP-Firmware-Toolbox
+
+   Команды:
+   # Посмотреть таблицу разделов (factory / ota_0 / nvs)
+   python3 esp32s3_image_parser.py show_partitions firmware.bin
+
+   # Собрать полноценный ELF-файл с восстановленными адресами IRAM/DRAM/Flash
+   python3 esp32s3_image_parser.py create_elf firmware.bin -o svitgrid.elf -p ota_0
+
+3) Декомпиляция в C-код в Ghidra:
+   - Установите Ghidra 11.x+ (в ней уже из коробки есть поддержка архитектуры
+     Xtensa для ESP32 / ESP32-S3, а для ESP32-C3 / C6 используется стандартный
+     RISC-V 32-bit).
+   - Импортируйте полученный svitgrid.elf -> запустите Auto Analysis ->
+     перейдите в Window -> Defined Strings, найдите строки с логами Modbus/UART
+     и по перекрёстным ссылкам (XREF) перейдите в функции опроса регистров.
+================================================================================
