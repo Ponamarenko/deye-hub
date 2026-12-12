@@ -9,7 +9,7 @@
 #include <freertos/semphr.h>
 #include <ArduinoJson.h>
 #include "../config/ConfigManager.h"
-#include "TlsAdmissionPolicy.h"
+#include "../net/TlsAdmissionPolicy.h"
 
 class NetworkManager {
 private:
