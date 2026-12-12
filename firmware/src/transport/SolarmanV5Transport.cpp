@@ -151,6 +151,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
                                          bool* responseWasRaw) {
   const uint32_t budgetMs = responseTimeoutMs ? responseTimeoutMs : timeoutMs;
   const uint32_t start = millis();
+  size_t totalBytesRead = 0;
   if (responseWasRaw) *responseWasRaw = false;
   auto readN = [&](uint8_t* dst, size_t n) -> bool {
     size_t got = 0;
@@ -159,7 +160,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       const int available = tcpClient.available();
       if (available > 0) {
         const int read = tcpClient.read(dst + got, min((size_t)available, n - got));
-        if (read > 0) got += (size_t)read;
+        if (read > 0) { got += (size_t)read; totalBytesRead += (size_t)read; }
       } else {
         if (!tcpClient.connected()) return false;
         esp_task_wdt_reset();
@@ -169,7 +170,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     return true;
   };
   auto timeoutAndReset = [&]() -> bool {
-    lastError = "Response timeout";
+    lastError = "Response timeout after " + String((unsigned)totalBytesRead) + " bytes";
+    Serial.printf("Solarman: %s\\n", lastError.c_str());
     connected = tcpClient.connected();
     return false;
   };
@@ -271,7 +273,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       serialLearned = true;
       Serial.printf("Solarman: learned logger SN %u from reply\n", (unsigned)sn);
     } else if (sn != inverterSN) {
-      lastError = "Serial mismatch";
+      lastError = "Serial mismatch: expected " + String((unsigned)inverterSN) + ", received " + String((unsigned)sn);
+      Serial.printf("Solarman: %s\\n", lastError.c_str());
       return false;
     }
 
