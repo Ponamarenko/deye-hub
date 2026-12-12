@@ -12,7 +12,7 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
     handleMQTTMessage(topic, payload, length);
   });
   mqttClient.setBufferSize(2048);
-  tlsSessionMutex = xSemaphoreCreateMutex();
+  tlsSessionMutex = xSemaphoreCreateRecursiveMutex();
 }
 
 void NetworkManager::begin() {
@@ -86,11 +86,11 @@ void NetworkManager::loop() {
         lastMqttReconnectAttempt = millis();
         connectMQTT();
       }
-    } else if (tlsSessionMutex && xSemaphoreTake(tlsSessionMutex, 0) == pdTRUE) {
+    } else if (tlsSessionMutex && xSemaphoreTakeRecursive(tlsSessionMutex, 0) == pdTRUE) {
       // Prevent an exclusive HTTPS request from closing the TLS socket while
       // PubSubClient is processing a packet or invoking its callback.
       if (!tlsSessionActiveExclusive && mqttConnected) mqttClient.loop();
-      xSemaphoreGive(tlsSessionMutex);
+      xSemaphoreGiveRecursive(tlsSessionMutex);
     }
   } else {
     // MQTT disabled - log once per minute
@@ -247,9 +247,9 @@ void NetworkManager::connectMQTT() {
 
   bool tlsConnectLocked = false;
   if (useTls) {
-    if (!tlsSessionMutex || xSemaphoreTake(tlsSessionMutex, 0) != pdTRUE) return;
+    if (!tlsSessionMutex || xSemaphoreTakeRecursive(tlsSessionMutex, 0) != pdTRUE) return;
     if (tlsSessionActiveExclusive) {
-      xSemaphoreGive(tlsSessionMutex);
+      xSemaphoreGiveRecursive(tlsSessionMutex);
       return;
     }
     tlsConnectLocked = true;
@@ -302,7 +302,7 @@ void NetworkManager::connectMQTT() {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
   }
-  if (tlsConnectLocked) xSemaphoreGive(tlsSessionMutex);
+  if (tlsConnectLocked) xSemaphoreGiveRecursive(tlsSessionMutex);
 }
 
 void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int length) {
@@ -441,7 +441,7 @@ void NetworkManager::onTelemetryRequest(void (*callback)(const JsonDocument&)) {
 
 bool NetworkManager::beginExclusiveTlsSession(String& reason) {
   reason = "";
-  if (!tlsSessionMutex || xSemaphoreTake(tlsSessionMutex, 0) != pdTRUE) {
+  if (!tlsSessionMutex || xSemaphoreTakeRecursive(tlsSessionMutex, 0) != pdTRUE) {
     reason = "TLS session already active";
     tlsAdmissionError = reason;
     return false;
@@ -458,7 +458,7 @@ bool NetworkManager::beginExclusiveTlsSession(String& reason) {
     reason = "TLS refused: largest free heap block below 48 KB";
     tlsAdmissionError = reason;
     tlsSessionActiveExclusive = false;
-    xSemaphoreGive(tlsSessionMutex);
+    xSemaphoreGiveRecursive(tlsSessionMutex);
     return false;
   }
   tlsAdmissionError = "";
@@ -467,7 +467,7 @@ bool NetworkManager::beginExclusiveTlsSession(String& reason) {
 
 void NetworkManager::endExclusiveTlsSession() {
   tlsSessionActiveExclusive = false;
-  if (tlsSessionMutex) xSemaphoreGive(tlsSessionMutex);
+  if (tlsSessionMutex) xSemaphoreGiveRecursive(tlsSessionMutex);
 }
 
 void NetworkManager::checkOTAUpdate() {
