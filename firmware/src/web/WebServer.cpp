@@ -883,6 +883,7 @@ void WebServerManager::handleStatus() {
   tls["mqtt"] = network.isTlsSessionActive();
   tls["ingest"] = ingest.isTlsSessionActive();
   tls["ota"] = otaClient.isTlsSessionActive();
+  tls["admission_error"] = network.getTlsAdmissionError();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
   doc["partition_name"] = slotName(running);
