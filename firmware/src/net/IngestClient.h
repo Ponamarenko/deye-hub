@@ -25,6 +25,7 @@ public:
   void loop();
 
   bool isEnabled() const;
+  bool isTlsSessionActive() const { return tlsSessionActive; }
 
   const char* getLastError() const { return lastError.c_str(); }
   uint32_t getSentCount() const { return sentCount; }
@@ -80,6 +81,7 @@ private:
   uint32_t lastAttemptMs = 0;
   char bootId[9] = {0};
   String lastError;
+  volatile bool tlsSessionActive = false;
 
   bool postJson(const String& payload);
   bool sendTelemetry();
