@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Public addresses: TLS only.
+  Plain HTTP is allowed only for the local board. network_security_config
+  cannot describe address ranges, so the app enforces the 10/8, 172.16/12,
+  192.168/16 and .local rule in NetworkPolicy.kt and sends those requests over
+  its own socket. The owner can add a fixed board address below.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">local</domain>
+        <domain includeSubdomains="true">localhost</domain>
+    </domain-config>
+</network-security-config>

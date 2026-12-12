@@ -20,14 +20,10 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.Socket
-import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Collections
 import java.util.concurrent.Executors
@@ -41,17 +37,20 @@ import javax.net.ssl.SSLSocketFactory
  * The TEXHIKA files in assets/ are the ones from the published APK
  * (0.9.27-alpha build 58) and stay unchanged. This activity only:
  *  - serves assets over https for the WebView;
- *  - injects assets/deye-hub-extras.js, which adds the Deye Hub dialog
- *    and the window.Native methods the shell can answer;
- *  - reads data from the Deye Hub board over HTTP or from an MQTT broker
- *    and pushes it to the web app (onAppReady / onTelemetry /
- *    onConnectionStatus).
+ *  - injects assets/deye-hub-extras.js (Deye Hub dialog) and
+ *    assets/deye-hub-link.js (source badge, "Зв'язок" screen, export/import);
+ *  - picks the data source: local board first (saved address, then mDNS),
+ *    then the MQTT server;
+ *  - reads data from the board over HTTP or from an MQTT broker and pushes it
+ *    to the web app (onAppReady / onTelemetry / onConnectionStatus /
+ *    onLinkStatus).
  * Modbus stays read-only: no inverter write is sent.
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var prefs: SharedPreferences
+    private lateinit var store: SettingsStore
     private val handler = Handler(Looper.getMainLooper())
     private var polling = false
     private var appReadySent = false
@@ -60,6 +59,9 @@ class MainActivity : Activity() {
     private val executor = Executors.newFixedThreadPool(4)
     private var direct: DirectLink? = null
     private val qrRequest = 4711
+
+    /** Bumped on every source change, so an old probe cannot win. */
+    private var linkGeneration = 0L
 
     // One long-lived MQTT session instead of a new connection per poll.
     @Volatile private var mqttSessionRunning = false
@@ -76,9 +78,14 @@ class MainActivity : Activity() {
         assets.open("deye-hub-extras.js").bufferedReader().use { it.readText() }
     }
 
+    private val linkJs: String by lazy {
+        assets.open("deye-hub-link.js").bufferedReader().use { it.readText() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = getSharedPreferences("shell", MODE_PRIVATE)
+        store = SettingsStore(this)
+        prefs = store.prefs
 
         web = WebView(this)
         web.settings.javaScriptEnabled = true
@@ -93,23 +100,14 @@ class MainActivity : Activity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (injectFallback) {
-                    try { web.evaluateJavascript(extrasJs, null) } catch (e: Exception) { }
-                }
+                if (injectFallback) injectScripts()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (injectFallback) {
-                    try { web.evaluateJavascript(extrasJs, null) } catch (e: Exception) { }
-                }
+                if (injectFallback) injectScripts()
                 appReadySent = false
-                if (sourceKind() == "direct") {
-                    resumeDirect()
-                } else {
-                    startPolling()
-                    refreshAsync()
-                }
+                beginLink()
             }
         }
         web.addJavascriptInterface(Bridge(), "DeyeHubNative")
@@ -118,6 +116,7 @@ class MainActivity : Activity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try {
                 WebViewCompat.addDocumentStartJavaScript(web, extrasJs, setOf("*"))
+                WebViewCompat.addDocumentStartJavaScript(web, linkJs, setOf("*"))
             } catch (e: Exception) {
                 injectFallback = true
             }
@@ -137,6 +136,7 @@ class MainActivity : Activity() {
         stopMqttSession()
         stopDirect()
         discoveryGen.incrementAndGet()
+        linkGeneration++
         try { web.destroy() } catch (e: Exception) { }
         executor.shutdownNow()
         super.onDestroy()
@@ -147,6 +147,21 @@ class MainActivity : Activity() {
     private fun str(key: String, def: String = ""): String = prefs.getString(key, def) ?: def
 
     private fun sourceKind(): String = str("source_kind", "none")
+
+    private fun injectScripts() {
+        try { web.evaluateJavascript(extrasJs, null) } catch (e: Exception) { }
+        try { web.evaluateJavascript(linkJs, null) } catch (e: Exception) { }
+    }
+
+    private fun appVersion(): Pair<String, Long> {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            Pair(info.versionName ?: "", code)
+        } catch (e: Exception) {
+            Pair("", 0L)
+        }
+    }
 
     private fun startPolling() {
         if (polling) return
@@ -172,8 +187,17 @@ class MainActivity : Activity() {
     }
 
     private fun postConn(kind: String, text: String) {
+        if (kind == "error") LinkState.fail(text)
         val c = JSONObject().put("kind", kind).put("text", text)
         js("onConnectionStatus", c)
+        publishStatus()
+    }
+
+    private fun publishStatus() {
+        val version = appVersion()
+        val hasSettings = str("board_host").isNotEmpty() || str("mqtt_host").isNotEmpty() ||
+            str("direct_host").isNotEmpty()
+        js("onLinkStatus", LinkState.status(version.first, version.second, str("pair_base"), hasSettings))
     }
 
     private fun boardBase(): String {
@@ -193,7 +217,7 @@ class MainActivity : Activity() {
             .put("device", if (mqtt) str("mqtt_device") else str("board_device"))
             .put("user", str("mqtt_user"))
             .put("topicPrefix", str("mqtt_topic_prefix", "deye"))
-            .put("hasPassword", str("mqtt_pass").isNotEmpty())
+            .put("hasPassword", store.secrets.get("mqtt_pass").isNotEmpty())
             .put("tls", prefs.getBoolean("mqtt_tls", true))
     }
 
@@ -206,39 +230,156 @@ class MainActivity : Activity() {
             .substringBefore(":")
         val port = o.optString("port").trim()
         val device = o.optString("device").trim()
-        val e = prefs.edit().putString("source_kind", kind)
+        val editor = prefs.edit()
+            .putString("source_kind", kind)
+            .putString(
+                "source_forced",
+                if (kind == "mqtt") SourceSelector.FORCE_CLOUD else SourceSelector.FORCE_LOCAL
+            )
         if (kind == "mqtt") {
-            e.putString("mqtt_host", host)
-            e.putString("mqtt_port", port.ifEmpty { "8883" })
-            e.putString("mqtt_device", device)
-            e.putString("mqtt_user", o.optString("user"))
-            e.putString("mqtt_topic_prefix", o.optString("topicPrefix").ifEmpty { "deye" })
-            e.putBoolean("mqtt_tls", o.optBoolean("tls", true))
-            // An empty password field keeps the saved one.
-            if (o.has("password")) e.putString("mqtt_pass", o.optString("password"))
+            editor.putString("mqtt_host", host)
+            editor.putString("mqtt_port", port.ifEmpty { "8883" })
+            editor.putString("mqtt_device", device)
+            editor.putString("mqtt_user", o.optString("user"))
+            editor.putString("mqtt_topic_prefix", o.optString("topicPrefix").ifEmpty { "deye" })
+            editor.putBoolean("mqtt_tls", o.optBoolean("tls", true))
         } else {
-            e.putString("board_host", host)
-            e.putString("board_port", port.ifEmpty { "80" })
-            e.putString("board_device", device)
+            editor.putString("board_host", host)
+            editor.putString("board_port", port.ifEmpty { "80" })
+            editor.putString("board_device", device)
         }
-        e.apply()
+        editor.apply()
+        // An empty password field keeps the saved one.
+        val password = o.optString("password")
+        if (password.isNotEmpty()) store.secrets.put("mqtt_pass", password)
         return configJson().toString()
     }
 
-    private fun connectHub() {
-        stopDirect()
-        stopMqttSession()
-        appReadySent = false
-        startPolling()
-        refreshAsync()
-    }
-
     private fun stopAll() {
+        linkGeneration++
         stopPolling()
         stopMqttSession()
         stopDirect()
-        prefs.edit().putString("source_kind", "none").apply()
+        prefs.edit().putString("source_kind", "none").putString("source_forced", "").apply()
+        LinkState.reset()
         postConn("idle", "Джерело даних не вибране")
+    }
+
+    // ---------------------------------------------------------------- link ----
+
+    private fun connectHub() {
+        beginLink()
+    }
+
+    /**
+     * Local first: the saved board address with a two second timeout, then the
+     * mDNS name "deye-…", then the cloud MQTT server.
+     */
+    private fun beginLink() {
+        val gen = ++linkGeneration
+        stopPolling()
+        stopMqttSession()
+        stopDirect()
+        val forced = str("source_forced")
+        val savedHost = str("board_host")
+        val savedPort = str("board_port", "80").toIntOrNull() ?: 80
+        if (forced == SourceSelector.FORCE_CLOUD) {
+            useCloud(gen)
+            return
+        }
+        val local = if (savedHost.isEmpty()) {
+            null
+        } else {
+            LinkCandidate(SourceSelector.KIND_BOARD, savedHost, savedPort)
+        }
+        if (local == null) {
+            if (str("mqtt_host").isEmpty()) {
+                LinkState.reset()
+                postConn("idle", "Немає джерела даних. Скануй QR плати або введи адресу.")
+                return
+            }
+            useCloud(gen)
+            return
+        }
+        LinkState.source("board", boardBase(), str("board_device"))
+        publishStatus()
+        executor.execute {
+            val reachable = LocalProbe.reachable(local.host, local.port, SourceSelector.LOCAL_TIMEOUT_MS)
+            if (gen != linkGeneration) return@execute
+            if (reachable) {
+                runOnUiThread { useBoard(local.host, gen) }
+                return@execute
+            }
+            runOnUiThread {
+                if (gen != linkGeneration) return@runOnUiThread
+                LocalProbe.findBoard(this, SourceSelector.MDNS_TIMEOUT_MS) { found ->
+                    if (gen != linkGeneration) return@findBoard
+                    if (found != null) useBoard(found, gen) else useCloud(gen)
+                }
+            }
+        }
+    }
+
+    private fun useBoard(host: String, gen: Long) {
+        if (gen != linkGeneration) return
+        stopMqttSession()
+        prefs.edit().putString("board_host", host).putString("source_kind", "board").apply()
+        LinkState.source("board", boardBase(), str("board_device"))
+        appReadySent = false
+        startPolling()
+        refreshAsync()
+        publishStatus()
+    }
+
+    private fun useCloud(gen: Long) {
+        if (gen != linkGeneration) return
+        val mqttHost = str("mqtt_host")
+        if (mqttHost.isEmpty() || str("mqtt_device").isEmpty()) {
+            val text = if (str("board_host").isEmpty()) {
+                "Немає локальної плати. Скануй QR плати або введи адресу."
+            } else {
+                "Локальна плата не відповідає, MQTT не налаштований."
+            }
+            LinkState.fail(text, NetError.TCP)
+            js("onConnectionStatus", JSONObject().put("kind", "error").put("text", text))
+            publishStatus()
+            return
+        }
+        stopPolling()
+        stopDirect()
+        prefs.edit().putString("source_kind", "mqtt").apply()
+        LinkState.source("mqtt", "mqtt://$mqttHost:" + str("mqtt_port", "8883"), str("mqtt_device"))
+        appReadySent = false
+        startMqttSession()
+        publishStatus()
+    }
+
+    /** Last known values with a mark, not zeros, while the link is down. */
+    private fun repostStale() {
+        val last = LinkState.lastTelemetry() ?: return
+        try {
+            last.put("stale", true)
+            last.put("ageSeconds", LinkState.ageSeconds())
+            js("onTelemetry", last)
+        } catch (e: Exception) { }
+    }
+
+    private fun onLinkEvent(fn: String, payload: JSONObject) {
+        try {
+            when (fn) {
+                "onTelemetry" -> LinkState.remember(payload)
+                "onActiveDevice" -> LinkState.ok(
+                    "direct",
+                    payload.optString("host"),
+                    payload.optString("loggerSerial")
+                )
+                "onConnectionStatus" -> if (payload.optString("kind") == "error") {
+                    LinkState.fail(payload.optString("text"), NetError.TCP)
+                }
+            }
+        } catch (e: Exception) { }
+        js(fn, payload)
+        if (fn != "onTelemetry") publishStatus()
     }
 
     // Direct link to the logger, for the TEXHIKA connection dialog.
@@ -248,6 +389,7 @@ class MainActivity : Activity() {
     }
 
     private fun startDirect(form: JSONObject?) {
+        linkGeneration++
         stopPolling()
         stopMqttSession()
         stopDirect()
@@ -273,8 +415,9 @@ class MainActivity : Activity() {
             .putString("direct_transport", transport)
             .putString("direct_label", form.optString("label").trim())
             .apply()
+        LinkState.source("direct", host + ":" + port, form.optString("serial").trim())
         postConn("connecting", "Підключаюсь до логера…")
-        val link = DirectLink { fn, payload -> js(fn, payload) }
+        val link = DirectLink { fn, payload -> onLinkEvent(fn, payload) }
         direct = link
         link.start(form)
     }
@@ -290,37 +433,19 @@ class MainActivity : Activity() {
             .put("transport", str("direct_transport", "v5"))
             .put("label", str("direct_label"))
         stopDirect()
-        val link = DirectLink { fn, payload -> js(fn, payload) }
+        val link = DirectLink { fn, payload -> onLinkEvent(fn, payload) }
         direct = link
         link.start(form)
     }
 
     // ---------------------------------------------------------------- data ----
 
-    private fun httpGet(url: String): String {
-        return try {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 4000
-                readTimeout = 8000
-                requestMethod = "GET"
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            conn.disconnect()
-            if (code in 200..299) body
-            else JSONObject().put("error", "HTTP $code").put("body", body).toString()
-        } catch (e: Exception) {
-            JSONObject().put("error", e.javaClass.simpleName + ": " + (e.message ?: "")).toString()
-        }
-    }
-
     private fun refreshAsync() {
         when (sourceKind()) {
             "direct" -> direct?.refreshNow()
             "mqtt" -> startMqttSession()
             "board" -> refreshBoardAsync()
-            else -> { }
+            else -> publishStatus()
         }
     }
 
@@ -330,14 +455,18 @@ class MainActivity : Activity() {
             postConn("idle", "Не задано адресу плати Deye Hub")
             return
         }
+        LinkState.source("board", base, str("board_device"))
         Thread {
-            val statusRaw = httpGet("$base/status")
-            val liveRaw = httpGet("$base/api/live")
+            val statusRaw = BoardHttp.get("$base/status")
+            val liveRaw = BoardHttp.get("$base/api/live")
             val status = try { JSONObject(statusRaw) } catch (e: Exception) { JSONObject() }
             val live = try { JSONObject(liveRaw) } catch (e: Exception) { JSONObject() }
 
-            if (live.has("error") || liveRaw.startsWith("{\"error\"")) {
-                postConn("error", live.optString("error", "Немає зв'язку з платою"))
+            if (live.has("error")) {
+                val text = live.optString("error", "Немає зв'язку з платою")
+                LinkState.fail(text, live.optString("kind", NetError.OTHER))
+                postConn("error", text)
+                repostStale()
                 return@Thread
             }
 
@@ -382,11 +511,14 @@ class MainActivity : Activity() {
             telemetry.put("batteryVoltage", fields.opt("battery_voltage"))
             telemetry.put("at", now)
             telemetry.put("updatedAt", now)
+            telemetry.put("stale", false)
 
             if (!appReadySent) {
                 appReadySent = true
                 sendAppReady(serial, base, fields.optInt("board_port", 80))
             }
+            LinkState.ok("board", base, serial)
+            LinkState.remember(telemetry)
             js("onTelemetry", telemetry)
 
             when {
@@ -463,7 +595,7 @@ class MainActivity : Activity() {
         val host = str("mqtt_host")
         val port = str("mqtt_port", "8883").toIntOrNull() ?: 8883
         val user = str("mqtt_user")
-        val pass = str("mqtt_pass")
+        val pass = store.secrets.get("mqtt_pass")
         if (host.isEmpty()) {
             postConn("error", "MQTT: не задано адресу брокера")
             return false
@@ -473,6 +605,7 @@ class MainActivity : Activity() {
             socket = if (prefs.getBoolean("mqtt_tls", true)) {
                 val ssl = SSLSocketFactory.getDefault().createSocket(host, port) as SSLSocket
                 val params = ssl.sslParameters
+                // Host name check is on: a wrong name in the certificate is an error.
                 params.endpointIdentificationAlgorithm = "HTTPS"
                 ssl.sslParameters = params
                 ssl.startHandshake()
@@ -518,6 +651,7 @@ class MainActivity : Activity() {
             sub.write(mqttLengthPrefixed(topic))
             sub.write(0)
             send(mqttPacket(8, 2, sub.toByteArray()))
+            LinkState.ok("mqtt", "mqtt://$host:$port", deviceId)
             postConn("connected", "Підключено · MQTT")
 
             var lastPing = System.currentTimeMillis()
@@ -545,7 +679,10 @@ class MainActivity : Activity() {
             return true
         } catch (e: Exception) {
             if (mqttSessionRunning && gen == mqttSessionGen.get()) {
-                postConn("error", "MQTT: " + (e.message ?: e.javaClass.simpleName))
+                val kind = NetError.of(e)
+                val text = NetError.describe(e)
+                LinkState.fail(text, kind)
+                postConn("error", if (kind == NetError.TLS) text else "MQTT: " + text)
             }
             return false
         } finally {
@@ -630,11 +767,14 @@ class MainActivity : Activity() {
             telemetry.put("batteryVoltage", batteryVoltage ?: JSONObject.NULL)
             telemetry.put("at", now)
             telemetry.put("updatedAt", now)
+            telemetry.put("stale", false)
 
             if (!appReadySent) {
                 appReadySent = true
                 sendAppReady(deviceId, "mqtt://" + str("mqtt_host"), str("mqtt_port", "8883").toIntOrNull() ?: 8883)
             }
+            LinkState.ok("mqtt", "mqtt://" + str("mqtt_host") + ":" + str("mqtt_port", "8883"), deviceId)
+            LinkState.remember(telemetry)
             js("onTelemetry", telemetry)
             postConn("connected", "Підключено · MQTT")
         } catch (e: Exception) {
@@ -758,43 +898,82 @@ class MainActivity : Activity() {
     }
 
     private fun applyQr(raw: String) {
-        try {
-            val cfg = JSONObject(raw)
-            if (cfg.optInt("v", -1) != 1) throw IllegalArgumentException("Непідтримувана версія QR")
-            val host = cfg.optString("h", "").trim()
-            val port = cfg.optInt("p", 0)
-            val device = cfg.optString("d", "").trim()
-            val topicPrefix = cfg.optString("t", "deye").trim()
-            val username = cfg.optString("u", "")
-            val password = cfg.optString("pw", "")
-            val tls = cfg.optBoolean("tls", true)
-            if (host.isEmpty() || host.contains("/") || host.contains("://")) throw IllegalArgumentException("Некоректна адреса брокера")
-            if (port !in 1..65535) throw IllegalArgumentException("Некоректний порт")
-            if (device.isEmpty() || device.length > 128) throw IllegalArgumentException("Некоректний Device ID")
-            if (!topicPrefix.matches(Regex("[A-Za-z0-9_/-]{1,64}"))) throw IllegalArgumentException("Некоректний префікс теми")
-            prefs.edit()
-                .putString("mqtt_host", host)
-                .putString("mqtt_port", port.toString())
-                .putString("mqtt_device", device)
-                .putString("mqtt_topic_prefix", topicPrefix)
-                .putString("mqtt_user", username)
-                .putString("mqtt_pass", password)
-                .putBoolean("mqtt_tls", tls)
-                .putString("source_kind", "mqtt")
-                .apply()
-            val safe = JSONObject()
-                .put("host", host)
-                .put("port", port)
-                .put("device", device)
-                .put("user", username)
-                .put("hasPassword", password.isNotEmpty())
-                .put("topicPrefix", topicPrefix)
-                .put("tls", tls)
-            js("onDeyeQr", safe)
+        val payload = try {
+            QrConfig.parse(raw)
         } catch (e: Exception) {
             js("onDeyeQr", JSONObject().put("error", e.message ?: "Некоректний QR-код"))
+            return
         }
+        if (payload.version == 2) {
+            pairWithCode(payload)
+            return
+        }
+        // v1 keeps a password inside the QR code: accepted, but with a warning.
+        prefs.edit()
+            .putString("mqtt_host", payload.host)
+            .putString("mqtt_port", payload.port.toString())
+            .putString("mqtt_device", payload.deviceId)
+            .putString("mqtt_topic_prefix", payload.topicPrefix)
+            .putString("mqtt_user", payload.legacyUser)
+            .putBoolean("mqtt_tls", payload.tls)
+            .putString("source_kind", "mqtt")
+            .putString("source_forced", SourceSelector.FORCE_CLOUD)
+            .apply()
+        store.secrets.put("mqtt_pass", payload.legacyPassword)
+        js("onDeyeQr", qrSummary(payload, payload.legacyUser, payload.hasPassword()))
+        js("onQrWarning", JSONObject().put("text", "QR містить пароль плати. Згенеруй QR v2 без пароля."))
+        postConn("connecting", "Підключаюсь до брокера MQTT…")
+        beginLink()
     }
+
+    private fun pairWithCode(payload: QrPayload) {
+        val base = str("pair_base")
+        if (base.isEmpty()) {
+            js(
+                "onDeyeQr",
+                JSONObject().put("error", "QR v2: не задано адресу сервера. Введи її в екрані «Зв'язок».")
+            )
+            return
+        }
+        postConn("connecting", "Спарюю з платою…")
+        Thread {
+            val answer = PairingClient.pair(base, payload.code, payload.deviceId, packageName)
+            if (answer.has("error")) {
+                val text = answer.optString("error")
+                LinkState.fail(text, answer.optString("kind", NetError.OTHER))
+                js("onDeyeQr", JSONObject().put("error", text))
+                postConn("error", text)
+                return@Thread
+            }
+            store.secrets.put("mqtt_pass", answer.optString("password"))
+            store.secrets.put("pair_token", payload.code)
+            prefs.edit()
+                .putString("mqtt_host", payload.host)
+                .putString("mqtt_port", payload.port.toString())
+                .putString("mqtt_device", payload.deviceId)
+                .putString("mqtt_topic_prefix", payload.topicPrefix)
+                .putString("mqtt_user", answer.optString("user"))
+                .putBoolean("mqtt_tls", payload.tls)
+                .putString("source_kind", "mqtt")
+                .putString("source_forced", SourceSelector.FORCE_CLOUD)
+                .putString("pair_expires_at", answer.optString("expires_at"))
+                .apply()
+            js("onDeyeQr", qrSummary(payload, answer.optString("user"), true))
+            postConn("connecting", "Права отримано (тільки читання). Підключаюсь…")
+            runOnUiThread { beginLink() }
+        }.start()
+    }
+
+    private fun qrSummary(payload: QrPayload, user: String, hasPassword: Boolean): JSONObject =
+        JSONObject()
+            .put("host", payload.host)
+            .put("port", payload.port)
+            .put("device", payload.deviceId)
+            .put("user", user)
+            .put("hasPassword", hasPassword)
+            .put("topicPrefix", payload.topicPrefix)
+            .put("tls", payload.tls)
+            .put("version", payload.version)
 
     // ------------------------------------------------------------- bridge ----
 
@@ -810,6 +989,25 @@ class MainActivity : Activity() {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             startActivity(intent)
         } catch (e: Exception) { }
+    }
+
+    private fun setBoardHost(o: JSONObject?): String {
+        val host = (o?.optString("host", "") ?: "").trim()
+            .replace(Regex("^[a-zA-Z]+://"), "")
+            .substringBefore("/")
+            .substringBefore(":")
+        if (host.isEmpty()) return JSONObject().put("error", "Порожня адреса").toString()
+        val port = (o?.optString("port", "80") ?: "80").trim().ifEmpty { "80" }
+        val portValue = port.toIntOrNull() ?: 0
+        if (portValue !in 1..65535) return JSONObject().put("error", "Порт поза діапазоном 1..65535").toString()
+        prefs.edit()
+            .putString("board_host", host)
+            .putString("board_port", portValue.toString())
+            .putString("source_kind", "board")
+            .putString("source_forced", SourceSelector.FORCE_LOCAL)
+            .apply()
+        beginLink()
+        return JSONObject().put("ok", true).toString()
     }
 
     inner class Bridge {
@@ -828,6 +1026,24 @@ class MainActivity : Activity() {
                     "pauseMonitoring" -> { stopPolling(); "" }
                     "openExternal" -> { openUrl(args.optString(0)); "" }
                     "openSettings" -> { openAppSettings(); "" }
+                    "linkStatus" -> {
+                        val version = appVersion()
+                        val hasSettings = str("board_host").isNotEmpty() || str("mqtt_host").isNotEmpty() ||
+                            str("direct_host").isNotEmpty()
+                        LinkState.status(version.first, version.second, str("pair_base"), hasSettings).toString()
+                    }
+                    "diagReport" -> {
+                        val version = appVersion()
+                        LinkState.report(version.first, version.second)
+                    }
+                    "exportSettings" -> store.exportText()
+                    "importSettings" -> store.importText(args.optString(0)).toString()
+                    "setPairBase" -> {
+                        prefs.edit().putString("pair_base", args.optString(0).trim()).apply()
+                        publishStatus()
+                        ""
+                    }
+                    "setBoardHost" -> setBoardHost(args.optJSONObject(0))
                     "discover" -> {
                         val o = args.optJSONObject(0)
                         val port = o?.optString("port", "80")?.toIntOrNull() ?: 80

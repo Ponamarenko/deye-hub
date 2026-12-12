@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "feat/**"
     paths:
       - "mobile/**"
       - ".github/workflows/android-build.yml"
@@ -20,6 +21,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Release key from GitHub Secrets. Without them the build uses the debug key.
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,13 +37,45 @@ jobs:
           java-version: "17"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
+      - name: Decode keystore
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keys/release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/keys/release.jks" >> "$GITHUB_ENV"
+          echo "Підпис: ключ із секретів."
+      - name: Unit tests
         working-directory: mobile/app
-        run: bash ./gradlew --no-daemon assembleDebug
+        run: bash ./gradlew --no-daemon testDebugUnitTest
+      - name: Build APK
+        working-directory: mobile/app
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_FILE" ]; then
+            bash ./gradlew --no-daemon assembleRelease
+          else
+            echo "Секретів немає: збираю debug APK."
+            bash ./gradlew --no-daemon assembleDebug
+          fi
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          if [ -f mobile/app/app/build/outputs/apk/release/app-release.apk ]; then
+            cp mobile/app/app/build/outputs/apk/release/app-release.apk out/deye-hub-android.apk
+          elif [ -f mobile/app/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp mobile/app/app/build/outputs/apk/release/app-release-unsigned.apk out/deye-hub-android-unsigned.apk
+          else
+            cp mobile/app/app/build/outputs/apk/debug/app-debug.apk out/deye-hub-android-debug.apk
+          fi
+          ls -l out
+          du -h out/*.apk
+      - name: Show APK signing
+        run: |
+          APK=$(ls out/*.apk | head -1)
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" || true
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: deye-hub-android-${{ github.sha }}
-          path: mobile/app/app/build/outputs/apk/debug/app-debug.apk
+          path: out/*.apk
           if-no-files-found: error
           retention-days: 14

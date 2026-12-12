@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації; firmware v1.4.28)
+Last updated: 2026-12-12 (android-shell 0.12.0: підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести; firmware v1.4.28)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -78,6 +78,21 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-12 — android-shell 0.12.0: надійне підключення, підпис, збереження настроїв
+
+Ветка `feat/android-link`. `firmware/` не змінювався. Файли ТЕХНІКА в `assets/` не змінювалися: нове — `assets/deye-hub-link.js`.
+
+- **Причина, чому після перезбирання не було підключення (гіпотеза підтверджена кодом).** У 0.11.2 не було жодного значення джерела за замовчуванням: `sourceKind()` повертає `str("source_kind", "none")`, `boardBase()` — порожній рядок при порожньому `board_host`, а `onPageFinished` при `source_kind != "direct"` лише запускав опитування, яке нікуди не йшло. `allowBackup="false"` + нестабільний debug-ключ давали саме цей стан після кожного перевстановлення.
+- **Підпис.** `mobile/app/app/build.gradle.kts` читає `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; з ними створюється `signingConfigs.release` і ним підписуються і release, і debug. Без цих змінних — debug-ключ, як раніше. `versionCode = 1000 + GITHUB_RUN_NUMBER` (локально 16), `versionName` 0.12.0. CI: `.github/workflows/android-build.yml` (тести + APK в артефакт), `.github/workflows/android-release.yml` (тег `android-v*` → GitHub Release). Інструкція: [`docs/ANDROID_SIGNING.md`](ANDROID_SIGNING.md). Ключ у репозиторії відсутній; `.gitignore` додає `*.jks`, `*.keystore`, `keystore.properties`, `keystore.b64`.
+- **Налаштування між оновленнями.** `allowBackup="true"` + `res/xml/backup_rules.xml` і `res/xml/data_extraction_rules.xml` включають лише `shell.xml` (адреси, порти, Device ID, логін, `pair_base`). Пароль брокера і токен спарювання — у `EncryptedSharedPreferences` (`shell_secrets`, `SecretStore.kt`), з резервної копії виключені: ключ Keystore не переноситься. Експорт/імпорт — `SettingsCodec.kt` + кнопки в екрані «Зв'язок», текст без пароля і токена.
+- **Порядок джерел** (`SourceSelector.kt`, `beginLink()`): локальна плата за збереженою адресою (TCP, 2 с) → mDNS `_http._tcp.` з іменем `deye-…` (2,5 с, `LocalProbe.kt`) → хмара MQTT. Явний вибір користувача (`source_forced` = `local`/`cloud`) вище автоматичного порядку. Останній удачний джерело зберігається в `source_kind`. При втраті зв'язку на екран ідуть останні значення з `stale: true` і `ageSeconds`, не нулі.
+- **TLS.** Перевірка імені хоста для MQTT: `SSLParameters.endpointIdentificationAlgorithm = "HTTPS"`. Причина помилки показується з `NetError.tlsReason`: сертифікат прострочений / ще не дійсний / ім'я не збігається / немає довіреного кореня. Вимкнення перевірки не додано. Заміну саморобного MQTT-клієнта на HiveMQ/Paho не робив: локальної збірки немає, приріст APK не виміряний; плюси/мінуси — в [`docs/MOBILE_SHELL.md`](MOBILE_SHELL.md).
+- **QR v2.** `QrConfig.kt` приймає v1 (з попередженням «QR містить пароль плати») і v2 без пароля; для v2 код міняється на логін/пароль тільки для читання через `POST /api/v1/pair` (`PairingClient.kt`). Ендпоінт сервера лише описаний: [`docs/pairing.md`](pairing.md), не реалізований.
+- **Сетева політика.** `res/xml/network_security_config.xml`: cleartext заборонений, виняток — `local`/`localhost`; `usesCleartextTraffic` з манифеста прибрано. HTTP до плати дозволений лише для приватних адрес (10/8, 172.16/12, 192.168/16, 169.254/16, 127/8, `.local`) — `NetworkPolicy.kt`; такий запит іде власним сокетом (`BoardHttp.kt`), бо конфіг не описує діапазони адрес.
+- **Діагностика.** Екран «Зв'язок» (`assets/deye-hub-link.js`) + `LinkState.kt`: активне джерело, адреса, час останньої відповіді, вік даних, остання помилка з причиною (DNS/TCP/TLS/401/403/тайм-аут), версія і versionCode, кнопка «Скопіювати звіт» без паролів.
+- **Тести.** `mobile/app/app/src/test/java/ua/deyehub/shell/`: `QrConfigTest`, `SourceSelectorTest`, `SettingsCodecTest`, `NetworkPolicyTest`; у CI доданий крок `testDebugUnitTest`.
+- **Не перевірено:** збірка і тести — тільки в CI (локальної збірки немає); телефон, камера, логер, брокер, mDNS, резервне копіювання і відновлення на іншому пристрої не перевірялися. Сервер `/api/v1/pair` не існує. Експорт налаштувань — текстом, картинку QR приложение не малює. `scanWifi` лишається заглушкою.
 
 ### 2026-12-11 — android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації
 

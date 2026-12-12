@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Settings survive an update and a backup;
+     secrets do not, they are asked for again. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="shell.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="shell.xml" />
+    </device-transfer>
+</data-extraction-rules>
