@@ -1,3 +1,10 @@
+## Firmware memory optimization (PR in progress)
+
+- Candidate changes are on branch perf/memory; version source is firmware/include/version.h. No firmware release is being published by this work.
+- CI will compare baseline main, the existing debug environment and a new lean release environment, and upload size-report.txt plus build artifacts.
+- Runtime /status memory metrics, TLS admission diagnostics, optional transport compilation, streamed JSON responses and conditional InverterWriter lifecycle are covered by source changes and host/CI checks.
+- Hardware measurements and owner release approval are pending.
+
 ## Firmware v1.4.29 — security and partition maintenance
 
 - Preserves the documented full_config behavior: regular Portal configuration saves re-enable read_only; Security now explains this explicitly.
