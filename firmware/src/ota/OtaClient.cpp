@@ -138,6 +138,8 @@ bool OtaClient::install(const String& url, uint32_t expectedSize, const char* sh
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
+  tlsSessionActive = url.startsWith("https://");
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   http.addHeader("X-Device-Id", config.getMqttClientId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
 
