@@ -3,6 +3,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include "version.h"
+#include "../diag/MemoryDiagnostics.h"
 
 NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
@@ -115,6 +116,7 @@ void NetworkManager::startTimeSync() {
   timeSyncStarted = true;
   configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov");
   Serial.println("NTP: time sync started");
+  deyeLogMemoryStage("after_ntp_start");
 }
 
 void NetworkManager::connectWiFi() {
@@ -253,6 +255,7 @@ void NetworkManager::connectMQTT() {
   if (connected) {
     mqttConnected = true;
     Serial.println("MQTT connected");
+    deyeLogMemoryStage("after_mqtt");
     
     // Subscribe to command topics
     String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
