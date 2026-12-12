@@ -1,8 +1,10 @@
 #pragma once
-
+#include "../../include/BuildFeatures.h"
 #include "IModbusTransport.h"
-#include <NimBLEDevice.h>
 #include <vector>
+
+#if DEYE_ENABLE_BLE
+#include <NimBLEDevice.h>
 
 class BleWibleTransport : public IModbusTransport {
 private:
@@ -76,3 +78,25 @@ public:
   // Scan for nearby Deye WiBLE loggers. Returns true and fills mac/name on success.
   static bool discover(String& outMac, String& outName, uint32_t timeoutMs = 5000);
 };
+#else
+// Compile-time stub keeps the public API available to shared Portal code.
+class BleWibleTransport {
+public:
+  struct BleDevice { String mac; String name; int rssi = 0; };
+  BleWibleTransport(const String&, const String&, bool) {}
+  bool connect() { return false; }
+  void disconnect() {}
+  bool isConnected() const { return false; }
+  const char* getTransportName() const { return "BLE (не входит в эту сборку)"; }
+  bool readHoldingRegisters(uint16_t, uint16_t, uint16_t*, uint16_t = 16) { return false; }
+  bool writeMultipleRegisters(uint16_t, const uint16_t*, uint16_t) { return false; }
+  const char* getLastError() const { return "BLE не входит в эту сборку"; }
+  void setTimeout(uint32_t) {}
+  uint32_t getTimeout() const { return 0; }
+  void setReadOnly(bool) {}
+  bool getReadOnly() const { return true; }
+  void setKeepConnected(bool) {}
+  static int scanDevices(std::vector<BleDevice>& out, uint32_t = 5000) { out.clear(); return 0; }
+  static bool discover(String&, String&, uint32_t = 5000) { return false; }
+};
+#endif
