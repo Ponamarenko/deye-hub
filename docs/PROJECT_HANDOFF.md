@@ -1,8 +1,22 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації; firmware v1.4.28)
+Last updated: 2026-12-12 (memory optimization PR in progress; firmware source version 1.4.33)
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
+
+## Current engineering task — 2026-12-12: firmware memory optimization (PR in progress)
+
+- Owner request: reduce runtime RAM and flash without losing functionality; branch is perf/memory from main. Do not publish a release; owner decides after reviewing the PR and CI artifacts.
+- Hardware facts from owner: ESP32-S3 SuperMini, 4 MB flash, 2 MB PSRAM; reported free heap approximately 66 KB on firmware 1.4.28 and 167 KB on 1.3.7. These are not CI measurements.
+- Version source is firmware/include/version.h only; candidate version is 1.4.33. No partition table, flash mode/frequency, OTA layout, inverter write logic or read_only policy is intentionally changed.
+- Added CI memory report artifact size-report.txt: main baseline, candidate debug and candidate lean PlatformIO RAM/Flash summaries, ELF sections, top symbols and requested sdkconfig macro values. Values must be copied from the completed CI artifact; none are claimed yet.
+- Added /status.memory diagnostics for free/minimum/largest heap, PSRAM, task stack high-water marks and TLS activity. Serial MEM milestones and debug-only 32 KB internal/PSRAM allocation probe are diagnostic only.
+- Added esp32-s3-supermini-lean with release build, BLE/RS485 compile-time exclusions and removed unused NeoPixel dependency. Existing debug environment defaults BLE/RS485 enabled. Portal reports build feature availability and hides unavailable transport choices.
+- Added a 48 KB largest-free-block admission policy for TLS sessions; HTTPS ingest/OTA close the persistent MQTT TLS socket first and MQTT reconnects through the existing network loop afterwards. Rejection reason is exposed under /status.memory.tls.admission_error.
+- Added host tests for TLS admission, streamed JSON byte equivalence and writer task enable policy. InverterWriter is omitted while writes are disabled; read-settings queue items are serviced by the existing poller path in that mode. WriteGuard remains the gate for actual write commands.
+- Removed full Config copies from NetworkManager, TransportManager initialization, WebServer authentication/settings and selected MQTT/discovery hot paths. Remaining full copies are retained where the whole Config is intentionally edited/saved or the startup snapshot needs multiple fields. Full 40-site audit table and precise before/after inventory still need CI/source review.
+- No task stack sizes have been reduced. Owner stack measurement table and 30% + 1 KB rounding rule are in docs/memory.md.
+- Pending validation: CI must compile both environments and run every host test. No physical board, PSRAM, TLS, logger, Portal, runtime heap or stack measurements have been performed by the agent. No release is to be created.
 
 ## Latest firmware work — 2026-12-11: v1.4.28 unified dark Portal
 
