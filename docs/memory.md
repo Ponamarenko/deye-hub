@@ -46,6 +46,42 @@ stack_hwm_bytes is the minimum unused stack recorded since task start. Estimated
 
 **Sizing rule for a later PR:** new stack size = (maximum observed stack use × 1.30), rounded up to the next 1 KB boundary. Do not reduce a stack based only on a single boot or a CI build. Include discovery, OTA, TLS, Portal and error/reconnect paths in the owner's measurement window.
 
+## Config.get() copy audit
+
+The owner estimated 40 calls. A repository text scan of firmware/src C++ and headers found 32 textual config.get() occurrences in the active implementation (including multiple calls on a single authentication line and one explanatory comment). This PR removes the full Config copy from the hot paths below. The remaining full copies are intentional because the whole configuration object is edited/saved or many fields are returned together.
+
+| File / location | Before | After | Decision |
+|---|---|---|---|
+| NetworkManager::begin | Full Config copy to check Wi-Fi SSID | getWiFiSSIDSafe() | Replaced |
+| NetworkManager::loop | Full Config copy for MQTT host/port log | getMqttServer(), getMqttPort() | Replaced |
+| NetworkManager::startMDNS | Full Config copy for hostname/client ID | getHostname(), getMqttClientId() | Replaced |
+| NetworkManager::connectWiFi | Full Config copy for SSID/password/client ID | Three targeted getters | Replaced |
+| NetworkManager::loadCACert | Full Config copy for TLS flags | getMqttUseTls(), getMqttAllowInsecure() | Replaced |
+| NetworkManager::connectMQTT | Full Config copy for broker, port, TLS, client ID and credentials | Targeted getters for those six values | Replaced |
+| NetworkManager::handleMQTTMessage | Full Config copy for command/config topics | getMqttClientId() | Replaced |
+| NetworkManager::publishTelemetry | Full Config copy for topic | getMqttClientId() | Replaced |
+| NetworkManager::publishSettings | Full Config copy for topic | getMqttClientId() | Replaced |
+| NetworkManager::publishStatus | Full Config copy for topic, transport and poll interval | Three targeted getters | Replaced |
+| NetworkManager::publishAck | Full Config copy for topic | getMqttClientId() | Replaced |
+| TransportManager::initialize | Full Config copy for transport mode | getTransportMode() | Replaced |
+| main.cpp setup diagnostics | Full Config copy only to print SSID | getWiFiSSIDSafe() | Replaced |
+| main.cpp startLoggerAutoConfig | Full Config copy for inverter_auto/IP/SN | getInverterAuto(), getInverterIP(), getInverterSN() | Replaced |
+| main.cpp autoConfigTask | Full Config copy for saved logger IP | getInverterIP() | Replaced |
+| main.cpp handleMQTTCommand | Full Config copy for signing secret, policy and device ID | getLinkSecret(), getLinkRequireSig(), getMqttClientId() | Replaced |
+| WebServer::handleApiSettings | Full Config copy for two safety flags | getReadOnly(), getLocalLock() | Replaced |
+| WebServer authentication paths | Full Config copies for web credentials | getWebUsername(), getWebPassword() | Replaced |
+| main.cpp setup snapshot | Full Config snapshot for multiple startup decisions/diagnostics | Retained | One-time startup snapshot; avoids repeated getters and preserves a consistent snapshot |
+| main.cpp poller BLE discovery save | Full Config copy, update BLE MAC/name, persist all other settings | Retained | Full-object update/save; partial save would risk dropping unrelated keys |
+| main.cpp autoConfig IP update | Full Config copy, update verified IP/SN, persist all other settings | Retained | Full-object update/save; preserves unrelated settings |
+| WebServer security unlock | Full Config copy, update lock flags and save | Retained | Full-object update/save |
+| WebServer Cloud config/status/QR | Full Config copy for several related fields | Retained | Multiple fields are serialized together; not a frequent poller hot path |
+| WebServer Cloud save | Full Config copy, update MQTT fields and persist | Retained | Full-object update/save |
+| WebServer general config save | Full Config copy, apply submitted fields and persist | Retained | Full-object update/save |
+| WebServer /api/config | Full Config copy to serialize the complete settings object | Retained | Complete configuration response |
+| WebServer token rotation | Full Config copy, update token and persist | Retained | Full-object update/save |
+
+No configuration schema, persistence format, defaults, or save semantics are changed by this copy reduction.
+
 ## Safety and interpretation
 
 - No task stack size is changed in this PR.
