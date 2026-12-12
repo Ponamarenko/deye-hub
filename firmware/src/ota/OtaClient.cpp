@@ -24,6 +24,11 @@ bool hexEqualsDigest(const char* hex, const uint8_t digest[32]) {
   return devlink::constantTimeEqual(expected, digest, sizeof(expected));
 }
 
+struct TlsActivityGuard {
+  volatile bool& active;
+  ~TlsActivityGuard() { active = false; }
+};
+
 void copyField(char* dst, size_t cap, const char* src) {
   if (!src) {
     dst[0] = '\0';
@@ -56,6 +61,8 @@ bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& err
   WiFiClientSecure secure;
   HTTPClient http;
   beginHttp(http, secure, url);
+  tlsSessionActive = url.startsWith("https://");
+  TlsActivityGuard tlsGuard{tlsSessionActive};
   http.addHeader("X-Device-Id", config.getMqttClientId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
   http.addHeader("Accept", "application/json");
