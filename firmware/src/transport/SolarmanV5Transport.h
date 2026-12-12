@@ -25,7 +25,7 @@ private:
   static constexpr uint16_t CTRL_CODE_RESPONSE = 0x1510;
   
   // Internal methods
-  bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw);
+  bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs = 0, bool* responseWasRaw = nullptr);
   bool sendRawFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw);
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
   uint8_t calculateChecksum(const uint8_t* data, size_t len);
