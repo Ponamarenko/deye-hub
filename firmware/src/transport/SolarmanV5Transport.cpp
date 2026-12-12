@@ -258,7 +258,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       static uint8_t seqWarned = 0;
       if (seqWarned < 3) {
         ++seqWarned;
-        Serial.printf("Solarman: seq %u/%u (frame kept)\\n",
+        Serial.printf("Solarman: seq %u/%u (frame kept)\n",
                       (unsigned)h[4], (unsigned)seqLow);
       }
     }
@@ -269,7 +269,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     if (inverterSN == 0 && sn != 0) {
       inverterSN = sn;
       serialLearned = true;
-      Serial.printf("Solarman: learned logger SN %u from reply\\n", (unsigned)sn);
+      Serial.printf("Solarman: learned logger SN %u from reply\n", (unsigned)sn);
     } else if (sn != inverterSN) {
       lastError = "Serial mismatch";
       return false;
