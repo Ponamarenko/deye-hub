@@ -6,9 +6,18 @@
 #include <LittleFS.h>
 #include <esp_system.h>
 #include "version.h"
+#include "../network/NetworkManager.h"
 #include "../protocol/TelemetryCache.h"
 
+extern NetworkManager network;
+
 namespace {
+
+struct TlsCoordinatorGuard {
+  NetworkManager& manager;
+  bool active;
+  ~TlsCoordinatorGuard() { if (active) manager.endExclusiveTlsSession(); }
+};
 
 // The board may not have a CA bundle; https works but without pinning. Kept
 // explicit so this is a known limitation, not a silent one.
@@ -78,6 +87,15 @@ bool IngestClient::postJson(const String& payload) {
 
   String token = config.getIngestToken();
 
+  const bool useTls = url.startsWith("https://");
+  String admissionError;
+  if (useTls && !network.beginExclusiveTlsSession(admissionError)) {
+    lastError = admissionError;
+    return false;
+  }
+  TlsCoordinatorGuard tlsCoordinator{network, useTls};
+  tlsSessionActive = useTls;
+
   HTTPClient http;
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
@@ -85,8 +103,7 @@ bool IngestClient::postJson(const String& payload) {
 
   bool began = false;
   WiFiClientSecure secure;
-  tlsSessionActive = url.startsWith("https://");
-  if (url.startsWith("https://")) {
+  if (useTls) {
     secure.setInsecure();
     began = http.begin(secure, url);
   } else {
