@@ -85,6 +85,7 @@ bool IngestClient::postJson(const String& payload) {
 
   bool began = false;
   WiFiClientSecure secure;
+  tlsSessionActive = url.startsWith("https://");
   if (url.startsWith("https://")) {
     secure.setInsecure();
     began = http.begin(secure, url);
@@ -92,6 +93,7 @@ bool IngestClient::postJson(const String& payload) {
     began = http.begin(url);
   }
   if (!began) {
+    tlsSessionActive = false;
     lastError = "bad ingest_url";
     return false;
   }
@@ -102,6 +104,7 @@ bool IngestClient::postJson(const String& payload) {
 
   int code = http.POST(payload);
   http.end();
+  tlsSessionActive = false;
 
   if (code >= 200 && code < 300) {
     lastError = "";
