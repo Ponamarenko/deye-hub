@@ -30,6 +30,7 @@
 #include "ota/OtaClient.h"
 #include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
+#include "diag/RegisterScanner.h"
 #include "web/WebServer.h"
 #include "version.h"
 
@@ -131,6 +132,9 @@ bool enqueueReadSettings(String& err);
 void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
+
+// For diagnostic register scanner
+IModbusTransport* getCurrentTransport();
 
 static void rejectPendingOta(const char* reason) {
   Serial.printf("OTA: rejecting unverified image: %s\n", reason ? reason : "startup health check failed");
@@ -811,9 +815,14 @@ void webTask(void* pvParameters) {
   webTaskStarted = true;
   Serial.println("Web task started on core " + String(xPortGetCoreID()));
   
+  // Initialize register scanner
+  extern RegisterScanner registerScanner;
+  registerScanner.begin(transport.getTransport());
+  
   while (true) {
     esp_task_wdt_reset();
     webServer.loop();
+    registerScanner.loop();
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
@@ -1084,6 +1093,11 @@ void publishTelemetry() {
 
 void publishSettings() {
   // Called from poller task
+}
+
+// For diagnostic register scanner
+IModbusTransport* getCurrentTransport() {
+  return transport.getTransport();
 }
 
 // Need to add getMqttClient to NetworkManager

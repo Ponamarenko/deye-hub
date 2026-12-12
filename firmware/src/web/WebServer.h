@@ -55,6 +55,9 @@ private:
   void handleApiOtaApply();
   void handleApiApStatus();
   void handleApiApRecover();
+  void handleApiDiagnosticScan();
+  void handleApiDiagnosticScanStart();
+  void handleApiDiagnosticScanStop();
   
   String renderConfigPage();
   bool authenticate();

@@ -1,0 +1,66 @@
+#pragma once
+
+#include <Arduino.h>
+#include "../protocol/RegisterMap.h"
+#include "../transport/IModbusTransport.h"
+
+// Forward declarations
+class DeyeProtocol;
+extern SemaphoreHandle_t transportMutex;
+
+struct RegScanResult {
+  uint16_t addr;
+  const char* name;
+  bool success;
+  uint16_t rawValue[8];  // Up to 8 registers (for U64)
+  uint8_t count;
+  float scaledValue;
+  const char* unit;
+  String error;
+  uint32_t timestamp;
+};
+
+struct RegScanState {
+  bool running = false;
+  bool stopRequested = false;
+  size_t currentIndex = 0;
+  size_t totalRegisters = 0;
+  size_t successCount = 0;
+  size_t failCount = 0;
+  RegScanResult results[256];  // Max 256 registers
+};
+
+class RegisterScanner {
+public:
+  RegisterScanner() = default;
+  
+  void begin(IModbusTransport* transport);
+  void start();
+  void stop();
+  void loop();
+  
+  const RegScanState& getState() const { return state; }
+  bool isRunning() const { return state.running; }
+  
+private:
+  IModbusTransport* transport = nullptr;
+  RegScanState state;
+  
+  // Extended register list from modbus-registers JSON
+  struct ExtReg {
+    uint16_t addr;
+    const char* name;
+    const char* type;
+    float scale;
+    const char* unit;
+    uint8_t count;  // Number of registers
+  };
+  
+  static const ExtReg EXTENDED_REGISTERS[];
+  static constexpr size_t EXTENDED_COUNT = 180;  // Approximate
+  
+  void scanRegister(const ExtReg& reg, RegScanResult& result);
+  float decodeValue(const ExtReg& reg, const uint16_t* raw);
+};
+
+extern RegisterScanner registerScanner;

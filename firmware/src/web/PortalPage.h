@@ -40,7 +40,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px so
 <div class="card span6"><div class="cardhead"><h3>Опрос и настройки</h3></div><div class="row"><div><strong>Обновить настройки инвертора</strong><small>Запросить чтение поддерживаемых параметров</small></div><button class="btn primary" onclick="refreshSettings()">Запросить</button></div><pre id="settingsresult" style="margin-top:12px">Статус запроса появится здесь.</pre></div>
 <div class="card span6"><div class="cardhead"><h3>Поиск логгера</h3></div><div class="row"><div><strong>Автопоиск Solarman V5</strong><small>Поиск по локальной сети с проверкой SN</small></div><button class="btn primary" onclick="discover()">Начать</button></div><div class="row"><div><strong>Отменить поиск</strong><small>Остановить текущую задачу поиска</small></div><button class="btn" onclick="cancelDiscovery()">Отменить</button></div><pre id="discoverresult" style="margin-top:12px">Состояние поиска не загружено.</pre></div>
 </div></section>
-<section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика и журнал</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p><div class="actions" style="margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button><button class="btn" onclick="loadJournal()">Журнал записи</button></div><div class="grid"><div class="card span6"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div><div class="card span6"><div class="cardhead"><h3>Журнал операций записи</h3><span class="hint">LittleFS, до 64 событий</span></div><pre id="journal">Запросите журнал.</pre></div></div></section>
+<section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика и журнал</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p>
+<div class="card span12"><div class="cardhead"><h3>Сканер регистров инвертора</h3><span class="hint">Пошаговое чтение всех известных регистров (LP1 + LP3) для диагностики карты регистров</span></div>
+<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button></div>
+<div class="row"><div><strong>Прогресс:</strong> <span id="scanProgress">—</span></div><div><strong>Успешно:</strong> <span id="scanOk" class="green">0</span></div><div><strong>Ошибок:</strong> <span id="scanFail" class="red">0</span></div></div>
+<div class="card span12" style="margin-top:12px;max-height:400px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="position:sticky;top:0;background:#0a1120"><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px">Адрес</th><th style="text-align:left;padding:6px">Имя</th><th style="text-align:left;padding:6px">Тип</th><th style="text-align:left;padding:6px">Значение</th><th style="text-align:left;padding:6px">Статус</th></tr></thead><tbody id="scanTable"></tbody></table></div></div>
+
+<div class="actions" style="margin-top:16px;margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button><button class="btn" onclick="loadJournal()">Журнал записи</button></div>
+<div class="grid"><div class="card span6"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div><div class="card span6"><div class="cardhead"><h3>Журнал операций записи</h3><span class="hint">LittleFS, до 64 событий</span></div><pre id="journal">Запросите журнал.</pre></div></div></section>
 <section class="page" id="page-firmware"><h2 class="sectiontitle">Прошивка и восстановление</h2><p class="sectiondesc">Обновление прошивки и ручное переключение между OTA-разделами.</p><div class="notice">Не отключайте питание во время обновления. Переключение раздела перезагрузит устройство.</div><div class="grid"><div class="card span12"><div class="cardhead"><h3>Загрузка прошивки</h3><span class="hint">OTA · основной / аварийный слот</span></div><div class="metricline"><span>Свободное место</span><b id="otafree">—</b></div>
 <form id="otaForm"><div class="field"><label for="otaFile">Файл прошивки (.bin)</label><input id="otaFile" type="file" accept=".bin,application/octet-stream" required></div>
 <progress id="otaProgress" class="progress" max="100" value="0"></progress>
@@ -105,6 +112,85 @@ async function loadSecurity(){try{const [s,c]=await Promise.all([get('/status'),
 function renderSecurity(s){const ro=!!s.read_only,ll=!!s.local_lock,clear=!ro&&!ll,profile=s.inverter_profile==='deye_single_phase_hybrid_legacy_candidate';$('readonlyState').textContent=ro?'Включён':'Выключен';$('localLockState').textContent=ll?'Включена':'Выключена';$('unlockReadOnly').disabled=!ro;$('unlockLocalLock').disabled=!ll;$('unlockWrites').disabled=clear;$('profileWriteState').textContent=profile?'Кандидат профиля; whitelist обязателен':'Запрещена: profile_not_verified';$('writesFlag').textContent=s.writes_enabled?'true':'false';$('securityModel').textContent=(s.inverter_model||'неизвестна')+' / '+(s.inverter_profile||'неизвестен');$('securityTransport').textContent=s.transport_name||String(s.transport??'—');$('securityTransportConnected').textContent=s.transport_connected?'Подключён':'Нет связи';$('securityPartition').textContent=s.partition_name||s.partition||'—';$('writeState').textContent=!clear?'Запись заблокирована блокираторами':(!profile?'Запись запрещена профилем':'Блокираторы сняты; WriteGuard активен');$('writeState').className='statuspill '+(clear?'warn':'bad');const why=[];if(ro)why.push('read_only=true');if(ll)why.push('local_lock=true');if(!profile)why.push('profile_not_verified');if(!s.writes_enabled)why.push('writes_enabled=false');why.push('WriteGuard, whitelist, диапазоны и readback проверяются отдельно.');$('blockedReasons').textContent=why.join('\n')}
 async function unlockSecurity(target){const warning='Снять блокировку '+target+'? Это не разрешает запись в инвертор автоматически. Проверка профиля и WriteGuard останется активной. Изменение настроек инвертора опасно.';if(!confirm(warning))return;const id=target==='read_only'?'unlockReadOnly':target==='local_lock'?'unlockLocalLock':'unlockWrites';$(id).disabled=true;$('securityResult').textContent='Сохранение…';try{const d=await post('/api/security/unlock',{target});$('securityResult').textContent=d.restarting?'Сохранено, устройство перезагружается':'Сохранено';setTimeout(loadSecurity,6000)}catch(e){$('securityResult').textContent='Ошибка: '+e.message;loadSecurity()}}
 async function loadSystemInfo(){try{const d=await get('/api/system');systemData=d;const render=o=>Object.entries(o).map(([k,v])=>'<div class="metricline"><span>'+k+'</span><b>'+((v===null||v===undefined||v==='')?'—':String(v))+'</b></div>').join('');$('boardMetrics').innerHTML=render(d.board);$('storageMetrics').innerHTML=render(d.storage);$('systemJson').textContent=JSON.stringify(d,null,2);$('boardState').textContent='Данные получены';$('boardState').className='statuspill ok'}catch(e){$('boardState').textContent='Ошибка';$('systemJson').textContent=e.message}}
+
+// Register scanner functions
+let scanPollTimer = null;
+async function startRegisterScan(){
+  $('scanStartBtn').disabled = true;
+  $('scanStopBtn').disabled = false;
+  $('scanProgress').textContent = 'Запуск…';
+  $('scanOk').textContent = '0';
+  $('scanFail').textContent = '0';
+  $('scanTable').innerHTML = '';
+  try {
+    await post('/api/diagnostic/scan/start');
+    scanPollTimer = setInterval(pollRegisterScan, 1000);
+  } catch(e) {
+    $('scanProgress').textContent = 'Ошибка: ' + e.message;
+    $('scanStartBtn').disabled = false;
+    $('scanStopBtn').disabled = true;
+  }
+}
+
+async function stopRegisterScan(){
+  if (scanPollTimer) { clearInterval(scanPollTimer); scanPollTimer = null; }
+  $('scanStartBtn').disabled = true;
+  $('scanStopBtn').disabled = true;
+  $('scanProgress').textContent = 'Остановка…';
+  try {
+    await post('/api/diagnostic/scan/stop');
+  } catch(e) {
+    $('scanProgress').textContent = 'Ошибка: ' + e.message;
+  }
+  $('scanStartBtn').disabled = false;
+  $('scanStopBtn').disabled = true;
+}
+
+async function pollRegisterScan(){
+  try {
+    const d = await get('/api/diagnostic/scan');
+    const pct = d.total_registers ? Math.round(d.current_index * 100 / d.total_registers) : 0;
+    $('scanProgress').textContent = d.current_index + ' / ' + d.total_registers + ' (' + pct + '%)';
+    $('scanOk').textContent = d.success_count;
+    $('scanFail').textContent = d.fail_count;
+    
+    // Update table with new results
+    const tbody = $('scanTable');
+    for (const r of d.results) {
+      const id = 'scan-row-' + r.addr_dec;
+      let row = document.getElementById(id);
+      if (!row) {
+        row = document.createElement('tr');
+        row.id = id;
+        row.style.borderBottom = '1px solid #ffffff0d';
+        tbody.appendChild(row);
+      }
+      if (r.success) {
+        row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
+          '<td style="padding:6px">' + r.name + '</td>' +
+          '<td style="padding:6px">Raw: ' + r.raw + (r.raw_values ? ' [' + r.raw_values.join(',') + ']' : '') + '</td>' +
+          '<td style="padding:6px"><b>' + (r.value !== undefined ? r.value.toFixed(3) : '—') + '</b> ' + (r.unit || '') + '</td>' +
+          '<td style="padding:6px"><span class="statuspill ok">OK</span></td>';
+      } else {
+        row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
+          '<td style="padding:6px">' + r.name + '</td>' +
+          '<td style="padding:6px">—</td>' +
+          '<td style="padding:6px">—</td>' +
+          '<td style="padding:6px"><span class="statuspill bad">' + (r.error || 'FAIL') + '</span></td>';
+      }
+    }
+    
+    if (!d.running) {
+      if (scanPollTimer) { clearInterval(scanPollTimer); scanPollTimer = null; }
+      $('scanStartBtn').disabled = false;
+      $('scanStopBtn').disabled = true;
+      $('scanProgress').textContent += d.stop_requested ? ' (остановлено)' : ' (завершено)';
+    }
+  } catch(e) {
+    // Ignore polling errors
+  }
+}
+
 function refreshAllSafe(){refreshAll()}
 if(location.hash==='#settings')go('wifi');else if(location.hash==='#diagnostics')go('diagnostics');else if(location.hash==='#firmware')go('firmware');else if(['wifi','inverter','transport','server','polling','security','cloud','board'].includes(location.hash.slice(1)))go(location.hash.slice(1));refreshAll();setInterval(refreshAll,10000);setInterval(()=>{if($('page-cloud').classList.contains('active'))refreshCloudStatus()},5000);setInterval(()=>{const t=new Date().toLocaleString();$('localClock').textContent=t;if($('localClockBoard'))$('localClockBoard').textContent=t},1000);
 </script></body></html>

@@ -1,0 +1,222 @@
+#include "RegisterScanner.h"
+#include <Arduino.h>
+
+RegisterScanner registerScanner;
+
+extern SemaphoreHandle_t transportMutex;
+
+// Extended register map from modbus-registers/data/registers.json (LP1 + LP3)
+const RegisterScanner::ExtReg RegisterScanner::EXTENDED_REGISTERS[] = {
+  // LP1 registers (0-330)
+  {0x0000, "reserved_0", "UINT16", 1, "", 1},
+  {0x0001, "reserved_1", "UINT16", 1, "", 1},
+  {0x0002, "reserved_2", "UINT16", 1, "", 1},
+  {0x0003, "serial", "ASCII_U16", 1, "", 5},
+  {0x003B, "status", "UINT16", 1, "", 1},
+  {0x004F, "grid_freq_hz", "UINT16", 0.01, "Hz", 1},
+  {0x0050, "deep_sleep_DANGER", "UINT16", 1, "", 1},
+  {0x005A, "dc_temp_c", "INT16", 0.1, "°C", 1},
+  {0x005B, "ac_temp_c", "INT16", 0.1, "°C", 1},
+  {0x0060, "pv_total_kwh", "UINT32", 0.1, "kWh", 2},
+  {0x006C, "pv_today_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x006D, "pv1_v", "UINT16", 0.1, "V", 1},
+  {0x006E, "pv1_a", "UINT16", 0.1, "A", 1},
+  {0x006F, "pv2_v", "UINT16", 0.1, "V", 1},
+  {0x0070, "pv2_a", "UINT16", 0.1, "A", 1},
+  {0x0096, "grid_voltage_v", "UINT16", 0.1, "V", 1},
+  {0x009C, "load_voltage_v", "UINT16", 0.1, "V", 1},
+  {0x00A9, "grid_power_w", "INT16", 1, "W", 1},
+  {0x00AC, "ct_power_w", "INT16", 1, "W", 1},
+  {0x00AF, "inverter_power_w", "INT16", 1, "W", 1},
+  {0x00B2, "load_power_w", "INT16", 1, "W", 1},
+  {0x00B6, "battery_temp_c", "UINT16", 0.1, "°C", 1},
+  {0x00B7, "battery_voltage_v", "UINT16", 0.01, "V", 1},
+  {0x00B8, "battery_soc", "UINT16", 1, "%", 1},
+  {0x00BA, "pv1_w", "UINT16", 1, "W", 1},
+  {0x00BB, "pv2_w", "UINT16", 1, "W", 1},
+  {0x00BD, "battery_status", "UINT16", 1, "", 1},
+  {0x00BE, "battery_power_w", "INT16", 1, "W", 1},
+  {0x00BF, "battery_current_a", "INT16", 1, "A", 1},
+  {0x00C2, "grid_relay", "BIT", 1, "", 1},
+  {0x0046, "today_charge_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x0047, "today_discharge_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x0048, "total_charge_kwh", "UINT32", 0.1, "kWh", 2},
+  {0x004A, "total_discharge_kwh", "UINT32", 0.1, "kWh", 2},
+  {0x004C, "today_import_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x004D, "today_export_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x004E, "total_import_kwh", "UINT32", 0.1, "kWh", 2},
+  {0x0051, "total_export_kwh", "UINT32", 0.1, "kWh", 2},
+  {0x0054, "load_today_kwh", "UINT16", 0.1, "kWh", 1},
+  {0x0065, "alarm_mask", "UINT32", 1, "bitmask", 2},
+  {0x0067, "fault_mask", "UINT64", 1, "bitmask", 4},
+  {0x00CE, "zero_export_w", "UINT16", 1, "W", 1},
+  {0x00D2, "max_charge_a", "UINT16", 1, "A", 1},
+  {0x00D3, "max_discharge_a", "UINT16", 1, "A", 1},
+  {0x00D9, "shutdown_soc", "UINT16", 1, "%", 1},
+  {0x00DA, "restart_soc", "UINT16", 1, "%", 1},
+  {0x00DB, "low_soc", "UINT16", 1, "%", 1},
+  {0x00E5, "grid_charge_start_soc", "UINT16", 1, "%", 1},
+  {0x00E6, "grid_charge_a", "UINT16", 1, "A", 1},
+  {0x00E7, "generator_charge", "UINT16", 1, "", 1},
+  {0x00E8, "grid_charge", "UINT16", 1, "", 1},
+  {0x00F3, "energy_pattern", "UINT16", 1, "", 1},
+  {0x00F4, "work_mode", "UINT16", 1, "", 1},
+  {0x00F5, "max_sell_w", "UINT16", 1, "W", 1},
+  {0x00F8, "tou_enabled", "BIT", 1, "", 1},
+  {0x0118, "grid_peak_shaving", "UINT16", 1, "", 1},
+  {0x0125, "grid_peak_shaving_power", "UINT16", 1, "W", 1},
+  {0x0128, "battery_rated_voltage", "UINT16", 1, "V", 1},
+  {0x0129, "battery_rated_capacity", "UINT16", 1, "Ah", 1},
+  {0x012A, "battery_max_voltage", "UINT16", 1, "V", 1},
+  {0x012B, "battery_min_voltage", "UINT16", 1, "V", 1},
+  
+  // LP3 registers (300-700+)
+  {0x024B, "battery_voltage_v_lp3", "UINT16", 0.01, "V", 1},
+  {0x024C, "battery_soc_lp3", "UINT16", 1, "%", 1},
+  {0x024E, "battery_power_w_lp3", "INT16", 1, "W", 1},
+  {0x024F, "battery_current_a_lp3", "INT16", 0.01, "A", 1},
+  {0x0256, "grid_l1_v", "UINT16", 0.1, "V", 1},
+  {0x0257, "grid_l2_v", "UINT16", 0.1, "V", 1},
+  {0x0258, "grid_l3_v", "UINT16", 0.1, "V", 1},
+  {0x0261, "grid_freq_hz_lp3", "UINT16", 0.01, "Hz", 1},
+  {0x0268, "ct_l1_w", "INT16", 1, "W", 1},
+  {0x0269, "ct_l2_w", "INT16", 1, "W", 1},
+  {0x026A, "ct_l3_w", "INT16", 1, "W", 1},
+  {0x026B, "ct_total_w", "INT16", 1, "W", 1},
+  {0x026E, "grid_l1_w", "INT16", 1, "W", 1},
+  {0x026F, "grid_l2_w", "INT16", 1, "W", 1},
+  {0x0270, "grid_l3_w", "INT16", 1, "W", 1},
+  {0x0271, "grid_total_w", "INT16", 1, "W", 1},
+  {0x0284, "load_l1_v", "UINT16", 0.1, "V", 1},
+  {0x0285, "load_l2_v", "UINT16", 0.1, "V", 1},
+  {0x0286, "load_l3_v", "UINT16", 0.1, "V", 1},
+  {0x028A, "load_l1_w", "INT16", 1, "W", 1},
+  {0x028B, "load_l2_w", "INT16", 1, "W", 1},
+  {0x028C, "load_l3_w", "INT16", 1, "W", 1},
+  {0x028D, "load_total_w", "INT16", 1, "W", 1},
+  {0x0298, "gen_l1_w", "INT16", 1, "W", 1},
+  {0x0299, "gen_l2_w", "INT16", 1, "W", 1},
+  {0x029A, "gen_l3_w", "INT16", 1, "W", 1},
+  {0x029B, "gen_total_w", "INT16", 1, "W", 1},
+  {0x02A0, "pv1_w_lp3", "UINT16", 1, "W", 1},
+  {0x02A1, "pv2_w_lp3", "UINT16", 1, "W", 1},
+  {0x02A2, "pv3_w_lp3", "UINT16", 1, "W", 1},
+  {0x02A3, "pv4_w_lp3", "UINT16", 1, "W", 1},
+  {0x02A4, "pv1_v_lp3", "UINT16", 0.1, "V", 1},
+  {0x02A5, "pv1_a_lp3", "UINT16", 0.1, "A", 1},
+  {0x02A6, "pv2_v_lp3", "UINT16", 0.1, "V", 1},
+  {0x02A7, "pv2_a_lp3", "UINT16", 0.1, "A", 1},
+  {0x02A8, "pv3_v_lp3", "UINT16", 0.1, "V", 1},
+  {0x02A9, "pv3_a_lp3", "UINT16", 0.1, "A", 1},
+  {0x02AA, "pv4_v_lp3", "UINT16", 0.1, "V", 1},
+  {0x02AB, "pv4_a_lp3", "UINT16", 0.1, "A", 1},
+};
+
+constexpr size_t RegisterScanner::EXTENDED_COUNT;
+
+void RegisterScanner::begin(IModbusTransport* t) {
+  transport = t;
+}
+
+void RegisterScanner::start() {
+  if (state.running) return;
+  state.running = true;
+  state.stopRequested = false;
+  state.currentIndex = 0;
+  state.totalRegisters = EXTENDED_COUNT;
+  state.successCount = 0;
+  state.failCount = 0;
+  Serial.println("RegisterScanner: started");
+}
+
+void RegisterScanner::stop() {
+  state.stopRequested = true;
+}
+
+void RegisterScanner::loop() {
+  if (!state.running || state.currentIndex >= state.totalRegisters) {
+    if (state.running) {
+      state.running = false;
+      Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", 
+                    (unsigned)state.successCount, (unsigned)state.failCount);
+    }
+    return;
+  }
+  
+  if (state.stopRequested) {
+    state.running = false;
+    Serial.println("RegisterScanner: stopped by user");
+    return;
+  }
+  
+  const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
+  RegScanResult& result = state.results[state.currentIndex];
+  
+  scanRegister(reg, result);
+  
+  if (result.success) state.successCount++;
+  else state.failCount++;
+  
+  state.currentIndex++;
+  
+  // Small delay between registers to not overwhelm the inverter
+  vTaskDelay(pdMS_TO_TICKS(50));
+}
+
+void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
+  result.addr = reg.addr;
+  result.name = reg.name;
+  result.unit = reg.unit;
+  result.count = reg.count;
+  result.timestamp = millis();
+  result.success = false;
+  result.scaledValue = NAN;
+  memset(result.rawValue, 0, sizeof(result.rawValue));
+  result.error = "";
+  
+  if (!transport || !transport->isConnected()) {
+    result.error = "Transport not connected";
+    return;
+  }
+  
+  // Take transport mutex
+  if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(2000)) != pdTRUE) {
+    result.error = "Mutex timeout";
+    return;
+  }
+  
+  bool ok = transport->readHoldingRegisters(reg.addr, reg.count, result.rawValue, 8);
+  
+  xSemaphoreGive(transportMutex);
+  
+  if (!ok) {
+    result.error = "Modbus read failed";
+    return;
+  }
+  
+  result.success = true;
+  result.scaledValue = decodeValue(reg, result.rawValue);
+}
+
+float RegisterScanner::decodeValue(const ExtReg& reg, const uint16_t* raw) {
+  if (strcmp(reg.type, "UINT16") == 0) {
+    return raw[0] * reg.scale;
+  } else if (strcmp(reg.type, "INT16") == 0) {
+    return (int16_t)raw[0] * reg.scale;
+  } else if (strcmp(reg.type, "UINT32") == 0) {
+    uint32_t val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    return val * reg.scale;
+  } else if (strcmp(reg.type, "UINT64") == 0) {
+    uint64_t val = (static_cast<uint64_t>(raw[0]) << 48) |
+                   (static_cast<uint64_t>(raw[1]) << 32) |
+                   (static_cast<uint64_t>(raw[2]) << 16) |
+                   raw[3];
+    return static_cast<float>(val) * reg.scale;
+  } else if (strcmp(reg.type, "ASCII_U16") == 0) {
+    // Return first char as float for display purposes
+    return raw[0];
+  } else if (strcmp(reg.type, "BIT") == 0) {
+    return raw[0] & 0x01;
+  }
+  return NAN;
+}

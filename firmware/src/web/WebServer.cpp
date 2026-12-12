@@ -12,6 +12,7 @@
 #include "../../include/LoggerDiscoveryPolicy.h"
 #include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
+#include "../diag/RegisterScanner.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
@@ -374,6 +375,9 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
+  server.on("/api/diagnostic/scan", HTTP_GET, [this]() { handleApiDiagnosticScan(); });
+  server.on("/api/diagnostic/scan/start", HTTP_POST, [this]() { handleApiDiagnosticScanStart(); });
+  server.on("/api/diagnostic/scan/stop", HTTP_POST, [this]() { handleApiDiagnosticScanStop(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
   server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
@@ -1454,4 +1458,93 @@ void WebServerManager::handleApiRegisters() {
   String out;
   serializeJson(doc, out);
   server.send(200, "application/json", out);
+}
+
+// Diagnostic register scanner API handlers
+void WebServerManager::handleApiDiagnosticScan() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  
+  DynamicJsonDocument doc(16384);
+  doc["running"] = state.running;
+  doc["stop_requested"] = state.stopRequested;
+  doc["current_index"] = state.currentIndex;
+  doc["total_registers"] = state.totalRegisters;
+  doc["success_count"] = state.successCount;
+  doc["fail_count"] = state.failCount;
+  
+  JsonArray results = doc.createNestedArray("results");
+  for (size_t i = 0; i < state.currentIndex; i++) {
+    const auto& r = state.results[i];
+    JsonObject o = results.createNestedObject();
+    o["addr"] = String(r.addr, HEX);
+    o["addr_dec"] = r.addr;
+    o["name"] = r.name;
+    o["success"] = r.success;
+    if (r.success) {
+      o["raw"] = r.rawValue[0];
+      if (r.count > 1) {
+        JsonArray rawArr = o.createNestedArray("raw_values");
+        for (uint8_t j = 0; j < r.count; j++) {
+          rawArr.add(r.rawValue[j]);
+        }
+      }
+      if (!isnan(r.scaledValue)) {
+        o["value"] = r.scaledValue;
+      }
+      if (r.unit && r.unit[0]) o["unit"] = r.unit;
+    } else {
+      o["error"] = r.error;
+    }
+    o["timestamp"] = r.timestamp;
+  }
+  
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+void WebServerManager::handleApiDiagnosticScanStart() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  extern IModbusTransport* getCurrentTransport();
+  
+  IModbusTransport* transport = getCurrentTransport();
+  if (!transport || !transport->isConnected()) {
+    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    return;
+  }
+  
+  registerScanner.begin(transport);
+  registerScanner.start();
+  
+  server.send(200, "application/json", "{\"started\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticScanStop() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  registerScanner.stop();
+  
+  server.send(200, "application/json", "{\"stopped\":true}");
 }
