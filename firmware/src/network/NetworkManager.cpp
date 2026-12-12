@@ -209,7 +209,7 @@ void NetworkManager::loadCACert() {
 }
 
 void NetworkManager::connectMQTT() {
-  if (!wifiConnected) return;
+  if (!wifiConnected || tlsSessionActiveExclusive) return;
   
   const String mqttServer = config.getMqttServer();
   const uint16_t mqttPort = config.getMqttPort();
@@ -428,24 +428,27 @@ bool NetworkManager::beginExclusiveTlsSession(String& reason) {
     tlsAdmissionError = reason;
     return false;
   }
-  const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-  if (!tls_admission::canStart(largest)) {
-    reason = "TLS refused: largest free heap block below 48 KB";
-    tlsAdmissionError = reason;
-    xSemaphoreGive(tlsSessionMutex);
-    return false;
-  }
-  tlsAdmissionError = "";
-  // Close persistent MQTT TLS before constructing another TLS client.
-  if (mqttConnected) {
+  tlsSessionActiveExclusive = true;
+  // Close persistent MQTT TLS first so its socket and session memory are released.
+  if (mqttConnected && config.getMqttUseTls()) {
     mqttClient.disconnect();
     wifiClient.stop();
     mqttConnected = false;
   }
+  const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  if (!tls_admission::canStart(largest)) {
+    reason = "TLS refused: largest free heap block below 48 KB";
+    tlsAdmissionError = reason;
+    tlsSessionActiveExclusive = false;
+    xSemaphoreGive(tlsSessionMutex);
+    return false;
+  }
+  tlsAdmissionError = "";
   return true;
 }
 
 void NetworkManager::endExclusiveTlsSession() {
+  tlsSessionActiveExclusive = false;
   if (tlsSessionMutex) xSemaphoreGive(tlsSessionMutex);
 }
 
