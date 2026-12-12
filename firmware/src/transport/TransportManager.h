@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../include/BuildFeatures.h"
 #include "IModbusTransport.h"
 #include "BleWibleTransport.h"
 #include "SolarmanV5Transport.h"
@@ -18,8 +19,10 @@ private:
   SolarmanV5Transport* solarmanTransport = nullptr;
   Rs485Transport* rs485Transport = nullptr;
   
-  // HardwareSerial for RS-485
+  // HardwareSerial is not instantiated in builds without RS-485.
+#if DEYE_ENABLE_RS485
   HardwareSerial rs485Serial;
+#endif
   
   // Last error
   String lastError;
