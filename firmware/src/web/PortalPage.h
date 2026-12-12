@@ -40,7 +40,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px so
 <div class="card span6"><div class="cardhead"><h3>Опрос и настройки</h3></div><div class="row"><div><strong>Обновить настройки инвертора</strong><small>Запросить чтение поддерживаемых параметров</small></div><button class="btn primary" onclick="refreshSettings()">Запросить</button></div><pre id="settingsresult" style="margin-top:12px">Статус запроса появится здесь.</pre></div>
 <div class="card span6"><div class="cardhead"><h3>Поиск логгера</h3></div><div class="row"><div><strong>Автопоиск Solarman V5</strong><small>Поиск по локальной сети с проверкой SN</small></div><button class="btn primary" onclick="discover()">Начать</button></div><div class="row"><div><strong>Отменить поиск</strong><small>Остановить текущую задачу поиска</small></div><button class="btn" onclick="cancelDiscovery()">Отменить</button></div><pre id="discoverresult" style="margin-top:12px">Состояние поиска не загружено.</pre></div>
 </div></section>
-<section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика и журнал</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p><div class="actions" style="margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button><button class="btn" onclick="loadJournal()">Журнал записи</button></div><div class="grid"><div class="card span6"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div><div class="card span6"><div class="cardhead"><h3>Журнал операций записи</h3><span class="hint">LittleFS, до 64 событий</span></div><pre id="journal">Запросите журнал.</pre></div></div></section>
+<section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика и журнал</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p><div class="actions" style="margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button><button class="btn" onclick="loadJournal()">Журнал записи</button><button class="btn primary" id="exportDiagBtn" onclick="exportDiagnosticBundle()">Скачать диагностический пакет</button></div><div class="grid"><div class="card span6"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div><div class="card span6"><div class="cardhead"><h3>Журнал операций записи</h3><span class="hint">LittleFS, до 64 событий</span></div><pre id="journal">Запросите журнал.</pre></div></div></section>
 <section class="page" id="page-firmware"><h2 class="sectiontitle">Прошивка и восстановление</h2><p class="sectiondesc">Обновление прошивки и ручное переключение между OTA-разделами.</p><div class="notice">Не отключайте питание во время обновления. Переключение раздела перезагрузит устройство.</div><div class="grid"><div class="card span12"><div class="cardhead"><h3>Загрузка прошивки</h3><span class="hint">OTA · основной / аварийный слот</span></div><div class="metricline"><span>Свободное место</span><b id="otafree">—</b></div>
 <form id="otaForm"><div class="field"><label for="otaFile">Файл прошивки (.bin)</label><input id="otaFile" type="file" accept=".bin,application/octet-stream" required></div>
 <progress id="otaProgress" class="progress" max="100" value="0"></progress>
@@ -85,6 +85,39 @@ function drawHistory(history){const c=$('trend');if(!c)return;const ctx=c.getCon
 window.addEventListener('resize',()=>{get('/api/history?points=120').then(drawHistory).catch(()=>{})});
 async function loadDiagnostics(){try{const d=await get('/status');statusData=d;$('diagjson').textContent=JSON.stringify(d,null,2);$('diagstate').textContent=d.transport_connected?'Транспорт подключён':'Нет связи';$('diagstate').className='statuspill '+(d.transport_connected?'ok':'warn');await loadJournal()}catch(e){$('diagjson').textContent=e.message}}
 async function loadJournal(){try{$('journal').textContent=JSON.stringify(await get('/api/writes'),null,2)}catch(e){$('journal').textContent=e.message}}
+async function exportDiagnosticBundle(){
+ const btn=$('exportDiagBtn');if(btn)btn.disabled=true;
+ const endpoints={
+  system_status:'/status',
+  board_system:'/api/system',
+  live_telemetry:'/api/live',
+  telemetry_history:'/api/history?points=120',
+  logger_discovery:'/api/discover',
+  write_operation_journal:'/api/writes',
+  ota_slots:'/ota/status',
+  cloud_connection:'/api/cloud/status'
+ };
+ const collected={},errors={};
+ await Promise.all(Object.entries(endpoints).map(async ([key,url])=>{
+  try{collected[key]=await get(url)}catch(e){errors[key]=String(e&&e.message||e)}
+ }));
+ const bundle={
+  format:'deye-hub-diagnostic-bundle',
+  schema_version:1,
+  created_at:new Date().toISOString(),
+  device_address:location.origin,
+  firmware_version:collected.system_status?.fw_version||null,
+  note:'Секреты конфигурации и пароли не включаются. Это структурированный диагностический пакет из API устройства, а не полный сырой UART/Serial console log.',
+  collected,
+  errors
+ };
+ const blob=new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ a.href=url;a.download='deye-hub-diagnostics-'+stamp+'.json';
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ if(btn)btn.disabled=false;
+}
 async function loadDeviceConfig(){try{const c=await get('/api/config');const transport=$('cfg_transport_mode');if(transport){const ble=transport.querySelector('option[value="0"]'),rs485=transport.querySelector('option[value="2"]');if(ble)ble.hidden=c.ble_available===false;if(rs485)rs485.hidden=c.rs485_available===false;}const f=$('deviceConfigForm');for(const [k,v] of Object.entries(c)){const e=f.elements.namedItem(k);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else if(k==='inverter_sn')e.value=v?String(v):'';else e.value=v??'';}document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Конфигурация загружена. Пароли не передаются в браузер.');}catch(e){document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Ошибка загрузки: '+e.message)}}
 $('deviceConfigForm').addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter||document.querySelector('.cfg-save'),status=document.querySelector('.cfg-status');btn.disabled=true;status.textContent='Сохранение…';try{const fd=new FormData(e.target);if(!fd.get('wifi_password'))fd.delete('wifi_password');fd.set('format','json');const r=await fetch('/save?format=json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(fd).toString()});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||('HTTP '+r.status));document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Сохранено. Устройство перезагружается…');}catch(err){document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Ошибка сохранения: '+err.message);btn.disabled=false}});
 async function refreshSettings(){try{$('settingsresult').textContent=JSON.stringify(await post('/api/settings/refresh'),null,2)}catch(e){$('settingsresult').textContent=e.message}}
