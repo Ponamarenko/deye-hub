@@ -5,6 +5,8 @@
 #include <WiFiClientSecure.h>
 #include <LittleFS.h>
 #include <ESPmDNS.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <ArduinoJson.h>
 #include "../config/ConfigManager.h"
 #include "TlsAdmissionPolicy.h"
