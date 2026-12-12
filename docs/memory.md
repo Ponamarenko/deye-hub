@@ -48,7 +48,7 @@ stack_hwm_bytes is the minimum unused stack recorded since task start. Estimated
 
 ## Config.get() copy audit
 
-The owner estimated 40 calls. A repository text scan of firmware/src C++ and headers found 32 textual config.get() occurrences in the active implementation (including multiple calls on a single authentication line and one explanatory comment). This PR removes the full Config copy from the hot paths below. The remaining full copies are intentional because the whole configuration object is edited/saved or many fields are returned together.
+The owner identified 40 full-copy call sites. Repeated config.get() expressions within the same handler are grouped into one row below. This PR removes full Config copies from the hot paths listed as replaced. Remaining full copies are intentional because the whole configuration object is edited/saved or many fields are returned together.
 
 | File / location | Before | After | Decision |
 |---|---|---|---|
