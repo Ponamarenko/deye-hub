@@ -30,6 +30,7 @@
 #include "ota/OtaClient.h"
 #include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
+#include "diag/MemoryDiagnostics.h"
 #include "web/WebServer.h"
 #include "version.h"
 
@@ -82,7 +83,7 @@ static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
 struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
-static TaskHandle_t autoConfigTaskHandle = nullptr;
+TaskHandle_t autoConfigTaskHandle = nullptr;
 
 // Command structure for inter-task communication (queued by value: no heap).
 struct InverterCommand {
@@ -145,6 +146,8 @@ static void rejectPendingOta(const char* reason) {
 void setup() {
   Serial.begin(115200);
   delay(500);
+  deyeLogMemoryStage("setup_start");
+  deyeRunMemoryProbe();
   
   Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
   Serial.printf("Chip ID: %08X\n", (uint32_t)(ESP.getEfuseMac() >> 32));
@@ -289,6 +292,7 @@ void setup() {
   // Initialize NetworkManager (may block briefly while trying STA)
   Serial.printf("setup: before network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.begin();
+  if (WiFi.isConnected()) deyeLogMemoryStage("after_wifi");
   fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
