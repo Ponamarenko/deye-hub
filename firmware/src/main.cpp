@@ -20,6 +20,7 @@
 #include "protocol/HistoryBuffer.h"
 #include "protocol/SettingsCache.h"
 #include "protocol/WriteGuard.h"
+#include "protocol/WriterTaskPolicy.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
 #include "../include/AutoConfigPolicy.h"
@@ -63,6 +64,8 @@ static volatile bool pollerTaskStarted = false;
 static volatile bool networkTaskStarted = false;
 static volatile bool webTaskStarted = false;
 static volatile bool writerTaskStarted = false;
+static volatile bool writerTaskStopRequested = false;
+static volatile bool writerTaskExited = false;
 static volatile bool watchdogTaskStarted = false;
 
 // Queues
@@ -308,16 +311,21 @@ void setup() {
   const BaseType_t webCreate = xTaskCreatePinnedToCore(
     webTask, "WebServer", 16384, NULL, 4, &webTaskHandle, 1
   );
-  const BaseType_t writerCreate = xTaskCreatePinnedToCore(
-    writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
-  );
+  BaseType_t writerCreate = pdPASS;
+  if (writer_task_policy::shouldRun(config.writesEnabled())) {
+    writerCreate = xTaskCreatePinnedToCore(
+      writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
+    );
+  } else {
+    writerTaskStarted = true; // intentionally omitted while writes are disabled
+  }
   const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
 
   if (pollerCreate != pdPASS || networkCreate != pdPASS || webCreate != pdPASS ||
       writerCreate != pdPASS || watchdogCreate != pdPASS || !pollerTaskHandle ||
-      !networkTaskHandle || !webTaskHandle || !writerTaskHandle || !watchdogTaskHandle) {
+      !networkTaskHandle || !webTaskHandle || (writer_task_policy::shouldRun(config.writesEnabled()) && !writerTaskHandle) || !watchdogTaskHandle) {
     Serial.println("ERROR: one or more critical FreeRTOS tasks could not be created");
     rejectPendingOta("critical FreeRTOS task creation failed");
     while (1) delay(1000);
@@ -356,6 +364,30 @@ void loop() {
 
   // ArduinoOTA (espota) needs handle() from a loop; web OTA lives in WebServer
   ArduinoOTA.handle();
+  // Create/stop the 8 KB writer only when the current safety flags allow writes.
+  if (writerTaskExited) {
+    writerTaskHandle = nullptr;
+    writerTaskExited = false;
+    writerTaskStopRequested = false;
+    writerTaskStarted = false;
+  }
+  if (writer_task_policy::shouldRun(config.writesEnabled())) {
+    if (!writerTaskHandle) {
+      writerTaskStopRequested = false;
+      const BaseType_t created = xTaskCreatePinnedToCore(
+        writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0);
+      if (created == pdPASS && writerTaskHandle) {
+        esp_task_wdt_add(writerTaskHandle);
+      } else {
+        writerTaskHandle = nullptr;
+        Serial.println("Writer task creation failed while writes were enabled");
+      }
+    }
+  } else if (writerTaskHandle) {
+    writerTaskStopRequested = true;
+  } else {
+    writerTaskStarted = true;
+  }
   // Main loop just feeds watchdog
   esp_task_wdt_reset();
   vTaskDelay(pdMS_TO_TICKS(100));
@@ -452,6 +484,35 @@ void pollerTask(void* pvParameters) {
       }
       deyeProtocol->setTransport(transport.getTransport());
       Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
+    }
+
+    if (!writerTaskHandle && commandQueue) {
+      InverterCommand queued = {};
+      if (xQueueReceive(commandQueue, &queued, 0) == pdPASS) {
+        CommandAck ack = {};
+        strncpy(ack.cmd_id, queued.cmd_id, sizeof(ack.cmd_id) - 1);
+        ack.addr = queued.addr;
+        ack.value = queued.value;
+        if (queued.type != InverterCommand::CMD_READ_SETTINGS) {
+          ack.ok = false;
+          strncpy(ack.error, "Writes disabled; writer task is not running", sizeof(ack.error) - 1);
+        } else if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          StaticJsonDocument<1024> settings;
+          ack.ok = deyeProtocol && deyeProtocol->readSettings(settings);
+          if (ack.ok) {
+            String settingsStr;
+            serializeJson(settings["settings"], settingsStr);
+            SettingsCache::set(settingsStr);
+          } else if (deyeProtocol) {
+            strncpy(ack.error, deyeProtocol->getLastError(), sizeof(ack.error) - 1);
+          }
+          xSemaphoreGive(transportMutex);
+        } else {
+          ack.ok = false;
+          strncpy(ack.error, "Transport busy", sizeof(ack.error) - 1);
+        }
+        if (xQueueSend(ackQueue, &ack, 0) != pdPASS) Serial.println("Ack queue full, result dropped");
+      }
     }
 
     // Periodic telemetry polling
@@ -751,7 +812,7 @@ void writerTask(void* pvParameters) {
   Serial.println("Writer task started on core " + String(xPortGetCoreID()));
   InverterCommand cmd;
 
-  while (true) {
+  while (!writerTaskStopRequested) {
     esp_task_wdt_reset();
     if (xQueueReceive(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) continue;
 
@@ -760,7 +821,10 @@ void writerTask(void* pvParameters) {
     ack.addr = cmd.addr;
     ack.value = cmd.value;
 
-    if (!transport.isConnected() || !deyeProtocol) {
+    if (cmd.type != InverterCommand::CMD_READ_SETTINGS && !config.writesEnabled()) {
+      ack.ok = false;
+      strncpy(ack.error, "Writes disabled", sizeof(ack.error) - 1);
+    } else if (!transport.isConnected() || !deyeProtocol) {
       ack.ok = false;
       strncpy(ack.error, "Transport not connected", sizeof(ack.error) - 1);
     } else if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000)) != pdTRUE) {
@@ -780,6 +844,10 @@ void writerTask(void* pvParameters) {
       Serial.println("Ack queue full, result dropped");
     }
   }
+  writerTaskStarted = false;
+  writerTaskExited = true;
+  esp_task_wdt_delete(NULL);
+  vTaskDelete(nullptr);
 }
 
 // ============================================================================
