@@ -1,3 +1,15 @@
+# Deye Hub firmware v1.4.34
+
+- В раздел «Диагностика» добавлена кнопка «Скачать диагностический пакет».
+- Пакет JSON собирает доступные API-сведения о системе, памяти/плате, телеметрии и её истории, транспорте и поиске логгера, журнале операций, OTA-разделах и состоянии Cloud/MQTT.
+- Недоступность отдельных endpoint фиксируется отдельно; остальные диагностические данные сохраняются.
+- Пароли и секреты конфигурации не включаются.
+- Это структурированный API-отчёт; полный сырой Serial/UART-журнал платы пока не включён.
+- Сохранены read_only и WriteGuard. Новые команды записи в инвертор не добавлялись.
+- Физическая проверка на ESP32-S3, LSW5 и инверторе не выполнялась.
+
+---
+
 # Unreleased — memory and footprint optimization
 
 - Added a CI size report comparing main baseline, debug candidate and lean candidate, including PlatformIO RAM/Flash, ELF sections, top symbols and ESP32-S3 sdkconfig macros.
