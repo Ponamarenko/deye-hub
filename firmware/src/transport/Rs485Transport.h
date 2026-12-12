@@ -1,7 +1,9 @@
 #pragma once
-
+#include "../../include/BuildFeatures.h"
 #include "IModbusTransport.h"
 #include <HardwareSerial.h>
+
+#if DEYE_ENABLE_RS485
 
 class Rs485Transport : public IModbusTransport {
 private:
@@ -43,3 +45,24 @@ public:
   void setSlaveID(uint8_t id) { slaveID = id; }
   void setDEPin(int pin) { dePin = pin; if (pin >= 0) pinMode(pin, OUTPUT); }
 };
+#else
+class Rs485Transport {
+public:
+  Rs485Transport(HardwareSerial&, int = -1) {}
+  ~Rs485Transport() {}
+  bool connect() { return false; }
+  void disconnect() {}
+  bool isConnected() const { return false; }
+  const char* getTransportName() const { return "RS-485 (не входит в эту сборку)"; }
+  bool readHoldingRegisters(uint16_t, uint16_t, uint16_t*, uint16_t = 64) { return false; }
+  bool writeMultipleRegisters(uint16_t, const uint16_t*, uint16_t) { return false; }
+  const char* getLastError() const { return "RS-485 не входит в эту сборку"; }
+  void setTimeout(uint32_t) {}
+  uint32_t getTimeout() const { return 0; }
+  void setReadOnly(bool) {}
+  bool getReadOnly() const { return true; }
+  void setBaudRate(uint32_t) {}
+  void setSlaveID(uint8_t) {}
+  void setDEPin(int) {}
+};
+#endif
