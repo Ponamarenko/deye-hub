@@ -63,6 +63,8 @@ object LocalProbe {
 
             override fun onDiscoveryStarted(serviceType: String?) { }
 
+            override fun onDiscoveryStopped(serviceType: String?) { }
+
             override fun onServiceFound(service: NsdServiceInfo?) {
                 val info = service ?: return
                 val name = info.serviceName ?: return
