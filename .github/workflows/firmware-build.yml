@@ -39,6 +39,9 @@ jobs:
       - name: Build current ESP32-S3 firmware
         working-directory: firmware
         run: pio run -e esp32-s3-supermini 2>&1 | tee /tmp/deye-candidate-build.log
+      - name: Build lean ESP32-S3 firmware
+        working-directory: firmware
+        run: pio run -e esp32-s3-supermini-lean 2>&1 | tee /tmp/deye-lean-build.log
       - name: Capture firmware memory baseline and candidate sizes
         shell: bash
         run: |
@@ -55,7 +58,7 @@ jobs:
           grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
           SIZE=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-size' -print -quit)
           NM=$(find "$HOME/.platformio/packages" -type f -name 'xtensa-esp32s3-elf-nm' -print -quit)
-          for item in "BASELINE:/tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini"; do
+          for item in "BASELINE:/tmp/deye-memory-baseline/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE_DEBUG:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini" "CANDIDATE_LEAN:$GITHUB_WORKSPACE/firmware/.pio/build/esp32-s3-supermini-lean"; do
             label="${item%%:*}"; dir="${item#*:}"
             ELF=$(find "$dir" -maxdepth 1 -name '*.elf' -print -quit)
             echo "=== $label ELF SECTIONS ===" | tee -a "$REPORT"
@@ -71,6 +74,8 @@ jobs:
           grep -E "RAM:|Flash:" /tmp/deye-baseline-build.log | tee -a "$REPORT" || true
           echo "=== CANDIDATE BUILD SUMMARY ===" | tee -a "$REPORT"
           grep -E "RAM:|Flash:" /tmp/deye-candidate-build.log | tee -a "$REPORT" || true
+          echo "=== LEAN BUILD SUMMARY ===" | tee -a "$REPORT"
+          grep -E "RAM:|Flash:" /tmp/deye-lean-build.log | tee -a "$REPORT" || true
           echo "=== SDK CONFIG (ESP32-S3) ===" | tee -a "$REPORT"
           SDK_H=$(find "$HOME/.platformio/packages" -type f -name sdkconfig.h -path '*esp32s3*' -print -quit)
           if [ -n "$SDK_H" ]; then
@@ -149,6 +154,14 @@ jobs:
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
       - name: Validate host TCP scanner script
         run: python -m py_compile tools/scan8899.py
+      - name: Upload lean firmware build artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deye-hub-esp32-s3-lean-${{ github.sha }}
+          path: firmware/.pio/build/esp32-s3-supermini-lean/firmware.bin
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload firmware build artifact
         if: success()
         uses: actions/upload-artifact@v4
