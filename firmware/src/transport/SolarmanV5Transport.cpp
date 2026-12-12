@@ -347,7 +347,14 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       }
     }
     if (!received) {
-      if (!connected || wireMode == WireMode::UNKNOWN) return false;
+      // A completed timeout means this TCP session did not deliver a usable
+      // Modbus response. Keep the socket alive only while UNKNOWN mode still
+      // has its V5->raw fallback budget; after the final attempt force a fresh
+      // TCP session instead of reporting a stale "connected" transport.
+      if (!connected || wireMode == WireMode::UNKNOWN || attempt + 1 >= 3) {
+        disconnect();
+        return false;
+      }
       continue;
     }
     wireMode = responseWasRaw ? WireMode::RAW_MODBUS : WireMode::SOLARMAN_V5;

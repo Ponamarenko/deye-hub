@@ -543,7 +543,10 @@ void pollerTask(void* pvParameters) {
                                 deyeProtocol->getLastBlocksTotal(),
                                 deyeProtocol->getLastPartial(),
                                 deyeProtocol->getLastError());
-        RuntimeStats::setTransport(true, transport.getTransportName(),
+        // A live TCP socket is not proof of a working logger protocol.
+        // The transport marks itself disconnected after all V5/raw read
+        // attempts fail, so /status reflects the actual read path health.
+        RuntimeStats::setTransport(transport.isConnected(), transport.getTransportName(),
                                    transport.getTransport() ? transport.getTransport()->getLastError() : "");
         RuntimeStats::noteTransportSerial(
             transport.getTransport() ? transport.getTransport()->getSerial() : 0);
