@@ -28,6 +28,7 @@ private:
   unsigned long lastTlsLog = 0;
   bool mdnsStarted = false;
   SemaphoreHandle_t tlsSessionMutex = nullptr;
+  volatile bool tlsSessionActiveExclusive = false;
   String tlsAdmissionError;
 
   void startMDNS();
