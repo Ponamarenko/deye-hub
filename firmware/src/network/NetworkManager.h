@@ -48,6 +48,7 @@ public:
   bool isWiFiConnected() const { return wifiConnected; }
   bool isMQTTConnected() const { return mqttConnected; }
   bool isFullyConnected() const { return wifiConnected && mqttConnected; }
+  bool isTlsSessionActive() const { return mqttConnected && config.getMqttUseTls(); }
   
   // Publishing
   bool publishTelemetry(JsonVariantConst telemetry);
