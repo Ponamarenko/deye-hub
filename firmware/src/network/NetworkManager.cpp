@@ -86,8 +86,11 @@ void NetworkManager::loop() {
         lastMqttReconnectAttempt = millis();
         connectMQTT();
       }
-    } else {
-      mqttClient.loop();
+    } else if (tlsSessionMutex && xSemaphoreTake(tlsSessionMutex, 0) == pdTRUE) {
+      // Prevent an exclusive HTTPS request from closing the TLS socket while
+      // PubSubClient is processing a packet or invoking its callback.
+      if (!tlsSessionActiveExclusive && mqttConnected) mqttClient.loop();
+      xSemaphoreGive(tlsSessionMutex);
     }
   } else {
     // MQTT disabled - log once per minute
