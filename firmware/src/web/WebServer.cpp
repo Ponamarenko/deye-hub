@@ -15,6 +15,7 @@
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
+#include "MemoryJsonStream.h"
 #include "../protocol/HistoryBuffer.h"
 #include "../transport/BleWibleTransport.h"
 #include "../protocol/DeyeProtocol.h"
@@ -795,24 +796,12 @@ void WebServerManager::handleApiSettings() {
   const bool available = (age != UINT32_MAX) && !cached.isEmpty();
   const Config c = config.get();
 
-  String out;
-  out.reserve(cached.length() + 192);
-  out += "{\"available\":";
-  out += available ? "true" : "false";
-  out += ",\"age_sec\":";
-  out += available ? String((long)(age / 1000)) : String(-1);
-  out += ",\"read_only\":";
-  out += c.read_only ? "true" : "false";
-  out += ",\"local_lock\":";
-  out += c.local_lock ? "true" : "false";
-  out += ",\"writes_enabled\":";
-  out += WriteGuard::writesEnabled(c.read_only, c.local_lock) ? "true" : "false";
-  out += ",\"settings\":";
-  out += available ? cached : String("null");
-  out += "}";
-
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  memory_json_stream::settings(age, available, c.read_only, c.local_lock, cached.c_str(),
+    [this](const char* chunk) { server.sendContent(chunk); });
+  server.sendContent("");
 }
 
 void WebServerManager::handleApiSettingsRefresh() {
@@ -1056,22 +1045,15 @@ void WebServerManager::handleApiLive() {
   String cached = TelemetryCache::get();
   uint32_t age = TelemetryCache::ageMs();
 
-  String out;
-  out.reserve(cached.length() + 1600);
-  out += "{\"age_ms\":";
-  out += (age == UINT32_MAX) ? String(-1) : String((long)age);
-  out += ",\"stale\":";
-  out += (age == UINT32_MAX || age > 30000) ? "true" : "false";
-  out += ",\"telemetry\":";
-  out += cached.isEmpty() ? String("null") : cached;
   // Flat field names for the map card and the mobile shell. Missing values
   // stay null: a card field never becomes a made-up zero.
-  out += ",\"fields\":";
-  out += buildLiveFields(cached);
-  out += "}";
-
+  String fields = buildLiveFields(cached);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  memory_json_stream::live(age, cached.c_str(), fields.c_str(),
+    [this](const char* chunk) { server.sendContent(chunk); });
+  server.sendContent("");
 }
 
 // GET /api/history[?points=240] — in-RAM chart data, one point per minute.
