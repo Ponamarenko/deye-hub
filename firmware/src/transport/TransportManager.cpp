@@ -1,8 +1,11 @@
 #include "TransportManager.h"
 
-TransportManager::TransportManager(ConfigManager& configManager) 
-  : config(configManager), rs485Serial(1) { // UART1 for RS-485
-}
+TransportManager::TransportManager(ConfigManager& configManager)
+  : config(configManager)
+#if DEYE_ENABLE_RS485
+  , rs485Serial(1)
+#endif
+{}
 
 TransportManager::~TransportManager() {
   if (currentTransport) {
