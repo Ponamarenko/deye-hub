@@ -26,6 +26,27 @@ This build has not been tested on physical hardware with a real logger/inverter.
 
 ---
 
+## Firmware v1.4.41 — UI tab consolidation (2026-12-13)
+
+### Убраны пустые/неиспользуемые табы
+- ❌ Плата (ничего не отображала)
+- ❌ Журнал операций записи (пустой)
+
+### Объединённые табы
+- ✅ Инвертор + Транспорт + Опрос → **Инвертор / Транспорт / Опрос**
+- ✅ Серверы + Облако → **Серверы / Облако**
+
+### Навигация
+- Обзор, Управление, Диагностика, Прошивка, Wi‑Fi и сеть, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность
+
+### SHA256
+\`b04f014dec545fb952d881c9c57949c04614cde51e552f5b4879b346a30c45be\`
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
 ## Firmware v1.4.39 — Transport stability fixes (2026-12-13)
 
 ### Solarman V5 Transport
