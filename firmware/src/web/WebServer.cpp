@@ -28,6 +28,8 @@ extern NetworkManager network;
 extern bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 extern String loggerAutoConfigStatusJson();
 extern void cancelLoggerAutoConfig();
+extern String supervisorReason;
+extern uint32_t rebootCount30min;
 extern void setLoggerAutoConfigOtaBusy(bool busy);
 
 // Implemented in main.cpp: queues a register write for the writer task.
@@ -861,15 +863,33 @@ void WebServerManager::handleStatus() {
   doc["local_lock"] = config.getLocalLock();
   doc["writes_enabled"] = config.writesEnabled();
   doc["heap"] = ESP.getFreeHeap();
+  doc["heap_internal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  doc["heap_psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  doc["heap_min_internal"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  doc["heap_largest_internal"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
   doc["partition_name"] = slotName(running);
   doc["ota_state"] = st.otaState;
   doc["reboot_reason"] = st.rebootReason;
+  doc["supervisor_reason"] = supervisorReason;
+  doc["reboot_count_30min"] = rebootCount30min;
 
   uint32_t age = TelemetryCache::ageMs();
   doc["telemetry_available"] = age != UINT32_MAX;
   doc["telemetry_age_sec"] = (age == UINT32_MAX) ? -1 : (int)(age / 1000);
+
+  // Wi-Fi quality
+  int32_t rssi = WiFi.RSSI();
+  const char* wifiQuality = "unknown";
+  if (rssi >= -50) wifiQuality = "excellent";
+  else if (rssi >= -60) wifiQuality = "good";
+  else if (rssi >= -70) wifiQuality = "fair";
+  else if (rssi >= -80) wifiQuality = "weak";
+  else wifiQuality = "critical";
+  doc["wifi_quality"] = wifiQuality;
+  doc["wifi_reconnects"] = st.wifiReconnects;
+  doc["wifi_last_disconnect_reason"] = st.wifiLastDisconnectReason;
   if (deyeProtocol) {
     doc["coarse_scale"] = deyeProtocol->getCoarseDivisor();
     doc["scale_confidence"] = deyeProtocol->getScaleConfidence();

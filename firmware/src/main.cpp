@@ -107,9 +107,17 @@ struct CommandAck {
 // Watchdog timeout in seconds. The poller may legitimately spend ~12 s on a
 // full slow cycle (8 blocks x 1.5 s), so 8 s caused a reboot loop on a flaky
 // logger. The transport resets the WDT while it waits for bytes.
-const int WDT_TIMEOUT_SEC = 30;
+const int WDT_TIMEOUT_SEC = 60;  // Increased to 60s to accommodate slow operations
 
-// Forward declarations
+// Supervisor state
+uint32_t lastSuccessfulPollMs = 0;
+uint8_t supervisorEscalation = 0;  // 0=none, 1=transport, 2=wifi, 3=mqtt, 4=reboot
+uint32_t rebootCount30min = 0;
+uint32_t firstRebootMs = 0;
+String lastRebootReason = "";
+String supervisorReason = "";
+
+// Forward declarations (also for WebServer)
 void pollerTask(void* pvParameters);
 void writerTask(void* pvParameters);
 void networkTask(void* pvParameters);

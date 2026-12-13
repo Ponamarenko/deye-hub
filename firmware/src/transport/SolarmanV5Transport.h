@@ -15,6 +15,14 @@ private:
   uint16_t sequenceNumber = 0;
   bool readOnly = true;
   bool serialLearned = false;
+  // SN adoption protection: require 3 consecutive frames with same SN before adopting
+  uint32_t pendingSN = 0;
+  uint8_t pendingSNCount = 0;
+  
+  // Late reply filter: track last 8 sequence numbers sent
+  uint16_t recentSeq[8] = {0};
+  uint8_t recentSeqIdx = 0;
+  
   enum class WireMode : uint8_t { UNKNOWN, SOLARMAN_V5, RAW_MODBUS };
   WireMode wireMode = WireMode::UNKNOWN;
   

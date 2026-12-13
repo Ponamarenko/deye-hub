@@ -73,6 +73,9 @@ bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* re
   uint8_t frame[256];
   const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
   const uint16_t seq = sequenceNumber++;
+  // Track sequence number for late reply filtering
+  recentSeq[recentSeqIdx] = seq;
+  recentSeqIdx = (recentSeqIdx + 1) % 8;
   size_t i = 0;
   frame[i++] = FRAME_START;
   frame[i++] = payloadLen & 0xFF;
@@ -256,6 +259,25 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
+    // Late reply filter: check if response seq matches one of the last 8 sent requests
+    bool seqMatchesRecent = false;
+    for (int k = 0; k < 8; k++) {
+      if (recentSeq[k] != 0 && (recentSeq[k] & 0xFF) == h[4]) {
+        seqMatchesRecent = true;
+        break;
+      }
+    }
+    
+    if (!seqMatchesRecent) {
+      // Unknown sequence number - likely a late reply from a previous connection attempt
+      static uint8_t lateLogged = 0;
+      if (lateLogged < 3) {
+        ++lateLogged;
+        Serial.printf("Solarman: late reply dropped (seq %u not in recent 8)\n", (unsigned)h[4]);
+      }
+      continue;
+    }
+    
     if (h[4] != seqLow) {
       static uint8_t seqWarned = 0;
       if (seqWarned < 3) {
@@ -268,18 +290,30 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     const uint32_t sn = h[6] | (static_cast<uint32_t>(h[7]) << 8) |
                         (static_cast<uint32_t>(h[8]) << 16) |
                         (static_cast<uint32_t>(h[9]) << 24);
-    if (inverterSN == 0 && sn != 0) {
-      inverterSN = sn;
-      serialLearned = true;
-      Serial.printf("Solarman: learned logger SN %u from reply\n", (unsigned)sn);
-    } else if (sn != 0 && inverterSN != 0 && sn != inverterSN) {
-      // Serial mismatch is not fatal: the logger may report a different SN
-      // than the one stored in config (e.g. after a logger replacement).
-      // Learn the correct SN from the reply and keep the connection alive.
-      Serial.printf("Solarman: serial mismatch: configured=%u, received=%u, learning received SN\n",
-                    (unsigned)inverterSN, (unsigned)sn);
-      inverterSN = sn;
-      serialLearned = true;
+    
+    // SN adoption protection: require 3 consecutive frames with same SN
+    if (sn != 0) {
+      if (pendingSN == sn) {
+        pendingSNCount++;
+        if (pendingSNCount >= 3) {
+          // Confirmed: 3 consecutive frames with same SN
+          if (inverterSN == 0) {
+            inverterSN = sn;
+            serialLearned = true;
+            Serial.printf("Solarman: learned logger SN %u from reply (confirmed 3x)\n", (unsigned)sn);
+          } else if (sn != inverterSN) {
+            // Serial mismatch - log but don't adopt immediately
+            Serial.printf("Solarman: serial mismatch: configured=%u, received=%u (confirmed 3x), keeping current\n",
+                          (unsigned)inverterSN, (unsigned)sn);
+          }
+          pendingSN = 0;
+          pendingSNCount = 0;
+        }
+      } else {
+        // New SN seen, start counting
+        pendingSN = sn;
+        pendingSNCount = 1;
+      }
     }
 
     const size_t modbusLength = payloadLength - 14;

@@ -29,6 +29,9 @@ uint16_t ingestSpool = 0;
 char ingestError[48] = "";
 char otaState[24] = "";
 char rebootReason[48] = "";
+// Wi-Fi metrics
+uint32_t wifiReconnects = 0;
+char wifiLastDisconnectReason[32] = "";
 
 void copyStr(char* dst, size_t size, const char* src) {
   if (!src) src = "";
@@ -103,6 +106,19 @@ void noteRebootReason(const char* reason) {
   portEXIT_CRITICAL(&statsMux);
 }
 
+void noteWifiReconnect(const char* reason) {
+  portENTER_CRITICAL(&statsMux);
+  wifiReconnects++;
+  copyStr(wifiLastDisconnectReason, sizeof(wifiLastDisconnectReason), reason);
+  portEXIT_CRITICAL(&statsMux);
+}
+
+void noteWifiDisconnect(const char* reason) {
+  portENTER_CRITICAL(&statsMux);
+  copyStr(wifiLastDisconnectReason, sizeof(wifiLastDisconnectReason), reason);
+  portEXIT_CRITICAL(&statsMux);
+}
+
 Snapshot get() {
   Snapshot s;
   portENTER_CRITICAL(&statsMux);
@@ -129,6 +145,8 @@ Snapshot get() {
   copyStr(s.ingestError, sizeof(s.ingestError), ingestError);
   copyStr(s.otaState, sizeof(s.otaState), otaState);
   copyStr(s.rebootReason, sizeof(s.rebootReason), rebootReason);
+  s.wifiReconnects = wifiReconnects;
+  copyStr(s.wifiLastDisconnectReason, sizeof(s.wifiLastDisconnectReason), wifiLastDisconnectReason);
   portEXIT_CRITICAL(&statsMux);
   return s;
 }

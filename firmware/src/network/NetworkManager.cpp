@@ -3,6 +3,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include "version.h"
+#include "../diag/RuntimeStats.h"
 
 NetworkManager::NetworkManager(ConfigManager& configManager) : config(configManager) {
   mqttClient.setClient(wifiClient);
@@ -15,6 +16,29 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
 void NetworkManager::begin() {
   Serial.println("Starting NetworkManager...");
   
+  // WiFi event handlers for tracking reconnects and disconnections
+  WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
+    switch (event) {
+      case SYSTEM_EVENT_STA_CONNECTED:
+        RuntimeStats::noteWifiReconnect("sta_connected");
+        break;
+      case SYSTEM_EVENT_STA_DISCONNECTED:
+        RuntimeStats::noteWifiDisconnect("sta_disconnected");
+        break;
+      case SYSTEM_EVENT_STA_AUTHMODE_CHANGE:
+        RuntimeStats::noteWifiDisconnect("authmode_change");
+        break;
+      case SYSTEM_EVENT_STA_LOST_IP:
+        RuntimeStats::noteWifiDisconnect("lost_ip");
+        break;
+      case SYSTEM_EVENT_STA_GOT_IP:
+        // IP received, connection is healthy
+        break;
+      default:
+        break;
+    }
+  });
+
   // WiFi is now managed by WebServer (AP_STA + STA connect).
   // Just wait for WiFi to be connected, then start MQTT.
   const Config& cfg = config.get();
@@ -23,6 +47,9 @@ void NetworkManager::begin() {
     Serial.println("WiFi SSID not configured, MQTT will wait for WiFi setup");
     return;
   }
+  
+  // Disable WiFi power save for Solarman V5 stability
+  WiFi.setSleep(false);
   
   // WiFi should already be connecting/connected via WebServer
   if (WiFi.isConnected()) {
