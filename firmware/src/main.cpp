@@ -712,7 +712,16 @@ void autoConfigTask(void* pvParameters){
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
-      SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
+      uint32_t probeSn=loggerSn;
+      String httpInverterSerial;
+      if(probeSn==0){
+        LoggerDiscovery::Result hr;
+        if(LoggerDiscovery::fetchHttpIdentity(ip,hr)){
+          probeSn=hr.sn; httpInverterSerial=hr.inverterSerial;
+          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.inverterSerial=hr.inverterSerial;}
+        }
+      }
+      SolarmanV5Transport candidate(ip,probeSn,config.getModbusSlaveId());
       candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
       uint16_t sregs[5]={0};
@@ -725,6 +734,7 @@ void autoConfigTask(void* pvParameters){
       if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
+          if(probeSn) d.sn=probeSn;
           d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
                ((lastReason.indexOf("CRC")>=0)?"bad_crc":
                ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
@@ -739,9 +749,10 @@ void autoConfigTask(void* pvParameters){
       identity.tcpOpen=true;
       identity.v5FrameValid=true;
       identity.modbusCrcValid=true;
-      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      if(inverterSerial.isEmpty()) inverterSerial=httpInverterSerial;
       const uint32_t effectiveSn=candidate.getSerial();
-      const bool snOk = effectiveSn!=0 && (loggerSn==0 || effectiveSn==loggerSn);
+      const bool snOk = effectiveSn!=0 && (probeSn==0 || effectiveSn==probeSn);
       for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
       if(!snOk || inverterSerial.isEmpty()){
         lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";

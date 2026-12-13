@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.49 HTTP identity in discovery
+
+- Owner data on 1.4.48: candidate 192.168.25.14 TCP ok, V5 probe SN=0 -> timeout 0 bytes. LSW5 fw5406 does not answer V5 frames with wrong/zero SN, so reply-learning cannot bootstrap. Restored HTTP identity (status.html/index_cn.html, Basic auth only after 401, cover_mid/webdata_sn parsing) from documented prior art, wired into verification + discoverAll, added optional SN input to discovery UI. Host tests passed. Not validated on hardware.
+
 ### 2026-12-13 — v1.4.48 discovery batching/serial probe
 
 - Owner status on 1.4.47: TCP scan found 192.168.25.14 after 91 s, verification snapshot still v5=not_tried/state=need_sn. Fixed batch select to resolve all pending sockets until deadline, probe serial regs 0x0003 first for SN learning, candidatesFound always verifying. Host tests passed. Not validated on hardware.

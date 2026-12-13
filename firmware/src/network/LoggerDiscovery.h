@@ -33,4 +33,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
 std::vector<Result> discoverAll(uint32_t timeoutMs=20000,const String& knownIp=String());
 Result discover(uint32_t timeoutMs=20000,const String& knownIp=String());
 ProbeResult probe(const String& ip,uint16_t port=8899,uint32_t timeoutMs=400);
+// HTTP identity of the logger itself (/status.html cover_mid/webdata_sn).
+// Fills out.sn/out.inverterSerial; returns true only with a valid numeric SN.
+bool fetchHttpIdentity(const String& ip, Result& out);
 } // namespace LoggerDiscovery

@@ -157,11 +157,13 @@ std::vector<Result> discoverAll(uint32_t,const String&) {
   auto ips=scanTcpCandidates(WiFi.localIP().toString(),WiFi.subnetMask().toString(),WiFi.gatewayIP().toString(),nullptr);
   for(const auto& ip:ips){
     Result r;r.ip=ip;r.source="tcp8899";
-    SolarmanV5Transport cand(ip,0,1);cand.setTimeout(5000);cand.setReadOnly(true);
+    Result hr; uint32_t probeSn = 0;
+    if (fetchHttpIdentity(ip, hr)) { probeSn = hr.sn; r.sn = hr.sn; r.inverterSerial = hr.inverterSerial; }
+    SolarmanV5Transport cand(ip,probeSn,1);cand.setTimeout(5000);cand.setReadOnly(true);
     uint16_t regs[8]={0};bool ok=false;
     for(int round=0;round<3&&!ok;round++) ok=cand.readHoldingRegisters(0,8,regs,8);
-    r.sn=cand.getSerial();
-    r.inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+    if (cand.getSerial()) r.sn=cand.getSerial();
+    { String vs=autoconfig::inverterSerialFromRegisters(regs).c_str(); if (!vs.isEmpty()) r.inverterSerial=vs; }
     r.identityVerified=ok && r.sn!=0 && !r.inverterSerial.isEmpty();
     r.found=r.identityVerified;
     if(!r.found) r.error=cand.getLastError();
@@ -179,4 +181,64 @@ ProbeResult probe(const String& ip,uint16_t port,uint32_t timeoutMs) {
   int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);r.ok=ready>0&&connectOk(fd,err);r.err=r.ok?0:(ready==0?ETIMEDOUT:(err?err:EHOSTUNREACH));
   lwip_close(fd);r.ms=millis()-start;return r;
 }
+
+namespace {
+String httpGetStatusPage(const String& ip, const String& path, bool withAuth, int& statusOut) {
+  statusOut = 0;
+  WiFiClient c;
+  c.setTimeout(3);
+  if (!c.connect(ip.c_str(), 80)) return String();
+  String req = "GET " + path + " HTTP/1.1\r\nHost: " + ip + "\r\nConnection: close\r\n";
+  if (withAuth) req += "Authorization: Basic YWRtaW46YWRtaW4=\r\n";  // factory LSW5 web login, sent only after a 401 challenge
+  req += "\r\n";
+  c.print(req);
+  String resp;
+  resp.reserve(4096);
+  const uint32_t start = millis();
+  while (millis() - start < 3000 && resp.length() < 16384) {
+    if (c.available() > 0) resp += (char)c.read();
+    else if (!c.connected()) break;
+    else vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  c.stop();
+  if (resp.startsWith("HTTP/")) statusOut = atoi(resp.c_str() + 9);
+  return resp;
+}
+bool parseNumericField(const String& body, const char* key, String& out) {
+  int i = body.indexOf(key);
+  if (i < 0) return false;
+  int gt = body.indexOf('>', i);
+  if (gt < 0) return false;
+  int j = gt + 1;
+  while (j < (int)body.length() && (body[j] == ' ' || body[j] == '\t' || body[j] == '\r' || body[j] == '\n')) j++;
+  int s = j;
+  while (j < (int)body.length() && body[j] >= '0' && body[j] <= '9') j++;
+  if (j <= s) return false;
+  out = body.substring(s, j);
+  return true;
+}
+}  // namespace
+
+bool fetchHttpIdentity(const String& ip, Result& out) {
+  const char* paths[] = {"/status.html", "/index_cn.html", "/"};
+  for (const char* path : paths) {
+    int status = 0;
+    String resp = httpGetStatusPage(ip, path, false, status);
+    if (status == 401 && resp.indexOf("Basic") >= 0)
+      resp = httpGetStatusPage(ip, path, true, status);
+    if (status != 200) continue;
+    String mid, wsn;
+    if (!parseNumericField(resp, "cover_mid", mid)) continue;
+    uint32_t sn = 0;
+    if (!autoconfig::validLoggerSn(std::string(mid.c_str()), sn)) continue;
+    out.ip = ip;
+    out.sn = sn;
+    out.inverterSerial = parseNumericField(resp, "webdata_sn", wsn) ? wsn : String("");
+    out.version = "";
+    Serial.printf("AutoConfig: http identity ip=%s sn=%u inverter_serial=%s\n", ip.c_str(), (unsigned)sn, out.inverterSerial.c_str());
+    return true;
+  }
+  return false;
+}
+
 } // namespace LoggerDiscovery
