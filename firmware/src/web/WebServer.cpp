@@ -819,6 +819,14 @@ void WebServerManager::handleApiSettingsRefresh() {
     }
   }
 
+  {
+    extern IModbusTransport* getCurrentTransport();
+    IModbusTransport* tr = getCurrentTransport();
+    if (!tr || !tr->isConnected()) {
+      server.send(503, "application/json", "{\"queued\":false,\"error\":\"Транспорт не подключён. Укажите IP и SN инвертора в разделе Инвертор / Транспорт / Опрос, сохраните и дождитесь подключения.\"}");
+      return;
+    }
+  }
   String err;
   if (!enqueueReadSettings(err)) {
     server.send(409, "application/json", "{\"queued\":false,\"error\":\"" + err + "\"}");
@@ -967,7 +975,16 @@ void WebServerManager::handleApiDiscover() {
   if (startLoggerAutoConfig(true,requestSn)) {
     server.send(202,"application/json; charset=utf-8","{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}"); return;
   }
-  server.send(409,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
+  {
+    String reason = "Поиск уже выполняется или временно недоступен";
+    DynamicJsonDocument stDoc(4096);
+    if (!deserializeJson(stDoc, loggerAutoConfigStatusJson())) {
+      const char* le = stDoc["last_error"] | "";
+      if (le && le[0]) reason = String(le);
+    }
+    String body = "{\"accepted\":false,\"message\":\"" + reason + "\"}";
+    server.send(409, "application/json; charset=utf-8", body);
+  }
 }
 
 void WebServerManager::handleApiDiscoverAll() {

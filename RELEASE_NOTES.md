@@ -1,3 +1,11 @@
+## Firmware v1.4.46 — discovery/settings buttons actually work (2026-12-13)
+
+- Manual logger search no longer blocked by the 10-minute auto-scan interval (`AutoConfigPolicy::canStart`); rejection now returns the concrete reason (already running / OTA / no Wi-Fi) from `last_error` instead of a generic message.
+- Discovery retry pass collects up to 5 open ports instead of stopping at the first (router 192.168.25.1 may answer before the logger).
+- Settings refresh (`/api/settings/refresh`) returns 503 with an explanation when transport is not connected, instead of silently queueing.
+- UI: Поиск логгера polls status every 2 s until scanning/verifying finishes; Запросить settings shows the fetched `/api/settings` after a short wait.
+- `firmware.bin` SHA256 `ba7c8446cde77e0da0c016a32b897807044a0c4fa0396b589cc702596a2feaf3`. Host tests passed. Not validated on hardware.
+
 ## Firmware v1.4.45 — network scanner finds logger + remaining stability (2026-12-13)
 
 - Logger discovery rewritten: TCP scan timeout 400->1000 ms with second 1800 ms retry pass; verification no longer requires a manually entered SN — candidate is probed with SN=0, logger SN learned from V5 reply (3 rounds), inverter serial extracted from regs 0x0003-0x0007 and shown in discovery candidates (`sn`, `inverter_serial`) and saved to config on success. `LoggerDiscovery::discoverAll` now returns only identity-verified candidates with both serials.

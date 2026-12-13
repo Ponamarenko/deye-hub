@@ -633,7 +633,13 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   autoConfigPolicy.inverterAuto=cfg.inverter_auto;
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
-  if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
+  if(!accepted){
+    if(autoConfigTaskRunning || autoConfigPolicy.state==autoconfig::State::scanning || autoConfigPolicy.state==autoconfig::State::verifying)
+      autoConfigLastError="Поиск уже выполняется, дождитесь результата";
+    else if(autoConfigOtaBusy) autoConfigLastError="Активна OTA, поиск временно недоступен";
+    else if(WiFi.status()!=WL_CONNECTED) autoConfigLastError="Нет подключения Wi-Fi";
+    else autoConfigLastError="Поиск временно недоступен (лимит автопоиска)";
+    xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,

@@ -130,7 +130,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
         String ip=autoconfig::formatIPv4(hip).c_str(); found.push_back(ip);
         if(diag)diag->openPorts.push_back(ip);
         Serial.printf("AutoConfig stage=tcp_candidate_retry ip=%s\n",ip.c_str());
-        break;
+        if(found.size()>=5) break;
       }
     }
   }

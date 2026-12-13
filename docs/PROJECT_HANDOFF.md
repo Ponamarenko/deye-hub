@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.46 discovery button fixes
+
+- Owner screenshot: Поиск логгера always rejected with generic message; Запросить settings silently queued with no transport. Root causes: MIN_SCAN_INTERVAL applied to manual searches too, retry pass stopped at first open port (router), settings refresh had no transport check. Fixed all three + UI polling of discovery status and settings result follow-up. Host tests passed. Not validated on hardware.
+
 ### 2026-12-13 — v1.4.45 discovery fix + scanner verify/report + log
 
 - Discovery: 1000ms TCP timeout + 1800ms retry pass; verification accepts learned logger SN when configured SN=0 (3 probe rounds), extracts inverter serial from 0x0003-0x0007, exposes sn/inverter_serial on discovery candidates, saves learned SN+IP. Scanner: error classification, verify pass (stable/unstable), /api/diagnostic/report anchor scoring (candidate only). /api/log ring buffer (64 events). Docs: LOGGER_SINGLE_CLIENT.md + HA MQTT YAML example. Host tests passed, build 1,595,936 B SHA256 7ed53ce2...29f7. Not validated on hardware; owner to retest discovery on LAN.

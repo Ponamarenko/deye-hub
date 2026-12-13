@@ -1,1 +1,1 @@
-7ed53ce28a4d13defcfc6ea994ae5e0640f2dbfa061a0ddd53ee9b6d93db29f7  firmware.bin
+ba7c8446cde77e0da0c016a32b897807044a0c4fa0396b589cc702596a2feaf3  firmware.bin
