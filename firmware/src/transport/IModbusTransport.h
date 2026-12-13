@@ -24,6 +24,10 @@ public:
   // Get last error message
   virtual const char* getLastError() const = 0;
   
+  // Serial actually used inside the transport header (0 = not known yet).
+  // Solarman V5 overrides it so /status can show the learned logger serial.
+  virtual uint32_t getSerial() const { return 0; }
+
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;
   virtual uint32_t getTimeout() const = 0;

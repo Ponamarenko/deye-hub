@@ -1,0 +1,34 @@
+
+#connectionDialog{width:min(460px,calc(100vw - 24px));box-sizing:border-box;padding:20px;max-height:calc(100dvh - 24px);overflow-y:auto;border-radius:25px}
+#connectionProtocolChoices{gap:7px;padding:6px;border-radius:16px;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+#connectionProtocolChoices>button{position:relative;min-height:88px;border:1px solid transparent;border-radius:11px;line-height:1.25;font-size:13px}
+#connectionProtocolChoices #transportV5{border-color:#aebd73}
+#connectionProtocolChoices #transportV5[aria-pressed=true]{background:linear-gradient(145deg,#e0df84,#bbcd7d);box-shadow:0 0 19px #d4de743a,inset 0 1px 0 #ffffcb7a;color:#273018}
+#transportV5 .v5-name{display:block;font-size:15px;font-weight:800;line-height:1.2;padding-bottom:6px}
+#transportV5 .recommended{display:inline-block;max-width:100%;font-size:8.2px;font-weight:750;letter-spacing:.01em;background:#263119;color:#f1f3c2;border:1px solid #677747;border-radius:20px;padding:3px 5px;line-height:1.15}
+#findInverter{box-shadow:0 0 16px #c7d87928;border:1px solid #cedc9b;min-height:52px}
+#connectionDialog>.dialog-header{margin-bottom:10px}#connectionDialog .helper{line-height:1.45}#connectionProtocolChoices #directConnection strong{font-size:11px}
+@media(max-width:350px){#connectionDialog{padding:15px}#connectionProtocolChoices{gap:4px;padding:4px}#transportV5 .v5-name{font-size:13px}#transportV5 .recommended{font-size:7.4px;padding:3px 3px}#connectionProtocolChoices>button{font-size:12px;min-height:88px}}
+
+#directConfirm{width:min(350px,calc(100vw - 32px));padding:23px 20px 20px;border-radius:23px;border:1px solid var(--accent);background:var(--surface);box-shadow:0 14px 50px #0007;max-height:calc(100dvh - 24px);overflow:auto;color:var(--ink)}
+#directConfirm::backdrop{background:#07100865;backdrop-filter:blur(2px)}
+#directConfirm h2{font-size:22px;line-height:1.25;font-weight:750;margin:0 23px 15px 0;letter-spacing:.01em;overflow-wrap:anywhere}
+#directConfirm p{font-size:13px;line-height:1.5;margin:0 0 12px;color:var(--muted)}#directConfirm p strong{color:var(--ink);font-weight:650}
+#directConfirm .confirm-close{position:absolute;top:10px;right:9px;border:0;background:transparent;color:var(--muted);font-size:25px;width:32px;height:32px;padding:0;line-height:1}
+#directConfirm .confirm-actions{display:grid;gap:8px;margin-top:19px}#directConfirm .confirm-actions button{width:100%;min-height:45px;margin:0;padding:10px;border-radius:13px;font-size:14px;font-weight:650;line-height:1.25}
+#directConfirm #tryAutomatic{background:var(--accent);color:var(--button-ink);border:1px solid var(--accent);box-shadow:0 0 15px #c9d87a21}
+#directConfirm #confirmDirect{background:transparent;color:var(--ink);border:1px solid var(--line)}
+
+#configurationDialog{box-sizing:border-box;max-height:calc(var(--connection-height,100dvh) - 16px);overflow-y:auto;overflow-x:hidden}#configurationPage.polling-page{padding:0 2px 3px}.polling-page .helper{margin:6px 0 12px;line-height:1.4}.polling-value{display:block;text-align:center;font-size:72px;line-height:1.12;letter-spacing:-3px;font-weight:550;font-variant-numeric:tabular-nums;color:var(--accent);text-shadow:0 0 23px #c6d77733;padding-top:12px}.polling-unit{text-align:center;margin:5px 0 17px;color:var(--muted);font-size:12px;letter-spacing:.12em}
+#pollingSlider{display:block;appearance:none;-webkit-appearance:none;width:100%;height:44px;padding:0;background:transparent;border:0;cursor:ew-resize;touch-action:pan-y}#pollingSlider::-webkit-slider-runnable-track{height:7px;border-radius:8px;background:linear-gradient(to right,var(--accent) 0 var(--poll-fill),var(--line) var(--poll-fill) 100%);box-shadow:0 0 11px #c6d77722}#pollingSlider::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:25px;height:25px;border:4px solid var(--accent);border-radius:50%;background:var(--surface);margin-top:-9px;box-shadow:0 0 17px #c6d77777}#pollingSlider:focus-visible{outline:2px solid var(--accent);outline-offset:3px}#pollingSlider::-moz-range-track{height:7px;border-radius:8px;background:var(--line)}#pollingSlider::-moz-range-progress{height:7px;background:var(--accent)}#pollingSlider::-moz-range-thumb{width:17px;height:17px;border:4px solid var(--accent);border-radius:50%;background:var(--surface)}.polling-scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.polling-hint{padding:14px;margin:21px 0 16px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:13px;line-height:1.5}.polling-actions{display:flex;gap:9px;margin-top:12px}.polling-actions button{flex:1;min-height:48px;border-radius:14px;font-size:14px;font-weight:650}#pollingError:empty{display:none}
+
+.polling-actions button{margin:0;align-self:stretch}
+@media(max-height:480px){#configurationDialog .polling-value{font-size:48px;padding-top:0}.polling-hint{margin:10px 0}.polling-unit{margin-bottom:6px}}
+
+/* Direct AP flow shares the connection dialog and its available viewport. */
+#connectionDialog{max-height:calc(var(--connection-height,100vh) - 16px)}
+#connectionDialog[data-direct=true] #tcpActions,#connectionDialog[data-direct=true] #transportHelp,#connectionDialog[data-direct=true] #findInverter,#connectionDialog[data-direct=true] #connectionSaved,#connectionDialog[data-direct=true] #manualConnection{display:none!important}
+#directResults{margin-top:12px;min-width:0}#directResults>.dialog-header{margin:0 0 6px;gap:8px}#directResults h2{font-size:18px;margin:0}#directResults .helper{font-size:12px;margin:6px 0;line-height:1.4}#directResults .choice-list{max-height:none;overflow:visible}#directResults .choice-row{min-height:52px;padding:10px}#directResults #choiceRefresh{min-height:44px;margin:6px 0}
+#directConnection[aria-pressed=true]{background:var(--accent);color:var(--button-ink);box-shadow:0 0 12px #c6d77733}#connectionDialog>div>.helper{margin:4px 0 8px}
+
+.direct-protocol{display:flex;gap:8px;margin:10px 0}.direct-protocol button{flex:1;min-height:44px}.direct-protocol button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 10px #c6d77733}

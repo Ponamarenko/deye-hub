@@ -1,4 +1,5 @@
 # PlatformIO
+.pio/
 .build/
 .piolibdeps/
 .pioenvs/

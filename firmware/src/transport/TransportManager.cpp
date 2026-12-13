@@ -62,12 +62,19 @@ bool TransportManager::switchTransport(TransportMode mode) {
   }
   
   if (currentTransport) {
-    currentTransport->setTimeout(5000);
+    // Short per-request budget: one slow block must not eat the whole poll
+    // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
+    currentTransport->setTimeout(config.getTransportTimeoutMs());
+    // Mirror both local safety flags into the transport: either one blocks writes.
+    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
       Serial.printf("TransportManager: Failed to connect %s: %s\n", 
                     currentTransport->getTransportName(), lastError.c_str());
+      // Keep the transport object alive so the poller can retry connect()
+      // on subsequent cycles (Solarman V5 may need SN learning from reply).
+      // Do NOT null out currentTransport here.
       return false;
     }
     Serial.printf("TransportManager: Connected via %s\n", currentTransport->getTransportName());
@@ -81,6 +88,8 @@ bool TransportManager::reconnect() {
   if (currentTransport) {
     currentTransport->disconnect();
     delay(1000);
+    currentTransport->setTimeout(config.getTransportTimeoutMs());
+    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
     return currentTransport->connect();
   }
   return false;
@@ -96,4 +105,20 @@ const char* TransportManager::getTransportName() const {
     case TRANSPORT_RS485: return "RS-485 Modbus RTU";
     default: return "Unknown";
   }
+}
+bool TransportManager::setInverterIP(const String& ip) {
+  if (currentMode != TRANSPORT_WIFI_SOLARMAN) return false;
+  if (!solarmanTransport) {
+    solarmanTransport = new SolarmanV5Transport(ip, config.getInverterSN(), config.getModbusSlaveId());
+  } else {
+    solarmanTransport->setIP(ip);
+  }
+  if (currentTransport && currentTransport != solarmanTransport) currentTransport->disconnect();
+  currentTransport = solarmanTransport;
+  currentTransport->setTimeout(config.getTransportTimeoutMs());
+  currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  const bool ok = currentTransport->connect();
+  if (!ok) lastError = currentTransport->getLastError();
+  else lastError = "";
+  return ok;
 }

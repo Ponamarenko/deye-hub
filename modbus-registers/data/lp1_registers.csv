@@ -1,0 +1,67 @@
+address_dec,address_hex,name_fw,name_app,type,scale,unit,access,category,description
+0,0x0000,reserved,,UINT16,1,,R,System,System reserved - DO NOT WRITE
+1,0x0001,reserved,,UINT16,1,,R,System,System reserved - DO NOT WRITE
+2,0x0002,reserved,,UINT16,1,,R,System,System reserved - DO NOT WRITE
+3,0x0003-0x0007,serial,inverter_sn,5xUINT16 ASCII,1,,R,Device Info,Serial number (10 chars, 5 registers)
+59,0x003B,status,state,UINT16,1,,R,Status,0=Standby, 2=Normal, 4=Fault
+79,0x004F,grid_freq_hz,grid_frequency,UINT16,0.01,Hz,R,Grid,Grid frequency
+80,0x0050,deep_sleep,,UINT16,1,,W,System,DANGER: Writing triggers Deep Standby - NEVER WRITE
+90,0x005A,dc_temp_c,temp_dc,INT16,0.1,°C,R,Temperature,DC temperature: (raw-1000)*0.1
+91,0x005B,ac_temp_c,temp_ac,INT16,0.1,°C,R,Temperature,AC temperature: (raw-1000)*0.1
+96,0x0060-0x0061,pv_total_kwh,pv_total,UINT32,0.1,kWh,R,PV,Total PV generation (hi<<16|lo)*0.1
+108,0x006C,pv_today_kwh,pv_today,UINT16,0.1,kWh,R,PV,PV generation today
+109,0x006D,pv1_v,pv1_voltage,UINT16,0.1,V,R,PV,PV1 voltage
+110,0x006E,pv1_a,pv1_current,UINT16,0.1,A,R,PV,PV1 current
+111,0x006F,pv2_v,pv2_voltage,UINT16,0.1,V,R,PV,PV2 voltage
+112,0x0070,pv2_a,pv2_current,UINT16,0.1,A,R,PV,PV2 current
+150,0x0096,grid_voltage_v,grid_voltage,UINT16,0.1,V,R,Grid,Grid voltage L-N
+169,0x00A9,grid_power_w,grid_power,INT16,1,W,R,Grid,Grid power (+ import, - export)
+172,0x00AC,ct_power_w,grid_ct_power,INT16,1,W,R,Grid,CT sensor power (+ import, - export)
+178,0x00B2,load_power_w,load_power,INT16,1,W,R,Load,Total load power
+182,0x00B6,battery_temp_c,battery_temp,UINT16,0.1,°C,R,Battery,Battery temp: (raw-1000)*0.1
+183,0x00B7,battery_voltage_v,battery_voltage,UINT16,0.01,V,R,Battery,Battery voltage
+184,0x00B8,battery_soc,soc,UINT16,1,%,R,Battery,Battery State of Charge
+186,0x00BA,pv1_w,pv1_power,UINT16,1,W,R,PV,PV1 power
+187,0x00BB,pv2_w,pv2_power,UINT16,1,W,R,PV,PV2 power
+190,0x00BE,battery_power_w,battery_power,INT16,1,W,R,Battery,Battery power (- charge, + discharge)
+191,0x00BF,battery_current_a,battery_current,INT16,0.01,A,R,Battery,Battery current (sign from battery_status)
+210,0x00D2,max_charge_a,battery_max_charging_current,UINT16,1,A,R/W,Battery Settings,Max charge current (0-240A)
+211,0x00D3,max_discharge_a,battery_max_discharging_current,UINT16,1,A,R/W,Battery Settings,Max discharge current (0-240A)
+217,0x00D9,shutdown_soc,battery_shutdown,UINT16,1,%,R/W,Battery Settings,Shutdown SOC (0-100%)
+218,0x00DA,restart_soc,battery_restart,UINT16,1,%,R/W,Battery Settings,Restart SOC (0-100%)
+219,0x00DB,low_soc,battery_low,UINT16,1,%,R/W,Battery Settings,Low battery SOC (0-100%)
+229,0x00E5,grid_charge_start_soc,grid_charge_start_soc,UINT16,1,%,R/W,Battery Settings,Grid charge start SOC (0-100%)
+230,0x00E6,grid_charge_a,grid_charge_current,UINT16,1,A,R/W,Battery Settings,Grid charge current (0-240A)
+231,0x00E7,generator_charge,generator_charge,UINT16,1,,R/W,Battery Settings,Generator charge enable (0/1)
+232,0x00E8,grid_charge,grid_charge,UINT16,1,,R/W,Battery Settings,Grid charge enable (0/1)
+243,0x00F3,energy_pattern,energy_pattern,UINT16,1,,R/W,Work Mode,0=Battery First, 1=Load First
+244,0x00F4,work_mode,work_mode,UINT16,1,,R/W,Work Mode,0=Selling First, 1=Zero Export to Load, 2=Zero Export to CT
+245,0x00F5,max_sell_w,max_sell_power,UINT16,1,W,R/W,Work Mode,Max sell power limit (0-30000W)
+247,0x00F7,solar_sell,solar_sell,UINT16,1,,R/W,Work Mode,Solar sell enable (0/1)
+248,0x00F8,tou_enabled,time_of_use,UINT16,1,,R/W,TOU,TOU timer enable (0/1)
+250,0x00FA,tou1_start,tou_1_start,UINT16,1,HHMM,R/W,TOU,TOU slot 1 start time (HH*100+MM)
+251,0x00FB,tou2_start,tou_2_start,UINT16,1,HHMM,R/W,TOU,TOU slot 2 start time
+252,0x00FC,tou3_start,tou_3_start,UINT16,1,HHMM,R/W,TOU,TOU slot 3 start time
+253,0x00FD,tou4_start,tou_4_start,UINT16,1,HHMM,R/W,TOU,TOU slot 4 start time
+254,0x00FE,tou5_start,tou_5_start,UINT16,1,HHMM,R/W,TOU,TOU slot 5 start time
+255,0x00FF,tou6_start,tou_6_start,UINT16,1,HHMM,R/W,TOU,TOU slot 6 start time
+256,0x0100,tou1_power,tou_1_power,UINT16,1,W,R/W,TOU,TOU slot 1 power target
+257,0x0101,tou2_power,tou_2_power,UINT16,1,W,R/W,TOU,TOU slot 2 power target
+258,0x0102,tou3_power,tou_3_power,UINT16,1,W,R/W,TOU,TOU slot 3 power target
+259,0x0103,tou4_power,tou_4_power,UINT16,1,W,R/W,TOU,TOU slot 4 power target
+260,0x0104,tou5_power,tou_5_power,UINT16,1,W,R/W,TOU,TOU slot 5 power target
+261,0x0105,tou6_power,tou_6_power,UINT16,1,W,R/W,TOU,TOU slot 6 power target
+268,0x010C,tou1_soc,tou_1_battery,UINT16,1,%,R/W,TOU,TOU slot 1 target SOC
+269,0x010D,tou2_soc,tou_2_battery,UINT16,1,%,R/W,TOU,TOU slot 2 target SOC
+270,0x010E,tou3_soc,tou_3_battery,UINT16,1,%,R/W,TOU,TOU slot 3 target SOC
+271,0x010F,tou4_soc,tou_4_battery,UINT16,1,%,R/W,TOU,TOU slot 4 target SOC
+272,0x0110,tou5_soc,tou_5_battery,UINT16,1,%,R/W,TOU,TOU slot 5 target SOC
+273,0x0111,tou6_soc,tou_6_battery,UINT16,1,%,R/W,TOU,TOU slot 6 target SOC
+274,0x0112,tou1_grid_charge,tou_1_grid_charge,UINT16,1,,R/W,TOU,TOU slot 1 grid charge enable (0/1)
+275,0x0113,tou2_grid_charge,tou_2_grid_charge,UINT16,1,,R/W,TOU,TOU slot 2 grid charge enable
+276,0x0114,tou3_grid_charge,tou_3_grid_charge,UINT16,1,,R/W,TOU,TOU slot 3 grid charge enable
+277,0x0115,tou4_grid_charge,tou_4_grid_charge,UINT16,1,,R/W,TOU,TOU slot 4 grid charge enable
+278,0x0116,tou5_grid_charge,tou_5_grid_charge,UINT16,1,,R/W,TOU,TOU slot 5 grid charge enable
+279,0x0117,tou6_grid_charge,tou_6_grid_charge,UINT16,1,,R/W,TOU,TOU slot 6 grid charge enable
+280,0x0118,grid_peak_shaving,grid_peak_shaving,UINT16,1,,W,Work Mode,Grid peak shaving enable (write only)
+293,0x0125,grid_peak_shaving_power,grid_peak_shaving_power,UINT16,1,W,W,Work Mode,Grid peak shaving power limit (write only)

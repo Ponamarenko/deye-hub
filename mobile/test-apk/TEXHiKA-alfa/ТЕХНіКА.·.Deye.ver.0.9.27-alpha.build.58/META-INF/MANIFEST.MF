@@ -1,0 +1,278 @@
+Manifest-Version: 1.0
+
+Name: AndroidManifest.xml
+SHA-256-Digest: zp+67hDtt+KJA7xJtz2DpZ3nmyqy515/0Ga1ESIizuQ=
+
+Name: assets/3d/3d-battery_day.webp
+SHA-256-Digest: 7LG9T4Disu1Q6058bOIyRUcDb/0Y3rfVv9XitRzQQuw=
+
+Name: assets/3d/3d-battery_night.webp
+SHA-256-Digest: KD52WV55SGxp3EIYK94OqogdoP2h57er+4Y15xxvGvE=
+
+Name: assets/3d/3d-generator_day.webp
+SHA-256-Digest: diBeZIAom67k9Z8L0IF6xXk8WfkV6Hp5rutBPXn0myE=
+
+Name: assets/3d/3d-generator_night.webp
+SHA-256-Digest: RJ0F+P4vmxCTMx/jmB8hOw1Bo/x2iruZPkfxWltL3qg=
+
+Name: assets/3d/3d-grid_day_summer.webp
+SHA-256-Digest: cvzmNc02WZG93GapnfqJDmdEQyGsBVypTLJrcvtVeAg=
+
+Name: assets/3d/3d-grid_day_summer_outage.webp
+SHA-256-Digest: mHvLXHO5yq+5cMpHIYsuynKn/AUvtJdYGdUkPyEwm+Q=
+
+Name: assets/3d/3d-grid_night_summer.webp
+SHA-256-Digest: olF/nx9LCixuVyqRNrYz46kptHVQ/+SntlR2pM2weSI=
+
+Name: assets/3d/3d-grid_night_summer_outage.webp
+SHA-256-Digest: KPzZAEo1/lidQTGF2RIMaWSjCYfBkxAZ4N2/com260c=
+
+Name: assets/3d/3d-house_day_summer.webp
+SHA-256-Digest: hgSeTq+nGMSPbwqxJOaWThgOhT0jNePI8/UQFrHkaIk=
+
+Name: assets/3d/3d-house_night_summer.webp
+SHA-256-Digest: FVZP/JZzfISaLv0by67LOk4JG1jFqls8hOd1DbW/YPk=
+
+Name: assets/3d/3d-scene_day_summer.webp
+SHA-256-Digest: mZH7hRsXPZxKMH/N4BYOCJoRGP0cysIPzTuu7X6rxx0=
+
+Name: assets/3d/3d-scene_day_summer_outage.webp
+SHA-256-Digest: NDpJsVuqgk/89XEMaDjLOAvb55Jy8Ue1paI4gajiPXY=
+
+Name: assets/3d/3d-scene_night_summer.webp
+SHA-256-Digest: D5IskSI9nJ4KOnaZPFrKLmFYASzpbSDz4vdmZZ1TngE=
+
+Name: assets/3d/3d-scene_night_summer_outage.webp
+SHA-256-Digest: cJEeFussMsRSE2e5xr1m07I/fBzxQmyKbEqXaQECKMA=
+
+Name: assets/3d/3d-sun_day_summer.webp
+SHA-256-Digest: mej3jwJ2D2bTDkeMPsojPYgvWmZws7S/482tcGmiLBo=
+
+Name: assets/3d/3d-sun_night_summer.webp
+SHA-256-Digest: 7qY0n5n9M/Y+ppdQaI1qKGf5h7FRiWK0Yz8w8epJIno=
+
+Name: assets/3d/README_3D_UA.md
+SHA-256-Digest: wNQipk2oRcdBrjcpcxL1Od5txdjMjhL25dsP0Genhtk=
+
+Name: assets/NOTICE.txt
+SHA-256-Digest: GEcHENyvubQPUfNJYH0Jre59skNlbr775GQCeKLPvZc=
+
+Name: assets/app-start.js
+SHA-256-Digest: u56Iv5YKEF1Xtvr+tPvXXmf/DFIGYwUCvK72AW64Otw=
+
+Name: assets/app.css
+SHA-256-Digest: EdIXWqhG+UUDAKw/rYDR8LJSXHV+HpQmLseAACggGZY=
+
+Name: assets/app.js
+SHA-256-Digest: zDwfLxjeVGi32lds03OUDEkTyIi0l7RXcyR3vzJqMpE=
+
+Name: assets/appearance-menu.js
+SHA-256-Digest: 9sSJDoAX5RZUtfRhvAzwZ1IKwPp/+0ZmVnCnFyqqAcQ=
+
+Name: assets/brand.svg
+SHA-256-Digest: RAY07wnJ21A46j8jFaTbI7q5FK2iqcUaqZakLg4UIIs=
+
+Name: assets/card.js
+SHA-256-Digest: un333tQQjoFgSBTg01ZhH6gyGPC+YGQ/3eISAheX67E=
+
+Name: assets/collections.css
+SHA-256-Digest: qNm0ollCVQ5noJMFL7+LsLWuWTA6uwfFagPwVxPs7Sw=
+
+Name: assets/collections.js
+SHA-256-Digest: Iu3qS22tsOUJ5WlrJrzC3/hwQ4C1+HfkJavlALMvvkU=
+
+Name: assets/configuration.js
+SHA-256-Digest: gz+WPkZ3zz1p4QYaSdVUMEkgNUTyOTwuGi/AYKq0WU8=
+
+Name: assets/connection-polish.css
+SHA-256-Digest: lA6gyd0aaDQUvxNIyLDxIYhe8VkOROZWA8L+m6lVpMk=
+
+Name: assets/connection-polish.js
+SHA-256-Digest: JWZnAZdveaKiZANCuWGoIOzv+je7PO4pYFMvqYbaO6Y=
+
+Name: assets/control-runtime.js
+SHA-256-Digest: bhn+X4tLu2l/E0MlNVnoJVxPW9B2XEm2shzQCp8jxNU=
+
+Name: assets/diagnostic.js
+SHA-256-Digest: 16E9JJroB+WYw8EtS69fbtJf7VNWLRIC/hfrN1sylmY=
+
+Name: assets/duration-wheels.js
+SHA-256-Digest: Bo5GMBf84pND7zFa9EiiBonSgO9N6rj5hb6bP2BDCck=
+
+Name: assets/entity-catalog.js
+SHA-256-Digest: 5VZ70XRKfaRzadWzMQOrwcDFSA/1OAZjURN/clDI5X0=
+
+Name: assets/expert.js
+SHA-256-Digest: DonYvRdf31tC+NyAzRwKCYqAWsut4KH8Rxv1p+8i1wM=
+
+Name: assets/house.js
+SHA-256-Digest: rWZySRMFNPFOV9WRfkzoZ9hLB9Exy4kTCePbpluC+fA=
+
+Name: assets/i18n.js
+SHA-256-Digest: G3ouXOjfm4hFB0ISWUWCa9RwZccHxx6/jbi5huaOM54=
+
+Name: assets/index.html
+SHA-256-Digest: szYzxPOJ9gyIH/TF3QOg6pPG9ICdZZod/tUhPt2I50U=
+
+Name: assets/knowledge.js
+SHA-256-Digest: dWBPjFjrJK/JPQwLIU6DJo20MsLKZaoh3snP3KesjXU=
+
+Name: assets/lcd-compat.js
+SHA-256-Digest: PxqM4SM9dAuDzM6sPBiu4a7zxF2mdUN4XWskI7YJ4GU=
+
+Name: assets/logger-search.js
+SHA-256-Digest: B9zOxTVdiLqWvpZ+juW8U/98yxWPsfPrs21HyS8Mnek=
+
+Name: assets/logger-wifi-guide/01.webp
+SHA-256-Digest: oapjMtJkLJ6JFf97GFP0Ph2wxxqLwgs7nSKxi1P8KHE=
+
+Name: assets/logger-wifi-guide/02.webp
+SHA-256-Digest: +S2mXL/tSeumHTE4k7MXewJJrRnesEybTswLQU0HgwU=
+
+Name: assets/logger-wifi-guide/03.webp
+SHA-256-Digest: g2R5+TOwpcTPS9f4y4pg95PVTxzMjOlLpYiI0beMiOA=
+
+Name: assets/logger-wifi-guide/04.webp
+SHA-256-Digest: HmW+lenPvK19ivgeKyYIqbV4cfYTyAze6Ye4/KkD6KI=
+
+Name: assets/logger-wifi-guide/05.webp
+SHA-256-Digest: p5UW+ZHJwGYgkmMeLRtvfHemTmNa7gUIvIDpImmGBsg=
+
+Name: assets/logger-wifi-guide/06.webp
+SHA-256-Digest: SwW00hp2K/WoVdo6UnKDmzc5CrGGHVktiUDGl8P3Gjs=
+
+Name: assets/logger-wifi-guide/07.webp
+SHA-256-Digest: uWG1dC6oODkHIG/saWZ/7cggRflq9be5/ozIhjYf5v4=
+
+Name: assets/monobank.png
+SHA-256-Digest: 8U29h8Mb4VbM0CE7z3ah9KrWd/+galthSJ1c7vVxG8o=
+
+Name: assets/profiles.js
+SHA-256-Digest: B31pxubKGP6LZb8/m2DP1lgxo2ayE+wq4Ca+FXmMgu4=
+
+Name: assets/settings-direct.js
+SHA-256-Digest: Sm/u5rgUXT5TsQk/CM2lEXC2uwbH0hv6WU9zsv+g3os=
+
+Name: assets/simple-mode.js
+SHA-256-Digest: HeQtunGPpcdq5zkgw0OMOmuTt5dpy3/o9/Tp5JsAUZM=
+
+Name: assets/stations02b-settings.css
+SHA-256-Digest: TuT6TdtDL3vUQt7sJ4uCd/mOV4L4Yqa5x9lNltzg2Fc=
+
+Name: assets/stations02b-settings.js
+SHA-256-Digest: gwdqlcjX13hV7dSeMuXJ2TmPCBv5BqX+xEstcNgjnr8=
+
+Name: assets/stations02b-shell.css
+SHA-256-Digest: xOnAN+eotew88YxQ97FpRQixPINe13OhkFsSXqzbrTs=
+
+Name: assets/stations02b.css
+SHA-256-Digest: A8uy3FwrUdHMt22aXGORM0Mf2C0/FG8amsuL8RocAj4=
+
+Name: assets/stations02b.js
+SHA-256-Digest: 934En2eHdYBs4mucx3dGD1ah+ol5B9MBvAFBWuCYCNI=
+
+Name: assets/stations02b/scene.png
+SHA-256-Digest: 9cT3ix0+XhIR10OhbpQypfDYLlxKcFb8glR37C1VFIk=
+
+Name: assets/tool-core.js
+SHA-256-Digest: GxLL3kqwyqCutCJHyBr4xCt98OwiS23mGmzkwhJ8y58=
+
+Name: assets/ui-journal.js
+SHA-256-Digest: +wXLXH3ckhRIjxa0K2cXCmLliHD9TPQbVsXn57A2v5k=
+
+Name: assets/vendor/eng-LICENSE
+SHA-256-Digest: z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=
+
+Name: assets/vendor/eng.traineddata
+SHA-256-Digest: fUMivSp3SXJIeWg/w5EstULxmQbIO8waUhMlVkJxcLI=
+
+Name: assets/vendor/jsQR-LICENSE
+SHA-256-Digest: xllut76FgcGL5zbIRvuRc7aezPbvlMUTWJPsVr2Sugg=
+
+Name: assets/vendor/jsQR.js
+SHA-256-Digest: vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=
+
+Name: assets/vendor/tesseract-core-lstm.wasm.js
+SHA-256-Digest: 7vX4svjiDhUGgLIK2uxKYLq6/uOtvoqUWDyB/uRuhoA=
+
+Name: assets/vendor/tesseract.js-LICENSE
+SHA-256-Digest: tAkwu8+AdEyGxGoSvJ2gVmQdcicWw3j1ZZueVV74M+E=
+
+Name: assets/vendor/tesseract.js-core-LICENSE
+SHA-256-Digest: xllut76FgcGL5zbIRvuRc7aezPbvlMUTWJPsVr2Sugg=
+
+Name: assets/vendor/tesseract.min.js
+SHA-256-Digest: AAwn2c0N72Vfd7NscqOJwKsTeTqjHLTXqrVtCcCvvH4=
+
+Name: assets/vendor/tesseract.min.js.LICENSE.txt
+SHA-256-Digest: zfljztfSWg+YkBpUdke01uLb4Bl/14yHoFmoew5UL+I=
+
+Name: assets/vendor/versions.json
+SHA-256-Digest: WZZLpqWB4Kmj4ZPsw5vAtAAY/8lFhJcOEvHiKEi4Bvc=
+
+Name: assets/vendor/worker.min.js
+SHA-256-Digest: V2t99+M5PhN+UYSTV8mttT/nrBu2m/oGzz1hUg8YLG0=
+
+Name: assets/vendor/worker.min.js.LICENSE.txt
+SHA-256-Digest: RfVBca6qHRDAwaZvN0t7uh8CRysUh/voku7AT4QAAqw=
+
+Name: assets/workbench.js
+SHA-256-Digest: cQRpvsuI6tqd9C1sXz9vT0Xp0yHJE8+iNcRHM/C/Y2A=
+
+Name: classes.dex
+SHA-256-Digest: PfpL4ZhYl2Ac+agJxMh0br+3kZWrJCutjJOVqKi26hI=
+
+Name: res/drawable-nodpi-v4/app_icon.png
+SHA-256-Digest: 3Wphl54sLZ3qqlfaBq8bXTm097oI4x9WbI8JXoAOYrI=
+
+Name: res/drawable-nodpi-v4/app_mark.png
+SHA-256-Digest: UWlAgM/1WZYQDyJGX22lQ6rotJIFWi5KBauh6ZVD+2c=
+
+Name: res/drawable-nodpi-v4/widget_battery.png
+SHA-256-Digest: SjylqwG6SKwEYEsyPJTae1/+p2SRHRUdjBeUkVb4l8w=
+
+Name: res/drawable-nodpi-v4/widget_grid.png
+SHA-256-Digest: vA0FF+x2uqtE/+D4Kogcxm01QXos4orRq9T7kX0yPMw=
+
+Name: res/drawable-nodpi-v4/widget_load.png
+SHA-256-Digest: jZN4Nhw4duioAiKUFScrE3ZnGfoJ/MdWPv4IDhQbxiE=
+
+Name: res/drawable-nodpi-v4/widget_preview.png
+SHA-256-Digest: jF3pEqlQeUejogrW8iHmucw8YROvyBuiQIsNeCb1J5I=
+
+Name: res/drawable-nodpi-v4/widget_pv.png
+SHA-256-Digest: rKrjfC6XdpsC+o0AZ6xSqfBjRzA8How4nFCDlJ1FoBg=
+
+Name: res/drawable/notification_icon.xml
+SHA-256-Digest: 6VcqsMUpGJ/cEusVESmd07HukVzwfUxeeEabyzbZz/0=
+
+Name: res/drawable/widget_background.xml
+SHA-256-Digest: SOG64GO8WqyX6/fNG8h5OLEYNHmQmoWPWGs16LpFD8g=
+
+Name: res/drawable/widget_background_stations.xml
+SHA-256-Digest: HEEQc72diKTeNriuYpNOte0VH5jNYJwzJJFCCGCJWi8=
+
+Name: res/drawable/widget_button.xml
+SHA-256-Digest: K6cJrXl5zN0Y78Ehojyt0RU1ef9xTAoTtjQNYI3RoVI=
+
+Name: res/drawable/widget_button_stations.xml
+SHA-256-Digest: soqj7FlIaNwsKYu5lPdQk6q4Rzf+pY569qUig/EpN3s=
+
+Name: res/drawable/widget_refresh.xml
+SHA-256-Digest: x7uCymGPOroparzbAArg1CjxGWbuZZN1kwnK/1iUVRI=
+
+Name: res/drawable/widget_refresh_stations.xml
+SHA-256-Digest: yxub+a2f26ZlNvAb1KAZYyUelqwzDEo4sLORKtApUwM=
+
+Name: res/layout/energy_widget.xml
+SHA-256-Digest: aSm1axSCQ/ckJknTcUTQB062YW+5tdcdEXywYa1rbKs=
+
+Name: res/mipmap-anydpi-v26/app_icon.xml
+SHA-256-Digest: drrZkCHy/PvoR2A1K1hAJz/1x+zUb+0MRyUblB7sw6U=
+
+Name: res/xml/energy_widget_info.xml
+SHA-256-Digest: uX3YYCNYDs1BTXylfpecHMddHeK7lzhp9txXYqBVzEE=
+
+Name: resources.arsc
+SHA-256-Digest: Y7aSySjKJcX4e0byVyqsQXG6TDsO+LbQL9x58ULhIKk=
+

@@ -1,0 +1,34 @@
+/* Bounded, observational diagnostics. No input values, gesture claims or cancellation. */
+(()=>{'use strict';
+const $=id=>document.getElementById(id),session=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);let counter=0,queue=[],flushTimer=0,dropped=0;
+const actions=new Map(),keyButtons=['connectionButton','refreshButton','loggerSetupButton','loggerSetupInForm','navMain','navTools','navAbout','expertButton','developerButton','screenButton','simpleToolsButton','publicSupportButton','compactSerial','transportV5','transportTcp','directConnection','findInverter','choiceRefresh','closeChoice','closeConnection','tryAutomatic','confirmDirect','connectButton'];
+function context(){return{tab:!$('mainTab').hidden?'main':!$('toolsTab').hidden?'tools':'about',target:window.currentGroup?.()?'group:'+window.currentGroup().group:String(window.getLoggerSearchState?.().active?.serial||'')};}
+function flush(){flushTimer=0;const list=queue;queue=[];if(dropped){list.unshift({event:'ui.dropped',fields:{count:dropped}});dropped=0;}for(const item of list)try{window.Native?.uiEvent?.(JSON.stringify(item));}catch{/* Diagnostics never changes application behavior. */}}
+window.recordUiEvent=(event,fields={})=>{if(queue.length>=96){dropped++;return;}queue.push({event,fields:{...context(),...fields,clientAt:Date.now(),clientElapsed:Math.round(performance.now()),uiSession:session}});if(!flushTimer)flushTimer=setTimeout(flush,40);};
+window.beginUiAction=id=>{let a=actions.get(id);if(!a||Date.now()-a.at>2000){a={id:session+'-'+(++counter),at:Date.now()};actions.set(id,a);}return a.id;};
+const rec=(event,fields)=>window.recordUiEvent(event,fields);
+for(const id of keyButtons){const b=$(id);if(!b)continue;for(const type of ['pointerdown','pointerup','pointercancel','click'])b.addEventListener(type,()=>{if(type==='pointerdown'||type==='click'&&actions.get(id)?.clicked)actions.delete(id);rec('ui.'+type,{action:window.beginUiAction(id),component:id,enabled:!b.disabled,visible:!b.hidden,busy:b.getAttribute('aria-busy')==='true'});if(type==='click'){const a=actions.get(id);if(a)a.clicked=true;}if(type==='click'&&(/^nav/.test(id)||id==='compactSerial'))setTimeout(()=>snapshot('navigation'),0);},{passive:true,capture:type==='click'});}
+function snapshot(reason){const sc=document.scrollingElement||document.documentElement,style=getComputedStyle(sc),app=document.querySelector('.app');rec('ui.snapshot',{reason,width:innerWidth,height:innerHeight,scrollTop:Math.round(sc.scrollTop),scrollHeight:sc.scrollHeight,clientHeight:sc.clientHeight,overflowX:style.overflowX,overflowY:style.overflowY,touchAction:style.touchAction||'auto',overscrollY:style.overscrollBehaviorY||'auto',translate:app?getComputedStyle(app).translate||'none':'none',dialog:[...document.querySelectorAll('dialog[open]')].map(d=>d.id).join(',').slice(0,200)});}
+const wrap=(name,fn)=>window.listenDirect(name,(...args)=>{try{fn(...args);}catch{}});
+wrap('onAppReady',()=>{rec('ui.ready',{phase:'ready',version:document.querySelector('.alpha')?.textContent||''});snapshot('ready');});
+let connection='',groupState='',simple='';
+wrap('onConnectionStatus',d=>{if(connection!==d.kind){connection=d.kind;rec('connection.state',{phase:d.kind});}});
+wrap('onCollections',d=>{const key=JSON.stringify([d.target,(d.groups||[]).map(g=>[g.id,g.display,g.members])]);if(key!==groupState){groupState=key;rec('group.selection',{group:d.target||'',phase:'changed',count:(d.groups||[]).length});}});
+wrap('onActiveDevice',d=>rec('device.selected',{device:String(d.serial||''),transport:d.transport||'',profile:d.profile||''}));
+wrap('onSimpleMode',d=>{const key=JSON.stringify([d.enabled,d.serial,(d.targets||[]).map(t=>t.id)]);if(key!==simple){simple=key;rec('simple.state',{enabled:!!d.enabled,device:d.serial||'',count:d.targets?.length||0});}});
+let lastGroupSummary=0,lastGroupKey='';
+wrap('onGroupTelemetry',d=>{const key=d.group+':'+d.available+':'+d.complete;if(key===lastGroupKey&&Date.now()-lastGroupSummary<30000)return;lastGroupKey=key;lastGroupSummary=Date.now();rec('group.freshness',{group:d.group,available:d.available,count:d.total,complete:!!d.complete,display:d.display||'',ageMs:d.maxAgeMs??-1});for(const m of d.members||[])rec('member.freshness',{group:d.group,device:String(m.serial),measurementAt:m.at||0,ageMs:m.ageMs??-1,profile:m.profile||'',phase:m.fresh?'fresh':'stale'});});
+window.addEventListener('error',e=>rec('ui.error',{errorClass:e.error?.name||'Error',source:(e.filename||'').split('/').pop()?.split('?')[0]||'',line:e.lineno||0,column:e.colno||0}));
+window.addEventListener('unhandledrejection',()=>rec('ui.rejection',{errorClass:'UnhandledRejection'}));
+document.addEventListener('visibilitychange',()=>{rec('ui.visibility',{visible:!document.hidden});flush();});
+// Opening the logger browser has an explicit ACK/result and a bounded UI timeout.
+const setup=$('loggerSetupButton');let setupAction='',setupTimer=0;
+function setupLabel(text){for(const button of [setup,$('loggerSetupInForm')]){let span=button.querySelector('.setup-label');if(!span){span=document.createElement('span');span.className='setup-label';for(const n of [...button.childNodes])if(n.nodeType===3)n.remove();button.append(span);}span.textContent=text;}}
+function endSetup(d){if(!setupAction||d.action!==setupAction)return;clearTimeout(setupTimer);setupAction='';setup.setAttribute('aria-busy','false');setup.disabled=false;$('loggerSetupInForm').disabled=false;setupLabel(document.documentElement.lang==='en'?'Configure logger':'Налаштувати логер');if(d.phase==='error'||d.phase==='rejected'||d.phase==='timeout')window.onNotice?.(d.message||(document.documentElement.lang==='en'?'Could not open the logger browser':'Не вдалося відкрити браузер логера'));}
+window.setLoggerSetupPending=action=>{setupAction=action;clearTimeout(setupTimer);setup.setAttribute('aria-busy','true');setup.disabled=true;$('loggerSetupInForm').disabled=true;setupLabel(document.documentElement.lang==='en'?'Opening…':'Відкриваю…');setupTimer=setTimeout(()=>{rec('setup.timeout',{action,component:'loggerSetupButton',phase:'timeout'});endSetup({action,phase:'timeout'});},8000);};
+wrap('onConnectionStatus',d=>{if(setupAction&&['permission-denied','error'].includes(d.kind))endSetup({action:setupAction,phase:'error',message:d.text});});
+window.onLoggerSetupState=d=>{rec('setup.result',{action:d.action,phase:d.phase,reason:d.reason||''});endSetup(d);};
+document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG')rec('ui.dialog_closed',{dialog:e.target.id});},true);
+wrap('onAppPaused',()=>{if(setupAction){const action=setupAction;rec('setup.cancelled',{action,phase:'cancelled',reason:'paused'});endSetup({action,phase:'cancelled'});}});
+// Actual browser availability, layout and touch handling remain the application's job.
+})();

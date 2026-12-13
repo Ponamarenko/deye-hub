@@ -38,6 +38,7 @@ public:
   
   // Reconnect current transport
   bool reconnect();
+  bool setInverterIP(const String& ip);
   
   // Get transport name for status
   const char* getTransportName() const;
