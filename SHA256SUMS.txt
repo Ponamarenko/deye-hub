@@ -1,1 +1,1 @@
-b04f014dec545fb952d881c9c57949c04614cde51e552f5b4879b346a30c45be  /root/.config/openchamber/chats/2026-12-04/session-1796394371728-9gckkdveqjb/deye-hub/firmware.bin
+eae65da56a6f8583370a27928f1082bed1fe5a586338fc3088242dbbf67765ec  /root/.config/openchamber/chats/2026-12-04/session-1796394371728-9gckkdveqjb/deye-hub/firmware.bin
