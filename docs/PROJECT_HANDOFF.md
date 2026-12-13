@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.45 discovery fix + scanner verify/report + log
+
+- Discovery: 1000ms TCP timeout + 1800ms retry pass; verification accepts learned logger SN when configured SN=0 (3 probe rounds), extracts inverter serial from 0x0003-0x0007, exposes sn/inverter_serial on discovery candidates, saves learned SN+IP. Scanner: error classification, verify pass (stable/unstable), /api/diagnostic/report anchor scoring (candidate only). /api/log ring buffer (64 events). Docs: LOGGER_SINGLE_CLIENT.md + HA MQTT YAML example. Host tests passed, build 1,595,936 B SHA256 7ed53ce2...29f7. Not validated on hardware; owner to retest discovery on LAN.
+
 ### 2026-12-13 — v1.4.44 stability + scanner decoders
 
 - Decoder fixes from owner scans (low-word-first totals, 0x004E not U32, battery current 0.1A, ASCII serial). Scanner count from sizeof (127), PSRAM results, 150ms pacing, 5-timeout stop, RSSI/heap start guards, export all rows. Separate scanner task. Transport counters + contention flag in /status.solarman. Supervisor escalation in watchdog with NVS reboot limit 3. UI: removed history/telemetry cards and Управление tab (cards moved to Диагностика). Host tests passed; build 1,588,416 bytes SHA256 370cf1e2...00550c. Not validated on hardware.

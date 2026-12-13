@@ -1,3 +1,11 @@
+## Firmware v1.4.45 — network scanner finds logger + remaining stability (2026-12-13)
+
+- Logger discovery rewritten: TCP scan timeout 400->1000 ms with second 1800 ms retry pass; verification no longer requires a manually entered SN — candidate is probed with SN=0, logger SN learned from V5 reply (3 rounds), inverter serial extracted from regs 0x0003-0x0007 and shown in discovery candidates (`sn`, `inverter_serial`) and saved to config on success. `LoggerDiscovery::discoverAll` now returns only identity-verified candidates with both serials.
+- Register scanner: per-register error classification (illegal_address/illegal_value/device_busy/timeout/crc_error/link_error), verify second pass with stable/unstable counts, model report endpoint `/api/diagnostic/report` (LP1/LP3 anchor scoring, candidate only, read-only).
+- Observability: `/api/log` returns ring buffer (last 64 notable events); poller failures and supervisor actions are logged there.
+- Docs: `docs/LOGGER_SINGLE_CLIENT.md` (one client rule + scan procedure), `docs/home-assistant-mqtt.yaml.example`.
+- `firmware.bin` 1,595,936 bytes, SHA256 `7ed53ce28a4d13defcfc6ea994ae5e0640f2dbfa061a0ddd53ee9b6d93db29f7`. Host tests passed. Not validated on hardware — discovery must be retested on owner's LAN (logger reachable, no competing client).
+
 ## Firmware v1.4.44 — stability + scanner decoders (2026-12-13)
 
 - Scanner decoders (verified vs owner's scans): energy totals 0x0060/0x0048/0x004A/0x0051 low-word-first; 0x004E is UINT16 (0x004F is grid freq, not hi word); battery current 0x00BF scale 0.1 A; inverter serial 0x0003 exposed as ASCII string in scan API/UI/export.

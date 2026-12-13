@@ -21,6 +21,7 @@ struct RegScanResult {
   const char* category;   // Category (PV, Battery, Grid, etc.)
   String error;
   uint32_t timestamp;
+  bool unstable = false;
 };
 
 struct RegScanState {
@@ -33,6 +34,11 @@ struct RegScanState {
   RegScanResult* results = nullptr;  // PSRAM buffer, allocated in start()
   bool linkUnhealthy = false;
   uint8_t consecutiveTimeouts = 0;
+  bool verifyMode = false;
+  bool verifyPass = false;
+  size_t verifyIndex = 0;
+  size_t stableCount = 0;
+  size_t unstableCount = 0;
 };
 
 class RegisterScanner {
@@ -41,6 +47,7 @@ public:
   
   void begin(IModbusTransport* transport);
   void start();
+  void startVerify();
   void stop();
   void loop();
   

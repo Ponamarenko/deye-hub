@@ -59,6 +59,9 @@ private:
   void handleApiDiagnosticScanStart();
   void handleApiDiagnosticScanStop();
   void handleApiDiagnosticScanExport();
+  void handleApiDiagnosticScanVerify();
+  void handleApiDiagnosticReport();
+  void handleApiLog();
   
   String renderConfigPage();
   bool authenticate();

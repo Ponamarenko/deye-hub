@@ -26,6 +26,8 @@ void noteRebootReason(const char* reason);
 // Wi-Fi metrics
 void noteWifiReconnect(const char* reason);
 void noteWifiDisconnect(const char* reason);
+void noteLog(const char* line);
+String getLogJson();
 
 struct Snapshot {
   bool transportConnected;

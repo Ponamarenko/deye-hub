@@ -37,7 +37,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px so
 </div></section>
 <section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p>
 <div class="card span12"><div class="cardhead"><h3>Сканер регистров инвертора</h3><span class="hint">Пошаговое чтение всех известных регистров (LP1 + LP3) для диагностики карты регистров</span></div>
-<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button><button class="btn" id="scanExportBtn" onclick="exportRegisterScan()" disabled>⤓ Экспорт CSV</button><button class="btn" id="scanExportJsonBtn" onclick="exportRegisterScan('json')" disabled>⤓ Экспорт JSON</button></div>
+<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button><button class="btn" id="scanExportBtn" onclick="exportRegisterScan()" disabled>⤓ Экспорт CSV</button><button class="btn" id="scanExportJsonBtn" onclick="exportRegisterScan('json')" disabled>⤓ Экспорт JSON</button><button class="btn" id="scanVerifyBtn" onclick="verifyRegisterScan()" disabled>✓ Verify</button><button class="btn" onclick="loadModelReport()">Отчёт о модели</button></div>
 <div class="row"><div><strong>Прогресс:</strong> <span id="scanProgress">—</span></div><div><strong>Успешно:</strong> <span id="scanOk" class="green">0</span></div><div><strong>Ошибок:</strong> <span id="scanFail" class="red">0</span></div></div>
 <div class="card span12" style="margin-top:12px;max-height:400px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="position:sticky;top:0;background:#0a1120"><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px">Адрес</th><th style="text-align:left;padding:6px">Имя</th><th style="text-align:left;padding:6px">Категория</th><th style="text-align:left;padding:6px">Raw</th><th style="text-align:left;padding:6px">Calculated</th><th style="text-align:left;padding:6px">Ед.</th><th style="text-align:left;padding:6px">Формула</th><th style="text-align:left;padding:6px">Статус</th></tr></thead><tbody id="scanTable"></tbody></table></div></div>
 
@@ -144,6 +144,7 @@ async function pollRegisterScan(){
     const pct = d.total_registers ? Math.round(d.current_index * 100 / d.total_registers) : 0;
     $('scanProgress').textContent = d.current_index + ' / ' + d.total_registers + ' (' + pct + '%)';
     $('scanOk').textContent = d.success_count;
+    if (d.verify_pass) $('scanProgress').textContent = 'Verify: стабильно ' + d.stable_count + ', нестабильно ' + d.unstable_count;
     $('scanFail').textContent = d.fail_count;
     
     // Update table with new results
@@ -170,7 +171,7 @@ async function pollRegisterScan(){
           '<td style="padding:6px"><b>' + calc + '</b></td>' +
           '<td style="padding:6px">' + unit + '</td>' +
           '<td style="padding:6px;font-size:10px">' + formula + '</td>' +
-          '<td style="padding:6px"><span class="statuspill ok">OK</span></td>';
+          '<td style="padding:6px"><span class="statuspill '+(r.unstable?'warn">UNSTABLE':'ok">OK')+'</span></td>';
       } else {
         row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
           '<td style="padding:6px">' + r.name + '</td>' +
@@ -189,11 +190,26 @@ async function pollRegisterScan(){
       $('scanStopBtn').disabled = true;
       $('scanExportBtn').disabled = false;
       $('scanExportJsonBtn').disabled = false;
+      if($('scanVerifyBtn'))$('scanVerifyBtn').disabled = false;
       $('scanProgress').textContent += d.stop_requested ? ' (остановлено)' : ' (завершено)';
     }
   } catch(e) {
     // Ignore polling errors
   }
+}
+
+async function verifyRegisterScan(){
+  $('scanStartBtn').disabled = true;
+  $('scanStopBtn').disabled = false;
+  if($('scanVerifyBtn'))$('scanVerifyBtn').disabled = true;
+  $('scanProgress').textContent = 'Verify…';
+  try { await post('/api/diagnostic/scan/verify'); scanPollTimer = setInterval(pollRegisterScan, 1000); }
+  catch(e) { $('scanProgress').textContent = 'Ошибка verify: ' + e.message; $('scanStartBtn').disabled = false; $('scanStopBtn').disabled = true; }
+}
+
+async function loadModelReport(){
+  try { $('diagjson').textContent = JSON.stringify(await get('/api/diagnostic/report'), null, 2); }
+  catch(e) { $('diagjson').textContent = e.message; }
 }
 
 async function exportRegisterScan(format) {

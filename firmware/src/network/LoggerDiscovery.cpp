@@ -1,6 +1,8 @@
 #include "LoggerDiscovery.h"
 #include "../../include/SubnetScanPlan.h"
 #include "../../include/LoggerDiscoveryPolicy.h"
+#include "../../include/LoggerIdentity.h"
+#include "../transport/SolarmanV5Transport.h"
 #include <WiFi.h>
 #include <lwip/sockets.h>
 #include <esp_task_wdt.h>
@@ -10,7 +12,7 @@
 namespace LoggerDiscovery {
 namespace {
 constexpr uint16_t DATA_PORT=8899;
-constexpr uint32_t CONNECT_TIMEOUT_MS=400;
+constexpr uint32_t CONNECT_TIMEOUT_MS=1000;
 struct Pending { int fd=-1; uint32_t ip=0; };
 bool pressureError(int e) { return autoconfig::resourceSocketError(e); }
 int sdkSocketCeiling() {
@@ -117,6 +119,21 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     if(diag)diag->batchSize=batch;
     esp_task_wdt_reset();vTaskDelay(1);
   }
+  if(found.empty() && !(cancel&&*cancel)) {
+    Serial.printf("AutoConfig stage=scan_retry timeout_ms=1800 hosts=%u\n",(unsigned)hosts.size());
+    const uint32_t retryStart=millis();
+    for(uint32_t hip: hosts) {
+      if((cancel&&*cancel) || millis()-retryStart>120000) break;
+      esp_task_wdt_reset();
+      ProbeResult pr=probe(autoconfig::formatIPv4(hip).c_str(), DATA_PORT, 1800);
+      if(pr.ok) {
+        String ip=autoconfig::formatIPv4(hip).c_str(); found.push_back(ip);
+        if(diag)diag->openPorts.push_back(ip);
+        Serial.printf("AutoConfig stage=tcp_candidate_retry ip=%s\n",ip.c_str());
+        break;
+      }
+    }
+  }
   if(diag) { diag->durationMs=millis()-started; diag->batchSize=batch; diag->result=(cancel&&*cancel)?"cancelled":(found.empty()?"not_found":"found"); }
   Serial.printf("AutoConfig stage=scan_finished candidates=%u scanned=%u/%u socket_errors=%u elapsed_ms=%lu cancelled=%u\n",
     (unsigned)found.size(),diag?(unsigned)diag->scanned:(unsigned)next,(unsigned)hosts.size(),diag?(unsigned)diag->socketErrors:0,
@@ -126,7 +143,19 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
 std::vector<Result> discoverAll(uint32_t,const String&) {
   std::vector<Result> out; if(WiFi.status()!=WL_CONNECTED)return out;
   auto ips=scanTcpCandidates(WiFi.localIP().toString(),WiFi.subnetMask().toString(),WiFi.gatewayIP().toString(),nullptr);
-  for(const auto& ip:ips){Result r;r.found=true;r.ip=ip;r.source="tcp8899";out.push_back(r);} return out;
+  for(const auto& ip:ips){
+    Result r;r.ip=ip;r.source="tcp8899";
+    SolarmanV5Transport cand(ip,0,1);cand.setTimeout(5000);cand.setReadOnly(true);
+    uint16_t regs[8]={0};bool ok=false;
+    for(int round=0;round<3&&!ok;round++) ok=cand.readHoldingRegisters(0,8,regs,8);
+    r.sn=cand.getSerial();
+    r.inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+    r.identityVerified=ok && r.sn!=0 && !r.inverterSerial.isEmpty();
+    r.found=r.identityVerified;
+    if(!r.found) r.error=cand.getLastError();
+    else out.push_back(r);
+  }
+  return out;
 }
 Result discover(uint32_t timeoutMs,const String& knownIp) {
   Result r; auto all=discoverAll(timeoutMs,knownIp); if(!all.empty())return all.front();r.error="No TCP/8899 candidates";return r;

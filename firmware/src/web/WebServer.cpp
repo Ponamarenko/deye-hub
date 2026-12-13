@@ -381,6 +381,9 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/diagnostic/scan/start", HTTP_POST, [this]() { handleApiDiagnosticScanStart(); });
   server.on("/api/diagnostic/scan/stop", HTTP_POST, [this]() { handleApiDiagnosticScanStop(); });
   server.on("/api/diagnostic/scan/export", HTTP_GET, [this]() { handleApiDiagnosticScanExport(); });
+  server.on("/api/diagnostic/scan/verify", HTTP_POST, [this]() { handleApiDiagnosticScanVerify(); });
+  server.on("/api/diagnostic/report", HTTP_GET, [this]() { handleApiDiagnosticReport(); });
+  server.on("/api/log", HTTP_GET, [this]() { handleApiLog(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
   server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
@@ -1515,6 +1518,9 @@ void WebServerManager::handleApiDiagnosticScan() {
   doc["success_count"] = state.successCount;
   doc["fail_count"] = state.failCount;
   doc["link_unhealthy"] = state.linkUnhealthy;
+  doc["verify_pass"] = state.verifyPass;
+  doc["stable_count"] = state.stableCount;
+  doc["unstable_count"] = state.unstableCount;
   
   JsonArray results = doc.createNestedArray("results");
   for (size_t i = 0; state.results && i < state.currentIndex; i++) {
@@ -1541,6 +1547,7 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (r.unit && r.unit[0]) o["unit"] = r.unit;
       if (r.formula && r.formula[0]) o["formula"] = r.formula;
       if (r.category && r.category[0]) o["category"] = r.category;
+      if (r.unstable) o["unstable"] = true;
       if (r.addr == 0x0003) {
         String ascii;
         for (uint8_t j = 0; j < r.count && j < 8; j++) {
@@ -1685,4 +1692,85 @@ void WebServerManager::handleApiDiagnosticScanExport() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "text/csv; charset=utf-8", csv);
   }
+}
+
+void WebServerManager::handleApiDiagnosticScanVerify() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  extern RegisterScanner registerScanner;
+  extern IModbusTransport* getCurrentTransport();
+  IModbusTransport* transport = getCurrentTransport();
+  if (!transport || !transport->isConnected()) {
+    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    return;
+  }
+  registerScanner.begin(transport);
+  registerScanner.startVerify();
+  server.send(200, "application/json", "{\"verify_started\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticReport() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  DynamicJsonDocument doc(8192);
+  doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["rssi"] = WiFi.RSSI();
+  doc["heap_internal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  doc["note"] = "candidate only; profile is never auto-switched (read-only)";
+  doc["scanned"] = state.currentIndex;
+  doc["success"] = state.successCount;
+  auto findVal = [&](uint16_t addr, float& out) -> bool {
+    if (!state.results) return false;
+    for (size_t i = 0; i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      if (r.addr == addr && r.success) {
+        out = isnan(r.calculatedValue) ? r.scaledValue : r.calculatedValue;
+        return !isnan(out);
+      }
+    }
+    return false;
+  };
+  struct Anchor { uint16_t addr; const char* name; float lo, hi; };
+  const Anchor lp1[] = {{0x0096,"grid_voltage_v",150,280},{0x004F,"grid_freq_hz",45,65},{0x00B8,"battery_soc",0,100},{0x00B7,"battery_voltage_v",40,65},{0x006D,"pv1_v",10,600},{0x006F,"pv2_v",10,600}};
+  const Anchor lp3[] = {{0x0256,"grid_l1_v",150,280},{0x0257,"grid_l2_v",150,280},{0x0258,"grid_l3_v",150,280},{0x024B,"battery_voltage_v",40,65},{0x024C,"battery_soc",0,100}};
+  JsonArray cands = doc.createNestedArray("candidates");
+  auto scoreIn = [&](const char* profile, const Anchor* anchors, size_t n) {
+    JsonObject o = cands.createNestedObject();
+    o["profile"] = profile;
+    JsonArray ev = o.createNestedArray("evidence");
+    size_t okc = 0;
+    for (size_t i = 0; i < n; i++) {
+      float v = NAN;
+      bool has = findVal(anchors[i].addr, v);
+      bool plausible = has && v >= anchors[i].lo && v <= anchors[i].hi;
+      if (plausible) okc++;
+      JsonObject e = ev.createNestedObject();
+      e["reg"] = anchors[i].name;
+      e["addr"] = String(anchors[i].addr, HEX);
+      e["status"] = !has ? "absent" : (plausible ? "plausible" : "implausible");
+      if (has) e["value"] = v;
+    }
+    o["anchors_ok"] = okc;
+    o["anchors_total"] = n;
+    o["score"] = n ? (float)okc / (float)n : 0.0f;
+  };
+  scoreIn("LP1", lp1, sizeof(lp1)/sizeof(lp1[0]));
+  scoreIn("LP3", lp3, sizeof(lp3)/sizeof(lp3[0]));
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+void WebServerManager::handleApiLog() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  String out = "{\"lines\":" + RuntimeStats::getLogJson() + "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
 }

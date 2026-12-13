@@ -82,7 +82,7 @@ static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
 static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
-struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
@@ -559,6 +559,7 @@ void pollerTask(void* pvParameters) {
           // Keep the last snapshot: /api/live reports its age and staleness.
           const char* pollError = deyeProtocol->getLastError();
           Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
+          { String _l = "Poller fail: " + String(pollError); RuntimeStats::noteLog(_l.c_str()); }
           if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
             Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
             startLoggerAutoConfig(false);
@@ -653,7 +654,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
-    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;
     ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
@@ -690,9 +691,6 @@ void autoConfigTask(void* pvParameters){
     autoConfigLastError="Поиск отменён (OTA или запрос отмены)";autoConfigPolicy.failed();
   }else if(candidates.empty()){
     autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
-  }else if(loggerSn==0){
-    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);
-    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\n",(unsigned)candidates.size());
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
@@ -704,7 +702,9 @@ void autoConfigTask(void* pvParameters){
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
       candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
-      if(!candidate.readHoldingRegisters(0,8,regs,8)){
+      bool v5ok=false;
+      for(int round=0;round<3&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
+      if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
           d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
@@ -719,14 +719,17 @@ void autoConfigTask(void* pvParameters){
       identity.ip=std::string(ip.c_str());
       identity.loggerSn=candidate.getSerial();
       identity.tcpOpen=true;
-      identity.v5FrameValid=true; // readHoldingRegisters returned only after a valid V5 frame and matching header SN.
-      identity.modbusCrcValid=true; // Modbus FC03 payload CRC was validated by SolarmanV5Transport.
-      if(!autoconfig::validLoggerCandidate(identity,loggerSn)){
-        lastReason="V5 logger serial/CRC validation failed";
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());
+      identity.v5FrameValid=true;
+      identity.modbusCrcValid=true;
+      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      const uint32_t effectiveSn=candidate.getSerial();
+      const bool snOk = effectiveSn!=0 && (loggerSn==0 || effectiveSn==loggerSn);
+      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
+      if(!snOk || inverterSerial.isEmpty()){
+        lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";
+        Serial.printf("AutoConfig: candidate %s rejected: %s learned_sn=%u inverter_serial=%s",ip.c_str(),lastReason.c_str(),(unsigned)effectiveSn,inverterSerial.c_str());
         continue;
       }
-      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
@@ -734,14 +737,14 @@ void autoConfigTask(void* pvParameters){
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
-      if(autoConfigRequestedSn) updated.inverter_sn=loggerSn;
+      updated.inverter_sn=effectiveSn;
       if(!config.save(updated)){
         lastReason="config save failed";
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
       const bool applied=transport.setInverterIP(ip);
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
-      RuntimeStats::noteDiscovery(true,ip,loggerSn,"verified Solarman V5 + Modbus CRC");
+      RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
       Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
           ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
@@ -753,7 +756,7 @@ void autoConfigTask(void* pvParameters){
     if(!configured){
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigLastError=autoConfigCancelRequested?"Поиск отменён":lastReason;
-      autoConfigScanDiag.result=autoConfigCancelRequested?"cancelled":((configuredSn==0 && autoConfigRequestedSn==0 && !candidates.empty())?"need_sn":"not_found");
+      autoConfigScanDiag.result=autoConfigCancelRequested?"cancelled":"not_found";
       if(verifiedNoChange)autoConfigPolicy.verifiedButUnchanged();else autoConfigPolicy.failed();
       xSemaphoreGive(autoConfigMutex);
     }
@@ -883,10 +886,12 @@ void watchdogTask(void* pvParameters) {
         if (supervisorEscalation == 1) {
           supervisorReason = "transport_reconnect";
           Serial.println("Supervisor: no poll 10min, reconnecting transport");
+          RuntimeStats::noteLog("Supervisor: transport reconnect");
           transport.reconnect();
         } else if (supervisorEscalation == 2) {
           supervisorReason = "wifi_reconnect";
           Serial.println("Supervisor: reconnecting Wi-Fi");
+          RuntimeStats::noteLog("Supervisor: wifi reconnect");
           WiFi.reconnect();
         } else if (supervisorEscalation == 3) {
           supervisorReason = "mqtt_reconnect";

@@ -1,4 +1,5 @@
 #include "RegisterScanner.h"
+#include "RuntimeStats.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <stdlib.h>
@@ -159,6 +160,10 @@ void RegisterScanner::start() {
   state.stopRequested = false;
   state.linkUnhealthy = false;
   state.consecutiveTimeouts = 0;
+  state.verifyMode = false;
+  state.verifyPass = false;
+  state.stableCount = 0;
+  state.unstableCount = 0;
   state.currentIndex = 0;
   state.totalRegisters = EXTENDED_COUNT < 256 ? EXTENDED_COUNT : 256;
   state.successCount = 0;
@@ -166,27 +171,75 @@ void RegisterScanner::start() {
   Serial.printf("RegisterScanner: started (%u registers)\n", (unsigned)state.totalRegisters);
 }
 
+void RegisterScanner::startVerify() {
+  if (state.running) return;
+  state.verifyMode = true;
+  if (!state.results || state.currentIndex == 0) { start(); state.verifyMode = true; return; }
+  state.verifyPass = true;
+  state.verifyIndex = 0;
+  state.stableCount = 0;
+  state.unstableCount = 0;
+  state.stopRequested = false;
+  state.linkUnhealthy = false;
+  state.consecutiveTimeouts = 0;
+  state.running = true;
+  Serial.println("RegisterScanner: verify pass started");
+  RuntimeStats::noteLog("RegisterScanner: verify pass started");
+}
+
 void RegisterScanner::stop() {
   state.stopRequested = true;
 }
 
 void RegisterScanner::loop() {
-  if (!state.running || state.currentIndex >= state.totalRegisters) {
-    if (state.running) {
-      state.running = false;
-      Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", 
-                    (unsigned)state.successCount, (unsigned)state.failCount);
-    }
-    return;
-  }
-  
+  if (!state.running) return;
   if (state.stopRequested) {
     state.running = false;
     Serial.println("RegisterScanner: stopped by user");
+    RuntimeStats::noteLog("RegisterScanner: stopped by user");
     return;
   }
-  
   if (!state.results) { state.running = false; return; }
+  if (state.verifyPass) {
+    while (state.verifyIndex < state.totalRegisters && !state.results[state.verifyIndex].success) state.verifyIndex++;
+    if (state.verifyIndex >= state.totalRegisters) {
+      state.running = false;
+      Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
+      RuntimeStats::noteLog("RegisterScanner: verify finished");
+      return;
+    }
+    const size_t idx = state.verifyIndex++;
+    RegScanResult prev = state.results[idx];
+    RegScanResult tmp{};
+    scanRegister(EXTENDED_REGISTERS[idx], tmp);
+    if (!tmp.success) {
+      state.results[idx].unstable = true;
+      state.unstableCount++;
+      if (tmp.error.startsWith("timeout") || tmp.error.startsWith("link_error")) state.consecutiveTimeouts++;
+      if (state.consecutiveTimeouts >= 5) { state.linkUnhealthy = true; state.running = false; Serial.println("RegisterScanner: link_unhealthy in verify"); return; }
+    } else {
+      state.consecutiveTimeouts = 0;
+      bool same = tmp.count == prev.count;
+      for (uint8_t j = 0; same && j < tmp.count; j++) if (tmp.rawValue[j] != prev.rawValue[j]) same = false;
+      const bool unstable = !same || prev.unstable;
+      state.results[idx] = tmp;
+      state.results[idx].unstable = unstable;
+      if (unstable) state.unstableCount++; else state.stableCount++;
+    }
+    vTaskDelay(pdMS_TO_TICKS(150));
+    return;
+  }
+  if (state.currentIndex >= state.totalRegisters) {
+    if (state.verifyMode) {
+      state.verifyPass = true; state.verifyIndex = 0; state.stableCount = 0; state.unstableCount = 0;
+      Serial.println("RegisterScanner: main pass finished, starting verify pass");
+      return;
+    }
+    state.running = false;
+    Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
+    RuntimeStats::noteLog("RegisterScanner: finished");
+    return;
+  }
   const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
   RegScanResult& result = state.results[state.currentIndex];
   
@@ -195,7 +248,7 @@ void RegisterScanner::loop() {
   if (result.success) { state.successCount++; state.consecutiveTimeouts = 0; }
   else {
     state.failCount++;
-    if (result.error == "Modbus read failed") state.consecutiveTimeouts++;
+    if (result.error.startsWith("timeout") || result.error.startsWith("link_error")) state.consecutiveTimeouts++;
   }
   state.currentIndex++;
   if (state.consecutiveTimeouts >= 5) {
@@ -218,6 +271,7 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   result.calculatedValue = NAN;
   memset(result.rawValue, 0, sizeof(result.rawValue));
   result.error = "";
+  result.unstable = false;
   result.formula = reg.formula;
   result.category = reg.category;
   
@@ -236,7 +290,14 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   xSemaphoreGive(transportMutex);
   
   if (!ok) {
-    result.error = "Modbus read failed";
+    String te = transport ? String(transport->getLastError()) : "";
+    const char* cls = "link_error";
+    if (te.indexOf("exception: 2") >= 0) cls = "illegal_address";
+    else if (te.indexOf("exception: 3") >= 0) cls = "illegal_value";
+    else if (te.indexOf("exception: 6") >= 0) cls = "device_busy";
+    else if (te.indexOf("timeout") >= 0) cls = "timeout";
+    else if (te.indexOf("CRC") >= 0) cls = "crc_error";
+    result.error = String(cls) + ": " + te;
     return;
   }
   
