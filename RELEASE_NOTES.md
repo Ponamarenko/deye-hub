@@ -1,3 +1,31 @@
+## Firmware v1.4.40 — UI consolidation + Wi-Fi/Watchdog stability (2026-12-13)
+
+### UI Consolidation (per user request)
+- **Removed empty tabs**: Плата (nothing displayed), Журнал операций записи (empty)
+- **Merged tabs**:
+  - Инвертор + Транспорт + Опрос → **Инвертор / Транспорт / Опрос** (single logical group)
+  - Серверы + Облако → **Серверы / Облако** (single logical group)
+- **Navigation**: Clean 8-tab sidebar
+
+### Stability (A2, A3, A4, A5, D)
+- **Wi-Fi resilience (A3)**: WiFi.setSleep(false), event handlers tracking reconnects with reasons (sta_disconnected, authmode_change, lost_ip)
+- **Watchdog + Supervisor (A2)**: 60s timeout, supervisor with escalation (transport→wifi→mqtt→reboot), reboot count tracking (30min window), degraded mode after 3 reboots
+- **Memory metrics (A5)**: heap_internal, heap_psram, heap_min_internal, heap_largest_internal in /status
+- **Telemetry validation (A4)**: blocks_rejected_implausible counter, partial data handling (only valid blocks published)
+- **Observability (D)**: Wi-Fi quality classification, reconnect counter, last disconnect reason, supervisor_reason, reboot_count_30min
+
+### Files
+- \`firmware.bin\` (1,588,841 bytes)
+- SHA256: \`e6720511c8e46ca5ab6fca500bea40732fa3d887cd9192a8609f240a8dae98ef\`
+
+### Tests
+All host tests pass (6/6): test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
 ## Firmware v1.4.39 — Transport stability fixes (2026-12-13)
 
 ### Solarman V5 Transport

@@ -1,8 +1,8 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.39: Transport stability fixes)
+Last updated: 2026-12-13 (firmware v1.4.40: UI consolidation + Wi-Fi/Watchdog stability)
 
-## Latest firmware work — 2026-12-13: v1.4.38 M1 stability fixes
+## Latest firmware work — 2026-12-13: v1.4.40 UI consolidation + Wi-Fi/Watchdog stability
 
 - PR merged into `main` at `c1c3699`; release [`v1.4.38`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.38) published with `firmware.bin` (1,589,053 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `c1c3699`.
 - **SolarmanV5Transport**: Late reply filter (tracks last 8 sequence numbers; drops stale frames), SN adoption protection (requires 3 consecutive frames with same SN before adopting), RTT logging.
