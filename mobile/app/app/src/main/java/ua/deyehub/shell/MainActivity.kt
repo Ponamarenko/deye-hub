@@ -280,6 +280,10 @@ class MainActivity : Activity() {
         stopPolling()
         stopMqttSession()
         stopDirect()
+        if (sourceKind() == "direct" && str("direct_host").isNotEmpty()) {
+            resumeDirect()
+            return
+        }
         val forced = str("source_forced")
         val savedHost = str("board_host")
         val savedPort = str("board_port", "80").toIntOrNull() ?: 80
@@ -432,6 +436,7 @@ class MainActivity : Activity() {
             .put("serial", str("direct_serial"))
             .put("transport", str("direct_transport", "v5"))
             .put("label", str("direct_label"))
+        LinkState.source("direct", host + ":" + str("direct_port", "8899"), str("direct_serial"))
         stopDirect()
         val link = DirectLink { fn, payload -> onLinkEvent(fn, payload) }
         direct = link
@@ -515,7 +520,7 @@ class MainActivity : Activity() {
 
             if (!appReadySent) {
                 appReadySent = true
-                sendAppReady(serial, base, fields.optInt("board_port", 80))
+                sendAppReady(serial, base, str("board_port", "80").toIntOrNull() ?: 80)
             }
             LinkState.ok("board", base, serial)
             LinkState.remember(telemetry)
@@ -591,7 +596,7 @@ class MainActivity : Activity() {
         return out.toByteArray()
     }
 
-    private fun mqttSession(deviceId: String, topic: String, gen: Long): Boolean {
+    private fun mqttSession(prefix: String, deviceId: String, topics: List<String>, gen: Long): Boolean {
         val host = str("mqtt_host")
         val port = str("mqtt_port", "8883").toIntOrNull() ?: 8883
         val user = str("mqtt_user")
@@ -645,12 +650,19 @@ class MainActivity : Activity() {
                 throw IllegalStateException("брокер відхилив підключення, код " + connack.second.getOrElse(1) { -1 })
             }
 
-            val sub = ByteArrayOutputStream()
-            sub.write(0)
-            sub.write(1)
-            sub.write(mqttLengthPrefixed(topic))
-            sub.write(0)
-            send(mqttPacket(8, 2, sub.toByteArray()))
+            var granted = 0
+            for ((i, filter) in topics.withIndex()) {
+                val sub = ByteArrayOutputStream()
+                sub.write(0)
+                sub.write(i + 1)
+                sub.write(mqttLengthPrefixed(filter))
+                sub.write(0)
+                send(mqttPacket(8, 2, sub.toByteArray()))
+                val suback = mqttReadPacket(input) ?: throw IllegalStateException("немає відповіді SUBACK")
+                val code = if (suback.second.isEmpty()) 0x80 else suback.second.last().toInt() and 255
+                if (suback.first shr 4 == 9 && code != 0x80) granted++
+            }
+            if (granted == 0) throw IllegalStateException("брокер відхилив підписку (ACL)")
             LinkState.ok("mqtt", "mqtt://$host:$port", deviceId)
             postConn("connected", "Підключено · MQTT")
 
@@ -669,7 +681,15 @@ class MainActivity : Activity() {
                             val start = 2 + topicLen
                             if (start < body.size) {
                                 val text = String(body, start, body.size - start, StandardCharsets.UTF_8)
-                                handleMqttPayload(deviceId, text)
+                                val topic = String(body, 2, topicLen, StandardCharsets.UTF_8)
+                                val id = MqttLink.deviceOf(prefix, topic, "telemetry")
+                                if (id != null) {
+                                    learnMqttDevice(id)
+                                    handleMqttPayload(id, text)
+                                } else {
+                                    val statusId = MqttLink.deviceOf(prefix, topic, "status")
+                                    if (statusId != null) handleMqttStatus(statusId, text)
+                                }
                             }
                         }
                     }
@@ -694,10 +714,6 @@ class MainActivity : Activity() {
     private fun startMqttSession() {
         if (mqttSessionRunning) return
         val deviceId = str("mqtt_device")
-        if (deviceId.isEmpty()) {
-            postConn("error", "MQTT: не задано Device ID")
-            return
-        }
         if (str("mqtt_host").isEmpty()) {
             postConn("error", "MQTT: не задано адресу брокера")
             return
@@ -708,7 +724,7 @@ class MainActivity : Activity() {
         Thread {
             var backoff = 2000L
             while (mqttSessionRunning && gen == mqttSessionGen.get()) {
-                val ok = mqttSession(deviceId, "$prefix/$deviceId/telemetry", gen)
+                val ok = mqttSession(prefix, deviceId, MqttLink.filters(prefix, deviceId), gen)
                 if (!mqttSessionRunning || gen != mqttSessionGen.get()) break
                 if (!ok) {
                     try { Thread.sleep(backoff) } catch (e: InterruptedException) { break }
@@ -780,6 +796,30 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             postConn("error", "MQTT: " + (e.message ?: ""))
         }
+    }
+
+    /** The board id comes from the topic, so a wrong saved id does not stop the link. */
+    private fun learnMqttDevice(deviceId: String) {
+        if (deviceId.isEmpty() || deviceId == str("mqtt_device")) return
+        prefs.edit().putString("mqtt_device", deviceId).apply()
+        LinkState.source(
+            "mqtt",
+            "mqtt://" + str("mqtt_host") + ":" + str("mqtt_port", "8883"),
+            deviceId
+        )
+        publishStatus()
+    }
+
+    /** Retained `…/status` topic: the board itself says whether the cloud sees it. */
+    private fun handleMqttStatus(deviceId: String, payload: String) {
+        val online = try { JSONObject(payload).optBoolean("online", true) } catch (e: Exception) { true }
+        if (!online) {
+            LinkState.fail("Плата Deye Hub офлайн у хмарі", NetError.TCP)
+            postConn("error", "Плата офлайн: хмара не бачить Deye Hub")
+            return
+        }
+        learnMqttDevice(deviceId)
+        if (LinkState.ageSeconds() < 0L) postConn("connecting", "Хмара: плата онлайн, чекаю дані")
     }
 
     // ----------------------------------------------------------- discovery ----
