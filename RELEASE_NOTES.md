@@ -1,3 +1,31 @@
+## Firmware v1.4.39 — Transport stability fixes (2026-12-13)
+
+### Solarman V5 Transport
+- **Increased retry attempts**: 3 → 5 attempts with progressive delay (100ms, 200ms, 300ms, 400ms, 500ms)
+- **Increased V5 response budget**: 1500ms → 2500ms for slow LSW5 logger responses
+- **Better stale frame handling**: Improved late reply filtering
+
+### Config
+- **Default transport timeout**: 1500ms → 5000ms
+
+### Files
+- \`firmware.bin\` (1,589,097 bytes)
+- SHA256: \`c6f9f3ef66da43f61d5a49a9ac0e91d56b9af29878ca36e78c075093142c461a\`
+
+### Host tests
+All passed:
+- test_link
+- test_ota_boot
+- test_ota
+- test_scale
+- test_solarman_frames
+- test_wifi
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
 ## Firmware v1.4.38 — M1 stability fixes (2026-12-13)
 
 ### Solarman V5 Transport
