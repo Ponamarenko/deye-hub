@@ -366,7 +366,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   // socket is cheap and self-healing: the first reply teaches us the logger
   // serial (see readResponse), the next one carries the real block.
   const uint16_t wanted = count * 2;
-  for (uint8_t attempt = 0; attempt < 3; attempt++) {
+  for (uint8_t attempt = 0; attempt < 5; attempt++) {  // Increased from 3 to 5 attempts
     responseLen = 0;
     bool responseWasRaw = false;
     bool received = false;
@@ -374,7 +374,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       received = sendRawFrame(request, 8, response, responseLen, timeoutMs, &responseWasRaw);
     } else {
       const uint32_t v5Budget = (wireMode == WireMode::UNKNOWN)
-          ? min((uint32_t)1500, max((uint32_t)250, timeoutMs / 2))
+          ? min((uint32_t)2500, max((uint32_t)500, timeoutMs / 2))  // Increased budget
           : timeoutMs;
       received = sendFrame(request, 8, response, responseLen, v5Budget, &responseWasRaw);
       if (!received && wireMode == WireMode::UNKNOWN && connected &&
@@ -386,6 +386,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     }
     if (!received) {
       if (!connected || wireMode == WireMode::UNKNOWN) return false;
+      vTaskDelay(pdMS_TO_TICKS(100 * (attempt + 1)));  // Progressive delay between attempts
       continue;
     }
     wireMode = responseWasRaw ? WireMode::RAW_MODBUS : WireMode::SOLARMAN_V5;
