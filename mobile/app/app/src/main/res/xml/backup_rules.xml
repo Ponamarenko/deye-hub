@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: only the plain settings file is backed up.
+     shell_secrets is EncryptedSharedPreferences: the Keystore key stays on the
+     device, so a restored copy could not be read. -->
+<full-backup-content>
+    <include domain="sharedpref" path="shell.xml" />
+    <exclude domain="sharedpref" path="shell_secrets.xml" />
+    <exclude domain="sharedpref" path="shell_secrets_fallback.xml" />
+</full-backup-content>

@@ -165,3 +165,9 @@ docs/api/
 docker-compose.override.yml
 # Reverse-engineering dumps (vendor binaries, not for publishing)
 reverse/
+
+# Android signing keys (never commit)
+*.jks
+*.keystore
+keystore.properties
+keystore.b64
