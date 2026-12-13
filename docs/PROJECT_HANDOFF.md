@@ -1,6 +1,20 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-11 (android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації; firmware v1.4.28)
+Last updated: 2026-12-13 (firmware v1.4.38: M1 stability fixes)
+
+## Latest firmware work — 2026-12-13: v1.4.38 M1 stability fixes
+
+- PR merged into `main` at `c1c3699`; release [`v1.4.38`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.38) published with `firmware.bin` (1,589,053 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `c1c3699`.
+- **SolarmanV5Transport**: Late reply filter (tracks last 8 sequence numbers; drops stale frames), SN adoption protection (requires 3 consecutive frames with same SN before adopting), RTT logging.
+- **NetworkManager**: WiFi event handlers for reconnect/disconnect tracking with reasons; WiFi.setSleep(false) for Solarman V5 stability.
+- **RuntimeStats**: Wi-Fi metrics (reconnects counter, quality classification: excellent/good/fair/weak/critical, last disconnect reason); heap metrics (internal free, PSRAM free, internal minimum, internal largest block).
+- **WebServer /status**: Added heap_internal, heap_psram, heap_min_internal, heap_largest_internal, wifi_quality, wifi_reconnects, wifi_last_disconnect_reason, supervisor_reason, reboot_count_30min.
+- **Watchdog**: Timeout increased to 60s to accommodate slow operations.
+- **Host tests**: All passed (test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi).
+- **CI**: Firmware build SUCCESS (Actions run link needed after push).
+- **Version**: 1.4.38 in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency unchanged.
+- **⚠️ Not validated on hardware**: This build has not been tested on physical hardware with a real logger/inverter.
+- Changed firmware files: `firmware/src/transport/SolarmanV5Transport.h/.cpp`, `firmware/src/network/NetworkManager.cpp`, `firmware/src/diag/RuntimeStats.h/.cpp`, `firmware/src/web/WebServer.cpp`, `firmware/src/main.cpp`, `firmware/include/version.h`, `RELEASE_NOTES.md`.
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
