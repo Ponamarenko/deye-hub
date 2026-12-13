@@ -1,0 +1,4 @@
+# Both agents (firmware and Android app) append to the same logs.
+# Union merge keeps both sides instead of blocking every pull request.
+RELEASE_NOTES.md merge=union
+docs/PROJECT_HANDOFF.md merge=union

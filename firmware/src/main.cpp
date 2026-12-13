@@ -712,14 +712,29 @@ void autoConfigTask(void* pvParameters){
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
-      SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
-      candidate.setTimeout(3000);candidate.setReadOnly(true);
+      uint32_t probeSn=loggerSn;
+      String httpInverterSerial;
+      if(probeSn==0){
+        LoggerDiscovery::Result hr;
+        if(LoggerDiscovery::fetchHttpIdentity(ip,hr)){
+          probeSn=hr.sn; httpInverterSerial=hr.inverterSerial;
+          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.inverterSerial=hr.inverterSerial;}
+        }
+      }
+      SolarmanV5Transport candidate(ip,probeSn,config.getModbusSlaveId());
+      candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
+      uint16_t sregs[5]={0};
       bool v5ok=false;
-      for(int round=0;round<2&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
+      for(int round=0;round<3&&!v5ok;round++){
+        if(millis()-verifyStartMs>90000UL) break;
+        v5ok=candidate.readHoldingRegisters(0x0003,5,sregs,5);
+      }
+      if(v5ok) for(int i=0;i<5;i++) regs[3+i]=sregs[i];
       if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
+          if(probeSn) d.sn=probeSn;
           d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
                ((lastReason.indexOf("CRC")>=0)?"bad_crc":
                ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
@@ -734,9 +749,10 @@ void autoConfigTask(void* pvParameters){
       identity.tcpOpen=true;
       identity.v5FrameValid=true;
       identity.modbusCrcValid=true;
-      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      if(inverterSerial.isEmpty()) inverterSerial=httpInverterSerial;
       const uint32_t effectiveSn=candidate.getSerial();
-      const bool snOk = effectiveSn!=0 && (loggerSn==0 || effectiveSn==loggerSn);
+      const bool snOk = effectiveSn!=0 && (probeSn==0 || effectiveSn==probeSn);
       for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
       if(!snOk || inverterSerial.isEmpty()){
         lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";
@@ -759,7 +775,7 @@ void autoConfigTask(void* pvParameters){
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
       RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
       Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
-          ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
+          ip.c_str(),(unsigned)effectiveSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigPolicy.configured(changed);
       autoConfigLastError=applied?"":"IP verified and saved; transport reconnect pending";

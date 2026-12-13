@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.47; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
+Last updated: 2026-12-13 (firmware v1.4.49; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
 
 ## Latest Android work — 2026-12-13: v0.13.0 board over the internet
 
@@ -116,6 +116,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - **Діагностика.** Екран «Зв'язок» (`assets/deye-hub-link.js`) + `LinkState.kt`: активне джерело, адреса, час останньої відповіді, вік даних, остання помилка з причиною (DNS/TCP/TLS/401/403/тайм-аут), версія і versionCode, кнопка «Скопіювати звіт» без паролів.
 - **Тести.** `mobile/app/app/src/test/java/ua/deyehub/shell/`: `QrConfigTest`, `SourceSelectorTest`, `SettingsCodecTest`, `NetworkPolicyTest`; у CI доданий крок `testDebugUnitTest`.
 - **Не перевірено:** збірка і тести — тільки в CI (локальної збірки немає); телефон, камера, логер, брокер, mDNS, резервне копіювання і відновлення на іншому пристрої не перевірялися. Сервер `/api/v1/pair` не існує. Експорт налаштувань — текстом, картинку QR приложение не малює. `scanWifi` лишається заглушкою.
+### 2026-12-13 — v1.4.49 HTTP identity in discovery
+
+- Owner data on 1.4.48: candidate 192.168.25.14 TCP ok, V5 probe SN=0 -> timeout 0 bytes. LSW5 fw5406 does not answer V5 frames with wrong/zero SN, so reply-learning cannot bootstrap. Restored HTTP identity (status.html/index_cn.html, Basic auth only after 401, cover_mid/webdata_sn parsing) from documented prior art, wired into verification + discoverAll, added optional SN input to discovery UI. Host tests passed. Not validated on hardware.
+
+### 2026-12-13 — v1.4.48 discovery batching/serial probe
+
+- Owner status on 1.4.47: TCP scan found 192.168.25.14 after 91 s, verification snapshot still v5=not_tried/state=need_sn. Fixed batch select to resolve all pending sockets until deadline, probe serial regs 0x0003 first for SN learning, candidatesFound always verifying. Host tests passed. Not validated on hardware.
+
 ### 2026-12-13 — v1.4.47 discovery hang fix
 
 - Owner screenshot: Поиск логгера stuck at уже выполняется; settings block correctly reported transport not connected. Search could run many minutes (scan 60s + retry 120s + verify up to 5 candidates x 3 rounds x 25s) or wedge with autoConfigTaskRunning stuck. Added stale (>3min) cancellation, 90s verify budget, retry cap 60s, UI attaches polling to an already-running search. Host tests passed. Not validated on hardware.

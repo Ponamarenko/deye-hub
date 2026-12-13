@@ -44,6 +44,19 @@
 - Сборку і тести виконує CI; локальної збірки немає. На телефоні, логері, брокері та mDNS не перевірено.
 
 ---
+## Firmware v1.4.49 — HTTP identity for logger discovery (2026-12-13)
+
+- Root cause from owner data: candidate 192.168.25.14 found by TCP, but V5 probe with SN=0 gets 0 bytes back — this LSW5 only answers frames whose header SN matches. SN-learning from reply alone cannot work here.
+- Restored HTTP identity probe (lost from current mainline; documented in PROJECT_HANDOFF 2026-12-10): GET /status.html, /index_cn.html, / on port 80; factory Basic Auth sent only after a 401 Basic challenge (prior security decision); parses `cover_mid` (logger SN) and `webdata_sn` (inverter serial).
+- Verification uses the HTTP-learned SN for the V5 probe; inverter serial falls back to HTTP value if register read is empty.
+- UI: Поиск логгера now has an optional SN field (from sticker) that is sent to /api/discover.
+- SHA256 in SHA256SUMS.txt. Host tests passed. Not validated on hardware — owner to retest discovery.
+
+## Firmware v1.4.48 — discovery batching + serial-first verification (2026-12-13)
+
+- TCP scan batch now waits for every pending socket in the batch until the 1000 ms deadline instead of dropping unresolved sockets when the first RST arrives (previously the logger could be skipped in pass 1 and only found by the slow retry pass; owner status showed 91 s scans).
+- Verification probes the inverter serial block 0x0003 (the block LSW5 answers reliably while its SN is still unknown) instead of 0x0000, copies it into the identity regs, state shows `verifying` instead of misleading `need_sn`.
+- SHA256 in SHA256SUMS.txt; host tests passed. Not validated on hardware.
 
 ## Firmware v1.4.47 — discovery cannot hang forever (2026-12-13)
 

@@ -47,7 +47,7 @@ class AutoConfigPolicy {
 
   void candidatesFound(uint32_t count, uint32_t loggerSn) {
     if(count==0) { markNotFound(lastScan_); return; }
-    state=(loggerSn==0)?State::need_sn:State::verifying;
+    (void)loggerSn; state=State::verifying;  // SN may be learned during verification
   }
 
   void configured(bool changed) {
