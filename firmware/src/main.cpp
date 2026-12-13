@@ -713,10 +713,15 @@ void autoConfigTask(void* pvParameters){
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
-      candidate.setTimeout(3000);candidate.setReadOnly(true);
+      candidate.setTimeout(5000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
+      uint16_t sregs[5]={0};
       bool v5ok=false;
-      for(int round=0;round<2&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
+      for(int round=0;round<3&&!v5ok;round++){
+        if(millis()-verifyStartMs>90000UL) break;
+        v5ok=candidate.readHoldingRegisters(0x0003,5,sregs,5);
+      }
+      if(v5ok) for(int i=0;i<5;i++) regs[3+i]=sregs[i];
       if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
@@ -759,7 +764,7 @@ void autoConfigTask(void* pvParameters){
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
       RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
       Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
-          ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
+          ip.c_str(),(unsigned)effectiveSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigPolicy.configured(changed);
       autoConfigLastError=applied?"":"IP verified and saved; transport reconnect pending";

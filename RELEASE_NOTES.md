@@ -1,3 +1,9 @@
+## Firmware v1.4.48 — discovery batching + serial-first verification (2026-12-13)
+
+- TCP scan batch now waits for every pending socket in the batch until the 1000 ms deadline instead of dropping unresolved sockets when the first RST arrives (previously the logger could be skipped in pass 1 and only found by the slow retry pass; owner status showed 91 s scans).
+- Verification probes the inverter serial block 0x0003 (the block LSW5 answers reliably while its SN is still unknown) instead of 0x0000, copies it into the identity regs, state shows `verifying` instead of misleading `need_sn`.
+- SHA256 in SHA256SUMS.txt; host tests passed. Not validated on hardware.
+
 ## Firmware v1.4.47 — discovery cannot hang forever (2026-12-13)
 
 - A search running >3 min is recognised as stale: next press cancels it and reports that, the following press starts fresh.

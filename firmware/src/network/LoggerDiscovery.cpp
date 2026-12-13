@@ -89,23 +89,35 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     }
     if(retry) { closeBatch(pending,n); next=retryAt; vTaskDelay(pdMS_TO_TICKS(200)); continue; }
     if(n==0) { if(cancel&&*cancel)break; esp_task_wdt_reset(); vTaskDelay(1); continue; }
-    fd_set writable; FD_ZERO(&writable); int maxFd=-1;
-    for(int i=0;i<n;i++){FD_SET(pending[i].fd,&writable);maxFd=std::max(maxFd,pending[i].fd);}
-    timeval tv{};tv.tv_sec=0;tv.tv_usec=CONNECT_TIMEOUT_MS*1000;
-    int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
     bool resource=false; size_t resourceIndex=0; int resourceErr=0;
-    for(int i=0;i<n;i++) {
-      if(ready>0 && FD_ISSET(pending[i].fd,&writable)) {
-        int err=0; bool ok=connectOk(pending[i].fd,err);
-        if(pressureError(err)) { resource=true;resourceIndex=i;resourceErr=err;break; }
-        if(ok) {
-          String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip); if(diag)diag->openPorts.push_back(ip);
-          Serial.printf("AutoConfig stage=tcp_candidate ip=%s\n",ip.c_str());
+    {
+      const uint32_t batchDeadline=millis()+CONNECT_TIMEOUT_MS;
+      bool done[6]={false,false,false,false,false,false};
+      int unresolved=n;
+      while(unresolved>0 && millis()<batchDeadline && !resource){
+        fd_set writable; FD_ZERO(&writable); int maxFd=-1;
+        for(int i=0;i<n;i++) if(!done[i]){FD_SET(pending[i].fd,&writable);maxFd=std::max(maxFd,pending[i].fd);}
+        if(maxFd<0) break;
+        uint32_t remain=batchDeadline-millis();
+        timeval tv{};tv.tv_sec=remain/1000;tv.tv_usec=(remain%1000)*1000;
+        int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
+        if(ready<=0) break;
+        for(int i=0;i<n && !resource;i++){
+          if(done[i] || !FD_ISSET(pending[i].fd,&writable)) continue;
+          int err=0; bool ok=connectOk(pending[i].fd,err);
+          if(pressureError(err)) { resource=true;resourceIndex=i;resourceErr=err;break; }
+          done[i]=true; unresolved--;
+          if(ok) {
+            String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip); if(diag)diag->openPorts.push_back(ip);
+            Serial.printf("AutoConfig stage=tcp_candidate ip=%s\n",ip.c_str());
+          }
         }
       }
-      if(diag)diag->scanned++;
-      ++cleanStreak;
-      if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling);cleanStreak=0; }
+      for(int i=0;i<n;i++){
+        if(diag)diag->scanned++;
+        ++cleanStreak;
+        if(cleanStreak>=20) { batch=autoconfig::nextScanBatchAfterClean(batch,cleanStreak,ceiling);cleanStreak=0; }
+      }
     }
     if(resource) {
       if(diag)diag->socketErrors++;
