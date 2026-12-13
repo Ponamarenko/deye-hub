@@ -1,5 +1,8 @@
 #include "RegisterScanner.h"
 #include <Arduino.h>
+#include <esp_heap_caps.h>
+#include <stdlib.h>
+#include <string.h>
 
 RegisterScanner registerScanner;
 
@@ -17,7 +20,7 @@ const RegisterScanner::ExtReg RegisterScanner::EXTENDED_REGISTERS[] = {
   {0x0050, "deep_sleep_DANGER", "UINT16", 1, "", 1, "(raw)", "System"},
   {0x005A, "dc_temp_c", "INT16", 0.1, "°C", 1, "(raw-1000)*0.1", "Temperature"},
   {0x005B, "ac_temp_c", "INT16", 0.1, "°C", 1, "(raw-1000)*0.1", "Temperature"},
-  {0x0060, "pv_total_kwh", "UINT32", 0.1, "kWh", 2, "(hi<<16|lo)*0.1", "PV"},
+  {0x0060, "pv_total_kwh", "UINT32", 0.1, "kWh", 2, "(lo<<16|hi)*0.1", "PV"},
   {0x006C, "pv_today_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "PV"},
   {0x006D, "pv1_v", "UINT16", 0.1, "V", 1, "raw*0.1", "PV"},
   {0x006E, "pv1_a", "UINT16", 0.1, "A", 1, "raw*0.1", "PV"},
@@ -36,16 +39,16 @@ const RegisterScanner::ExtReg RegisterScanner::EXTENDED_REGISTERS[] = {
   {0x00BB, "pv2_w", "UINT16", 1, "W", 1, "raw", "PV"},
   {0x00BD, "battery_status", "UINT16", 1, "", 1, "0=Stdby,1=Chrg,2=Dischrg", "Status"},
   {0x00BE, "battery_power_w", "INT16", 1, "W", 1, "int16(raw)", "Battery"},
-  {0x00BF, "battery_current_a", "INT16", 1, "A", 1, "int16(raw)", "Battery"},
+  {0x00BF, "battery_current_a", "INT16", 0.1, "A", 1, "int16(raw)*0.1", "Battery"},
   {0x00C2, "grid_relay", "BIT", 1, "", 1, "raw&1", "Status"},
   {0x0046, "today_charge_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "Battery"},
   {0x0047, "today_discharge_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "Battery"},
-  {0x0048, "total_charge_kwh", "UINT32", 0.1, "kWh", 2, "(hi<<16|lo)*0.1", "Battery"},
-  {0x004A, "total_discharge_kwh", "UINT32", 0.1, "kWh", 2, "(hi<<16|lo)*0.1", "Battery"},
+  {0x0048, "total_charge_kwh", "UINT32", 0.1, "kWh", 2, "(lo<<16|hi)*0.1", "Battery"},
+  {0x004A, "total_discharge_kwh", "UINT32", 0.1, "kWh", 2, "(lo<<16|hi)*0.1", "Battery"},
   {0x004C, "today_import_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "Grid"},
   {0x004D, "today_export_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "Grid"},
-  {0x004E, "total_import_kwh", "UINT32", 0.1, "kWh", 2, "(hi<<16|lo)*0.1", "Grid"},
-  {0x0051, "total_export_kwh", "UINT32", 0.1, "kWh", 2, "(hi<<16|lo)*0.1", "Grid"},
+  {0x004E, "total_import_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1 (0x004F is grid freq)", "Grid"},
+  {0x0051, "total_export_kwh", "UINT32", 0.1, "kWh", 2, "(lo<<16|hi)*0.1", "Grid"},
   {0x0054, "load_today_kwh", "UINT16", 0.1, "kWh", 1, "raw*0.1", "Load"},
   {0x0065, "alarm_mask", "UINT32", 1, "bitmask", 2, "hi<<16|lo", "Alarms"},
   {0x0067, "fault_mask", "UINT64", 1, "bitmask", 4, "hi<<48|...", "Alarms"},
@@ -139,7 +142,7 @@ const RegisterScanner::ExtReg RegisterScanner::EXTENDED_REGISTERS[] = {
   {0x02CB, "pv4_w_lp3_2", "UINT16", 1, "W", 1, "raw", "PV"},
 };
 
-constexpr size_t RegisterScanner::EXTENDED_COUNT;
+const size_t RegisterScanner::EXTENDED_COUNT = sizeof(EXTENDED_REGISTERS) / sizeof(EXTENDED_REGISTERS[0]);
 
 void RegisterScanner::begin(IModbusTransport* t) {
   transport = t;
@@ -147,13 +150,20 @@ void RegisterScanner::begin(IModbusTransport* t) {
 
 void RegisterScanner::start() {
   if (state.running) return;
+  if (state.results) { free(state.results); state.results = nullptr; }
+  state.results = (RegScanResult*)ps_malloc(sizeof(RegScanResult) * 256);
+  if (!state.results) state.results = (RegScanResult*)malloc(sizeof(RegScanResult) * 256);
+  if (!state.results) { Serial.println("RegisterScanner: no memory for results"); return; }
+  memset(state.results, 0, sizeof(RegScanResult) * 256);
   state.running = true;
   state.stopRequested = false;
+  state.linkUnhealthy = false;
+  state.consecutiveTimeouts = 0;
   state.currentIndex = 0;
-  state.totalRegisters = EXTENDED_COUNT;
+  state.totalRegisters = EXTENDED_COUNT < 256 ? EXTENDED_COUNT : 256;
   state.successCount = 0;
   state.failCount = 0;
-  Serial.println("RegisterScanner: started");
+  Serial.printf("RegisterScanner: started (%u registers)\n", (unsigned)state.totalRegisters);
 }
 
 void RegisterScanner::stop() {
@@ -176,17 +186,25 @@ void RegisterScanner::loop() {
     return;
   }
   
+  if (!state.results) { state.running = false; return; }
   const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
   RegScanResult& result = state.results[state.currentIndex];
   
   scanRegister(reg, result);
   
-  if (result.success) state.successCount++;
-  else state.failCount++;
-  
+  if (result.success) { state.successCount++; state.consecutiveTimeouts = 0; }
+  else {
+    state.failCount++;
+    if (result.error == "Modbus read failed") state.consecutiveTimeouts++;
+  }
   state.currentIndex++;
-  
-  vTaskDelay(pdMS_TO_TICKS(50));
+  if (state.consecutiveTimeouts >= 5) {
+    state.linkUnhealthy = true;
+    state.running = false;
+    Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
+    return;
+  }
+  vTaskDelay(pdMS_TO_TICKS(150));
 }
 
 void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
@@ -233,7 +251,13 @@ float RegisterScanner::decodeValue(const ExtReg& reg, const uint16_t* raw) {
   } else if (strcmp(reg.type, "INT16") == 0) {
     return (int16_t)raw[0] * reg.scale;
   } else if (strcmp(reg.type, "UINT32") == 0) {
-    uint32_t val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    uint32_t val;
+    if (strcmp(reg.name, "pv_total_kwh") == 0 || strcmp(reg.name, "total_charge_kwh") == 0 ||
+        strcmp(reg.name, "total_discharge_kwh") == 0 || strcmp(reg.name, "total_export_kwh") == 0) {
+      val = (static_cast<uint32_t>(raw[1]) << 16) | raw[0];  // low word first (verified vs telemetry)
+    } else {
+      val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    }
     return val * reg.scale;
   } else if (strcmp(reg.type, "UINT64") == 0) {
     uint64_t val = (static_cast<uint64_t>(raw[0]) << 48) |
@@ -263,7 +287,13 @@ float RegisterScanner::calculateProperValue(const ExtReg& reg, const uint16_t* r
   } else if (strcmp(reg.type, "INT16") == 0) {
     return (int16_t)raw[0] * reg.scale;
   } else if (strcmp(reg.type, "UINT32") == 0) {
-    uint32_t val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    uint32_t val;
+    if (strcmp(reg.name, "pv_total_kwh") == 0 || strcmp(reg.name, "total_charge_kwh") == 0 ||
+        strcmp(reg.name, "total_discharge_kwh") == 0 || strcmp(reg.name, "total_export_kwh") == 0) {
+      val = (static_cast<uint32_t>(raw[1]) << 16) | raw[0];  // low word first (verified vs telemetry)
+    } else {
+      val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    }
     return val * reg.scale;
   } else if (strcmp(reg.type, "UINT64") == 0) {
     uint64_t val = (static_cast<uint64_t>(raw[0]) << 48) |

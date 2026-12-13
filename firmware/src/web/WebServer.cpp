@@ -826,7 +826,7 @@ void WebServerManager::handleApiSettingsRefresh() {
 
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(12288);
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
@@ -890,6 +890,20 @@ void WebServerManager::handleStatus() {
   doc["wifi_quality"] = wifiQuality;
   doc["wifi_reconnects"] = st.wifiReconnects;
   doc["wifi_last_disconnect_reason"] = st.wifiLastDisconnectReason;
+  {
+    extern IModbusTransport* getCurrentTransport();
+    IModbusTransport* tr = getCurrentTransport();
+    if (tr) {
+      JsonObject sol = doc.createNestedObject("solarman");
+      sol["timeouts"] = tr->getStatTimeouts();
+      sol["late_dropped"] = tr->getStatLateDropped();
+      sol["bad_replies"] = tr->getStatBadReplies();
+      sol["reconnects"] = tr->getStatReconnects();
+      sol["rtt_avg_ms"] = tr->getStatRttAvgMs();
+      sol["rtt_max_ms"] = tr->getStatRttMaxMs();
+      sol["contention_suspected"] = (tr->getStatLateDropped() > 5 || tr->getStatTimeouts() > 10 || tr->getStatRttMaxMs() > 2000);
+    }
+  }
   if (deyeProtocol) {
     doc["coarse_scale"] = deyeProtocol->getCoarseDivisor();
     doc["scale_confidence"] = deyeProtocol->getScaleConfidence();
@@ -1500,9 +1514,10 @@ void WebServerManager::handleApiDiagnosticScan() {
   doc["total_registers"] = state.totalRegisters;
   doc["success_count"] = state.successCount;
   doc["fail_count"] = state.failCount;
+  doc["link_unhealthy"] = state.linkUnhealthy;
   
   JsonArray results = doc.createNestedArray("results");
-  for (size_t i = 0; i < state.currentIndex; i++) {
+  for (size_t i = 0; state.results && i < state.currentIndex; i++) {
     const auto& r = state.results[i];
     JsonObject o = results.createNestedObject();
     o["addr"] = String(r.addr, HEX);
@@ -1526,6 +1541,15 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (r.unit && r.unit[0]) o["unit"] = r.unit;
       if (r.formula && r.formula[0]) o["formula"] = r.formula;
       if (r.category && r.category[0]) o["category"] = r.category;
+      if (r.addr == 0x0003) {
+        String ascii;
+        for (uint8_t j = 0; j < r.count && j < 8; j++) {
+          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
+          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
+          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
+        }
+        o["ascii"] = ascii;
+      }
     } else {
       o["error"] = r.error;
     }
@@ -1555,6 +1579,14 @@ void WebServerManager::handleApiDiagnosticScanStart() {
     return;
   }
   
+  if (WiFi.RSSI() < -85) {
+    server.send(503, "application/json", "{\"error\":\"Wi-Fi signal too weak for scan (RSSI < -85)\"}");
+    return;
+  }
+  if (ESP.getFreeHeap() < 30000) {
+    server.send(503, "application/json", "{\"error\":\"Low internal heap for scan\"}");
+    return;
+  }
   registerScanner.begin(transport);
   registerScanner.start();
   
@@ -1592,9 +1624,8 @@ void WebServerManager::handleApiDiagnosticScanExport() {
   if (format == "json") {
     DynamicJsonDocument doc(32768);
     JsonArray arr = doc.to<JsonArray>();
-    for (size_t i = 0; i < state.currentIndex; i++) {
+    for (size_t i = 0; state.results && i < state.currentIndex; i++) {
       const auto& r = state.results[i];
-      if (!r.success) continue;
       JsonObject o = arr.createNestedObject();
       o["addr"] = String(r.addr, HEX);
       o["addr_dec"] = r.addr;
@@ -1612,6 +1643,17 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       o["formula"] = r.formula ? r.formula : "";
       o["category"] = r.category ? r.category : "";
       o["timestamp"] = r.timestamp;
+      o["status"] = r.success ? "ok" : "fail";
+      if (!r.success) o["error"] = r.error;
+      if (r.addr == 0x0003 && r.success) {
+        String ascii;
+        for (uint8_t j = 0; j < r.count && j < 8; j++) {
+          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
+          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
+          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
+        }
+        o["ascii"] = ascii;
+      }
     }
     String out;
     serializeJson(doc, out);
@@ -1620,10 +1662,9 @@ void WebServerManager::handleApiDiagnosticScanExport() {
     server.send(200, "application/json; charset=utf-8", out);
   } else {
     // CSV format
-    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp\n";
-    for (size_t i = 0; i < state.currentIndex; i++) {
+    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp,status,error\n";
+    for (size_t i = 0; state.results && i < state.currentIndex; i++) {
       const auto& r = state.results[i];
-      if (!r.success) continue;
       String rawVals = String(r.rawValue[0]);
       for (uint8_t j = 1; j < r.count; j++) {
         rawVals += ";" + String(r.rawValue[j]);
@@ -1638,7 +1679,7 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       csv += String(r.unit ? r.unit : "") + ",";
       csv += "\"" + String(r.formula ? r.formula : "") + "\",";
       csv += String(r.category ? r.category : "") + ",";
-      csv += String(r.timestamp) + "\n";
+      csv += String(r.timestamp) + "," + (r.success ? "ok" : "fail") + "," + r.error + "\n";
     }
     server.sendHeader("Content-Disposition", "attachment; filename=register_scan.csv");
     server.sendHeader("Cache-Control", "no-store");

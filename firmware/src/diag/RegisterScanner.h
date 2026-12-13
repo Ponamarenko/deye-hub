@@ -30,7 +30,9 @@ struct RegScanState {
   size_t totalRegisters = 0;
   size_t successCount = 0;
   size_t failCount = 0;
-  RegScanResult results[256];  // Max 256 registers
+  RegScanResult* results = nullptr;  // PSRAM buffer, allocated in start()
+  bool linkUnhealthy = false;
+  uint8_t consecutiveTimeouts = 0;
 };
 
 class RegisterScanner {
@@ -62,7 +64,7 @@ private:
   };
   
   static const ExtReg EXTENDED_REGISTERS[];
-  static constexpr size_t EXTENDED_COUNT = 200;  // Updated count
+  static const size_t EXTENDED_COUNT;  // defined from sizeof(table) in .cpp
   
   void scanRegister(const ExtReg& reg, RegScanResult& result);
   float decodeValue(const ExtReg& reg, const uint16_t* raw);

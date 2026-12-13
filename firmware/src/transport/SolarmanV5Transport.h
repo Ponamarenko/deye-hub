@@ -15,6 +15,8 @@ private:
   uint16_t sequenceNumber = 0;
   bool readOnly = true;
   bool serialLearned = false;
+  uint32_t statTimeouts = 0, statLateDropped = 0, statBadReplies = 0, statReconnects = 0;
+  uint32_t statRttSumMs = 0, statRttCount = 0, statRttMaxMs = 0;
   // SN adoption protection: require 3 consecutive frames with same SN before adopting
   uint32_t pendingSN = 0;
   uint8_t pendingSNCount = 0;
@@ -61,6 +63,12 @@ public:
   // The logger serial is only needed inside the V5 header. With SN = 0 the
   // frame carries zeros and the serial is adopted from the first reply.
   uint32_t getSerial() const override { return inverterSN; }
+  uint32_t getStatTimeouts() const override { return statTimeouts; }
+  uint32_t getStatLateDropped() const override { return statLateDropped; }
+  uint32_t getStatBadReplies() const override { return statBadReplies; }
+  uint32_t getStatReconnects() const override { return statReconnects; }
+  uint32_t getStatRttAvgMs() const override { return statRttCount ? statRttSumMs / statRttCount : 0; }
+  uint32_t getStatRttMaxMs() const override { return statRttMaxMs; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
   void setIP(const String& ip) { disconnect(); inverterIP = ip; wireMode = WireMode::UNKNOWN; }
 };

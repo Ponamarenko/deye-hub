@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.44 stability + scanner decoders
+
+- Decoder fixes from owner scans (low-word-first totals, 0x004E not U32, battery current 0.1A, ASCII serial). Scanner count from sizeof (127), PSRAM results, 150ms pacing, 5-timeout stop, RSSI/heap start guards, export all rows. Separate scanner task. Transport counters + contention flag in /status.solarman. Supervisor escalation in watchdog with NVS reboot limit 3. UI: removed history/telemetry cards and Управление tab (cards moved to Диагностика). Host tests passed; build 1,588,416 bytes SHA256 370cf1e2...00550c. Not validated on hardware.
+
 ### 2026-12-13 — v1.4.43 fixed portal layout
 
 - Root cause of stacked pages: extra `</div>` in inverter card in PortalPage.h closed `.shell` early. Fixed, merged transport/polling into inverter tab and cloud into server tab, removed empty Плата/Журнал pages. Verified div balance and no duplicate ids. Host tests passed. Not validated on hardware; user to flash and confirm `/status` fw_version 1.4.43.

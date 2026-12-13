@@ -1,3 +1,14 @@
+## Firmware v1.4.44 — stability + scanner decoders (2026-12-13)
+
+- Scanner decoders (verified vs owner's scans): energy totals 0x0060/0x0048/0x004A/0x0051 low-word-first; 0x004E is UINT16 (0x004F is grid freq, not hi word); battery current 0x00BF scale 0.1 A; inverter serial 0x0003 exposed as ASCII string in scan API/UI/export.
+- Scanner: register count now sizeof(table) (was hardcoded 200 vs 127 entries), results buffer in PSRAM, 150 ms pacing, stop after 5 consecutive timeouts (`link_unhealthy`), start refused at RSSI < -85 or heap < 30 KB, export includes failed rows with status/error.
+- Scanner runs in its own FreeRTOS task, not the web task.
+- Transport counters in `/status` -> `solarman{}`: timeouts, late_dropped, bad_replies, reconnects, rtt_avg_ms, rtt_max_ms, contention_suspected; slow replies >2 s logged.
+- Supervisor in watchdog: after 10 min without a successful poll escalates transport reconnect -> Wi-Fi reconnect -> network loop -> reboot (max 3, persisted in NVS Preferences, then degraded); `supervisor_reason`/`reboot_count_30min` in `/status`.
+- Poller reuses one telemetry JSON document; full telemetry Serial print behind `DEYE_DEBUG_TELEMETRY`; `Serial.setTxTimeoutMs(0)`.
+- UI: removed История мощности / Последние данные телеметрии cards and Управление tab (its cards moved into Диагностика); tabs now Обзор, Диагностика, Прошивка, Wi-Fi, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность.
+- Build: firmware.bin 1,588,416 bytes, SHA256 `370cf1e27ab34782b0a0560dcc47b62045c5c02227c3f40c92dfb7a80400550c`. Host tests all passed. Not validated on hardware.
+
 ## Firmware v1.4.43 — fixed portal layout (2026-12-13)
 
 - Fixed broken HTML nesting in PortalPage.h (extra `</div>` in inverter card closed `.shell` early, all pages rendered stacked below). Verified: div balance 0, no duplicate ids, 8 sections.

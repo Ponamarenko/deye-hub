@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
 #include <ArduinoOTA.h>
+#include <Preferences.h>
 
 #include "config/ConfigManager.h"
 #include "network/NetworkManager.h"
@@ -127,6 +128,7 @@ void networkTask(void* pvParameters);
 void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
+void scannerTask(void* pvParameters);
 void autoConfigTask(void* pvParameters);
 bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 void cancelLoggerAutoConfig();
@@ -159,6 +161,8 @@ static void rejectPendingOta(const char* reason) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
+  { Preferences supv; if (supv.begin("supervisor", true)) rebootCount30min = supv.getUInt("reboots", 0); supv.end(); }
   delay(500);
   
   Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
@@ -325,6 +329,8 @@ void setup() {
   const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
+  if (xTaskCreatePinnedToCore(scannerTask, "RegScanner", 8192, NULL, 2, NULL, 1) != pdPASS)
+    Serial.println("WARNING: register scanner task could not be created");
 
   if (pollerCreate != pdPASS || networkCreate != pdPASS || webCreate != pdPASS ||
       writerCreate != pdPASS || watchdogCreate != pdPASS || !pollerTaskHandle ||
@@ -472,7 +478,8 @@ void pollerTask(void* pvParameters) {
         // protocol fills them from cache on every other cycle.
         const bool slowCycle = (lastSlowRead == 0) ||
                                (millis() - lastSlowRead >= 60000);
-        DynamicJsonDocument telemetry(4096);
+        static DynamicJsonDocument telemetry(4096);
+        telemetry.clear();
         const uint32_t cycleStart = millis();
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
@@ -504,11 +511,15 @@ void pollerTask(void* pvParameters) {
           if (autoConfigMutex) xSemaphoreTake(autoConfigMutex, portMAX_DELAY);
           autoConfigPolicy.noteConnectionResult(true);
           if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
+          lastSuccessfulPollMs = millis();
+          supervisorEscalation = 0;
 
           // Print compact JSON to Serial
           String telemetryStr;
           serializeJson(telemetry, telemetryStr);
+#ifdef DEYE_DEBUG_TELEMETRY
           Serial.println(telemetryStr);
+#endif
           
           // Keep the latest snapshot for the web UI, then fan out to MQTT
           // and HTTP ingest (if configured).
@@ -826,15 +837,19 @@ void webTask(void* pvParameters) {
   webTaskStarted = true;
   Serial.println("Web task started on core " + String(xPortGetCoreID()));
   
-  // Initialize register scanner
-  extern RegisterScanner registerScanner;
-  registerScanner.begin(transport.getTransport());
-  
   while (true) {
     esp_task_wdt_reset();
     webServer.loop();
-    registerScanner.loop();
     vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+void scannerTask(void* pvParameters) {
+  (void)pvParameters;
+  extern RegisterScanner registerScanner;
+  while (true) {
+    registerScanner.loop();
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
 
@@ -857,6 +872,43 @@ void watchdogTask(void* pvParameters) {
                     pollerStack, networkStack, webStack);
     }
     
+    // Supervisor escalation when no successful poll for >10 min.
+    {
+      const uint32_t nowMs = millis();
+      const uint32_t heapInternal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+      if (heapInternal < 15000) supervisorReason = "low_heap_internal";
+      if (lastSuccessfulPollMs && nowMs - lastSuccessfulPollMs > 600000UL && supervisorEscalation < 4) {
+        supervisorEscalation++;
+        esp_task_wdt_reset();
+        if (supervisorEscalation == 1) {
+          supervisorReason = "transport_reconnect";
+          Serial.println("Supervisor: no poll 10min, reconnecting transport");
+          transport.reconnect();
+        } else if (supervisorEscalation == 2) {
+          supervisorReason = "wifi_reconnect";
+          Serial.println("Supervisor: reconnecting Wi-Fi");
+          WiFi.reconnect();
+        } else if (supervisorEscalation == 3) {
+          supervisorReason = "mqtt_reconnect";
+          Serial.println("Supervisor: asking network stack to reconnect MQTT");
+          network.loop();
+        } else {
+          if (rebootCount30min < 3) {
+            supervisorReason = "no_poll_10min_reboot";
+            rebootCount30min++;
+            Preferences supv;
+            if (supv.begin("supervisor", false)) { supv.putUInt("reboots", rebootCount30min); supv.end(); }
+            Serial.printf("Supervisor: rebooting (count30min=%u)\n", (unsigned)rebootCount30min);
+            delay(500);
+            ESP.restart();
+          } else {
+            supervisorReason = "degraded_no_reboot_loop";
+            Serial.println("Supervisor: reboot limit reached, staying degraded");
+          }
+        }
+        esp_task_wdt_reset();
+      }
+    }
     // Monitor heap
     if (ESP.getFreeHeap() < 20000) {
       Serial.printf("WARNING: Low heap: %d bytes\n", ESP.getFreeHeap());

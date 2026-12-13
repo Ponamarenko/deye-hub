@@ -28,6 +28,14 @@ public:
   // Solarman V5 overrides it so /status can show the learned logger serial.
   virtual uint32_t getSerial() const { return 0; }
 
+  // Diagnostic counters (Solarman overrides; others report 0).
+  virtual uint32_t getStatTimeouts() const { return 0; }
+  virtual uint32_t getStatLateDropped() const { return 0; }
+  virtual uint32_t getStatBadReplies() const { return 0; }
+  virtual uint32_t getStatReconnects() const { return 0; }
+  virtual uint32_t getStatRttAvgMs() const { return 0; }
+  virtual uint32_t getStatRttMaxMs() const { return 0; }
+
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;
   virtual uint32_t getTimeout() const = 0;

@@ -44,6 +44,7 @@ bool SolarmanV5Transport::connect() {
   // 1500 ms budget still yields a 2 s socket timeout.
   tcpClient.setTimeout(max((uint32_t)1, (timeoutMs + 999) / 1000));
   connected = true;
+  statReconnects++;
   Serial.println("Solarman: Connected");
   return true;
 }
@@ -173,6 +174,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     return true;
   };
   auto timeoutAndReset = [&]() -> bool {
+    statTimeouts++;
     lastError = "Response timeout after " + String((unsigned)totalBytesRead) + " bytes";
     Serial.printf("Solarman: %s\\n", lastError.c_str());
     connected = tcpClient.connected();
@@ -254,6 +256,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       }
     }
     if (!validFrame) {
+      statBadReplies++;
       lastError = "Bad V5 checksum/length/end";
       continue;
     }
@@ -273,6 +276,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       static uint8_t lateLogged = 0;
       if (lateLogged < 3) {
         ++lateLogged;
+        statLateDropped++;
         Serial.printf("Solarman: late reply dropped (seq %u not in recent 8)\n", (unsigned)h[4]);
       }
       continue;
@@ -370,6 +374,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     responseLen = 0;
     bool responseWasRaw = false;
     bool received = false;
+    const uint32_t attemptStartMs = millis();
     if (wireMode == WireMode::RAW_MODBUS) {
       received = sendRawFrame(request, 8, response, responseLen, timeoutMs, &responseWasRaw);
     } else {
@@ -442,6 +447,9 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     for (uint16_t i = 0; i < count; i++) {
       outBuffer[i] = (response[3 + i * 2] << 8) | response[4 + i * 2];
     }
+    { const uint32_t rtt = millis() - attemptStartMs; statRttSumMs += rtt; statRttCount++;
+      if (rtt > statRttMaxMs) statRttMaxMs = rtt;
+      if (rtt > 2000) Serial.printf("Solarman: slow reply %u ms addr=0x%04X\n", (unsigned)rtt, startAddr); }
     lastError = "";                              // do not keep retry text
     return true;
   }
