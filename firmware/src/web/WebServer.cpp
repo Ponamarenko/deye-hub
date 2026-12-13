@@ -378,6 +378,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/diagnostic/scan", HTTP_GET, [this]() { handleApiDiagnosticScan(); });
   server.on("/api/diagnostic/scan/start", HTTP_POST, [this]() { handleApiDiagnosticScanStart(); });
   server.on("/api/diagnostic/scan/stop", HTTP_POST, [this]() { handleApiDiagnosticScanStop(); });
+  server.on("/api/diagnostic/scan/export", HTTP_GET, [this]() { handleApiDiagnosticScanExport(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
   server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
@@ -1499,7 +1500,12 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (!isnan(r.scaledValue)) {
         o["value"] = r.scaledValue;
       }
+      if (!isnan(r.calculatedValue)) {
+        o["calculated"] = r.calculatedValue;
+      }
       if (r.unit && r.unit[0]) o["unit"] = r.unit;
+      if (r.formula && r.formula[0]) o["formula"] = r.formula;
+      if (r.category && r.category[0]) o["category"] = r.category;
     } else {
       o["error"] = r.error;
     }
@@ -1547,4 +1553,75 @@ void WebServerManager::handleApiDiagnosticScanStop() {
   registerScanner.stop();
   
   server.send(200, "application/json", "{\"stopped\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticScanExport() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  
+  String format = server.arg("format");
+  if (format != "csv" && format != "json") format = "csv";
+  
+  if (format == "json") {
+    DynamicJsonDocument doc(32768);
+    JsonArray arr = doc.to<JsonArray>();
+    for (size_t i = 0; i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      if (!r.success) continue;
+      JsonObject o = arr.createNestedObject();
+      o["addr"] = String(r.addr, HEX);
+      o["addr_dec"] = r.addr;
+      o["name"] = r.name;
+      o["raw"] = r.rawValue[0];
+      if (r.count > 1) {
+        JsonArray rawArr = o.createNestedArray("raw_values");
+        for (uint8_t j = 0; j < r.count; j++) {
+          rawArr.add(r.rawValue[j]);
+        }
+      }
+      o["scaled"] = r.scaledValue;
+      o["calculated"] = r.calculatedValue;
+      o["unit"] = r.unit ? r.unit : "";
+      o["formula"] = r.formula ? r.formula : "";
+      o["category"] = r.category ? r.category : "";
+      o["timestamp"] = r.timestamp;
+    }
+    String out;
+    serializeJson(doc, out);
+    server.sendHeader("Content-Disposition", "attachment; filename=register_scan.json");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json; charset=utf-8", out);
+  } else {
+    // CSV format
+    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp\n";
+    for (size_t i = 0; i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      if (!r.success) continue;
+      String rawVals = String(r.rawValue[0]);
+      for (uint8_t j = 1; j < r.count; j++) {
+        rawVals += ";" + String(r.rawValue[j]);
+      }
+      csv += "0x" + String(r.addr, HEX) + ",";
+      csv += String(r.addr) + ",";
+      csv += String(r.name) + ",";
+      csv += String(r.rawValue[0]) + ",";
+      csv += "\"" + rawVals + "\",";
+      csv += String(r.scaledValue, 3) + ",";
+      csv += String(r.calculatedValue, 3) + ",";
+      csv += String(r.unit ? r.unit : "") + ",";
+      csv += "\"" + String(r.formula ? r.formula : "") + "\",";
+      csv += String(r.category ? r.category : "") + ",";
+      csv += String(r.timestamp) + "\n";
+    }
+    server.sendHeader("Content-Disposition", "attachment; filename=register_scan.csv");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "text/csv; charset=utf-8", csv);
+  }
 }

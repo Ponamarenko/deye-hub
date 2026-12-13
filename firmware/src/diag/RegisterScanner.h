@@ -14,8 +14,11 @@ struct RegScanResult {
   bool success;
   uint16_t rawValue[8];  // Up to 8 registers (for U64)
   uint8_t count;
-  float scaledValue;
+  float scaledValue;      // Simple scale multiplication
+  float calculatedValue;  // Proper formula (e.g., temp: (raw-1000)*0.1)
   const char* unit;
+  const char* formula;    // Formula string for display
+  const char* category;   // Category (PV, Battery, Grid, etc.)
   String error;
   uint32_t timestamp;
 };
@@ -54,13 +57,16 @@ private:
     float scale;
     const char* unit;
     uint8_t count;  // Number of registers
+    const char* formula;   // Formula string for display
+    const char* category;  // Category (PV, Battery, Grid, etc.)
   };
   
   static const ExtReg EXTENDED_REGISTERS[];
-  static constexpr size_t EXTENDED_COUNT = 180;  // Approximate
+  static constexpr size_t EXTENDED_COUNT = 200;  // Updated count
   
   void scanRegister(const ExtReg& reg, RegScanResult& result);
   float decodeValue(const ExtReg& reg, const uint16_t* raw);
+  float calculateProperValue(const ExtReg& reg, const uint16_t* raw);
 };
 
 extern RegisterScanner registerScanner;

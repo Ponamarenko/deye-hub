@@ -42,9 +42,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px so
 </div></section>
 <section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика и журнал</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p>
 <div class="card span12"><div class="cardhead"><h3>Сканер регистров инвертора</h3><span class="hint">Пошаговое чтение всех известных регистров (LP1 + LP3) для диагностики карты регистров</span></div>
-<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button></div>
+<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button><button class="btn" id="scanExportBtn" onclick="exportRegisterScan()" disabled>⤓ Экспорт CSV</button><button class="btn" id="scanExportJsonBtn" onclick="exportRegisterScan('json')" disabled>⤓ Экспорт JSON</button></div>
 <div class="row"><div><strong>Прогресс:</strong> <span id="scanProgress">—</span></div><div><strong>Успешно:</strong> <span id="scanOk" class="green">0</span></div><div><strong>Ошибок:</strong> <span id="scanFail" class="red">0</span></div></div>
-<div class="card span12" style="margin-top:12px;max-height:400px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="position:sticky;top:0;background:#0a1120"><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px">Адрес</th><th style="text-align:left;padding:6px">Имя</th><th style="text-align:left;padding:6px">Тип</th><th style="text-align:left;padding:6px">Значение</th><th style="text-align:left;padding:6px">Статус</th></tr></thead><tbody id="scanTable"></tbody></table></div></div>
+<div class="card span12" style="margin-top:12px;max-height:400px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="position:sticky;top:0;background:#0a1120"><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px">Адрес</th><th style="text-align:left;padding:6px">Имя</th><th style="text-align:left;padding:6px">Категория</th><th style="text-align:left;padding:6px">Raw</th><th style="text-align:left;padding:6px">Calculated</th><th style="text-align:left;padding:6px">Ед.</th><th style="text-align:left;padding:6px">Формула</th><th style="text-align:left;padding:6px">Статус</th></tr></thead><tbody id="scanTable"></tbody></table></div></div>
 
 <div class="actions" style="margin-top:16px;margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button><button class="btn" onclick="loadJournal()">Журнал записи</button></div>
 <div class="grid"><div class="card span6"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div><div class="card span6"><div class="cardhead"><h3>Журнал операций записи</h3><span class="hint">LittleFS, до 64 событий</span></div><pre id="journal">Запросите журнал.</pre></div></div></section>
@@ -166,14 +166,25 @@ async function pollRegisterScan(){
         tbody.appendChild(row);
       }
       if (r.success) {
+        const rawVals = r.raw_values ? r.raw_values.join(',') : String(r.raw);
+        const calc = r.calculated !== undefined ? r.calculated.toFixed(3) : (r.value !== undefined ? r.value.toFixed(3) : '—');
+        const unit = r.unit || '';
+        const formula = r.formula || '';
+        const cat = r.category || '';
         row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
           '<td style="padding:6px">' + r.name + '</td>' +
-          '<td style="padding:6px">Raw: ' + r.raw + (r.raw_values ? ' [' + r.raw_values.join(',') + ']' : '') + '</td>' +
-          '<td style="padding:6px"><b>' + (r.value !== undefined ? r.value.toFixed(3) : '—') + '</b> ' + (r.unit || '') + '</td>' +
+          '<td style="padding:6px">' + cat + '</td>' +
+          '<td style="padding:6px;font-family:monospace">' + rawVals + '</td>' +
+          '<td style="padding:6px"><b>' + calc + '</b></td>' +
+          '<td style="padding:6px">' + unit + '</td>' +
+          '<td style="padding:6px;font-size:10px">' + formula + '</td>' +
           '<td style="padding:6px"><span class="statuspill ok">OK</span></td>';
       } else {
         row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
           '<td style="padding:6px">' + r.name + '</td>' +
+          '<td style="padding:6px">—</td>' +
+          '<td style="padding:6px">—</td>' +
+          '<td style="padding:6px">—</td>' +
           '<td style="padding:6px">—</td>' +
           '<td style="padding:6px">—</td>' +
           '<td style="padding:6px"><span class="statuspill bad">' + (r.error || 'FAIL') + '</span></td>';
@@ -184,10 +195,31 @@ async function pollRegisterScan(){
       if (scanPollTimer) { clearInterval(scanPollTimer); scanPollTimer = null; }
       $('scanStartBtn').disabled = false;
       $('scanStopBtn').disabled = true;
+      $('scanExportBtn').disabled = false;
+      $('scanExportJsonBtn').disabled = false;
       $('scanProgress').textContent += d.stop_requested ? ' (остановлено)' : ' (завершено)';
     }
   } catch(e) {
     // Ignore polling errors
+  }
+}
+
+async function exportRegisterScan(format) {
+  try {
+    const url = '/api/diagnostic/scan/export?format=' + (format || 'csv');
+    const response = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    const blob = await response.blob();
+    const url2 = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url2;
+    a.download = 'register_scan.' + (format === 'json' ? 'json' : 'csv');
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url2);
+    document.body.removeChild(a);
+  } catch(e) {
+    alert('Ошибка экспорта: ' + e.message);
   }
 }
 
