@@ -123,7 +123,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     Serial.printf("AutoConfig stage=scan_retry timeout_ms=1800 hosts=%u\n",(unsigned)hosts.size());
     const uint32_t retryStart=millis();
     for(uint32_t hip: hosts) {
-      if((cancel&&*cancel) || millis()-retryStart>120000) break;
+      if((cancel&&*cancel) || millis()-retryStart>60000) break;
       esp_task_wdt_reset();
       ProbeResult pr=probe(autoconfig::formatIPv4(hip).c_str(), DATA_PORT, 1800);
       if(pr.ok) {

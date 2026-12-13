@@ -1,3 +1,11 @@
+## Firmware v1.4.47 — discovery cannot hang forever (2026-12-13)
+
+- A search running >3 min is recognised as stale: next press cancels it and reports that, the following press starts fresh.
+- Verification bounded: 90 s total for all candidates, 3 s per candidate probe, 2 rounds.
+- TCP retry pass capped at 60 s.
+- UI: if a search is already running, pressing Начать attaches live status polling instead of dead-ending on the rejection message.
+- `firmware.bin` SHA256 `f7bc84bd979202f04de42afef257efdacd4e63f052b0dfc88ce15e3e5edfdedc`. Host tests passed. Not validated on hardware.
+
 ## Firmware v1.4.46 — discovery/settings buttons actually work (2026-12-13)
 
 - Manual logger search no longer blocked by the 10-minute auto-scan interval (`AutoConfigPolicy::canStart`); rejection now returns the concrete reason (already running / OTA / no Wi-Fi) from `last_error` instead of a generic message.

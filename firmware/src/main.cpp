@@ -631,6 +631,11 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   const Config cfg=config.get();
   autoConfigPolicy.inverterAuto=cfg.inverter_auto;
+  if(autoConfigTaskRunning && autoConfigStartedAtMs && millis()-autoConfigStartedAtMs>180000UL){
+    autoConfigCancelRequested=true; autoConfigTaskRunning=false; autoConfigPolicy.failed();
+    autoConfigLastError="Предыдущий поиск не завершился за 3 минуты и отменён. Нажмите «Начать» ещё раз.";
+    xSemaphoreGive(autoConfigMutex); return false;
+  }
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
   if(!accepted){
@@ -701,15 +706,17 @@ void autoConfigTask(void* pvParameters){
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
     bool configured=false;bool verifiedNoChange=false;String lastReason="V5/Modbus identity check failed";
+    const uint32_t verifyStartMs=millis();
     for(const String& ip:candidates){
+      if(millis()-verifyStartMs>90000UL){ lastReason="Верификация кандидатов превысила 90 секунд"; break; }
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
-      candidate.setTimeout(5000);candidate.setReadOnly(true);
+      candidate.setTimeout(3000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
       bool v5ok=false;
-      for(int round=0;round<3&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
+      for(int round=0;round<2&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
       if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){

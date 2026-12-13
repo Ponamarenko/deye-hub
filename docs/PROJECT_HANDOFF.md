@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.47 discovery hang fix
+
+- Owner screenshot: Поиск логгера stuck at уже выполняется; settings block correctly reported transport not connected. Search could run many minutes (scan 60s + retry 120s + verify up to 5 candidates x 3 rounds x 25s) or wedge with autoConfigTaskRunning stuck. Added stale (>3min) cancellation, 90s verify budget, retry cap 60s, UI attaches polling to an already-running search. Host tests passed. Not validated on hardware.
+
 ### 2026-12-13 — v1.4.46 discovery button fixes
 
 - Owner screenshot: Поиск логгера always rejected with generic message; Запросить settings silently queued with no transport. Root causes: MIN_SCAN_INTERVAL applied to manual searches too, retry pass stopped at first open port (router), settings refresh had no transport check. Fixed all three + UI polling of discovery status and settings result follow-up. Host tests passed. Not validated on hardware.
