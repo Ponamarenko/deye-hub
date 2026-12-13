@@ -1,3 +1,11 @@
+## Firmware v1.4.43 — fixed portal layout (2026-12-13)
+
+- Fixed broken HTML nesting in PortalPage.h (extra `</div>` in inverter card closed `.shell` early, all pages rendered stacked below). Verified: div balance 0, no duplicate ids, 8 sections.
+- Tabs: Обзор, Управление, Диагностика, Прошивка, Wi-Fi, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность.
+- Removed: Плата, Журнал операций записи, standalone Опрос/Облако pages (poll interval moved into inverter tab, MQTT cloud form moved into Серверы/Облако tab).
+- `firmware.bin` 1,585,248 bytes, SHA256 `e32182dbf4d275c86cb04e3d4c410097c93b43a09e824c3a2da924f406498833`.
+- Host tests: all passed. Not validated on hardware.
+
 ## Firmware v1.4.40 — UI consolidation + Wi-Fi/Watchdog stability (2026-12-13)
 
 ### UI Consolidation (per user request)

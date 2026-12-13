@@ -93,6 +93,10 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-13 — v1.4.43 fixed portal layout
+
+- Root cause of stacked pages: extra `</div>` in inverter card in PortalPage.h closed `.shell` early. Fixed, merged transport/polling into inverter tab and cloud into server tab, removed empty Плата/Журнал pages. Verified div balance and no duplicate ids. Host tests passed. Not validated on hardware; user to flash and confirm `/status` fw_version 1.4.43.
+
 ### 2026-12-13 — v1.4.39 Transport stability fixes
 
 - PR merged into `main` at `9a95655`; release [`v1.4.39`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.39) published with `firmware.bin` (1,589,097 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `9a95655`.
