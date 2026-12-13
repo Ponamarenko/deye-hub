@@ -116,6 +116,9 @@ uint32_t rebootCount30min = 0;
 uint32_t firstRebootMs = 0;
 String lastRebootReason = "";
 String supervisorReason = "";
+// Wi-Fi reconnection tracking
+static uint32_t lastWifiReconnectMs = 0;
+static uint8_t wifiReconnectAttempts = 0;
 
 // Forward declarations (also for WebServer)
 void pollerTask(void* pvParameters);
