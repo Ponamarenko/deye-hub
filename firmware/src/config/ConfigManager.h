@@ -60,7 +60,7 @@ struct Config {
 
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
-  uint16_t transport_timeout_ms = 1500; // per Modbus request, 500..10000
+  uint16_t transport_timeout_ms = 5000; // per Modbus request, 500..10000
 
   // Network
   String hostname;                      // empty = device_id (.local name)

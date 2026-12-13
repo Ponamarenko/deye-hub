@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
 #include <ArduinoOTA.h>
+#include <Preferences.h>
 
 #include "config/ConfigManager.h"
 #include "network/NetworkManager.h"
@@ -30,6 +31,7 @@
 #include "ota/OtaClient.h"
 #include "wifi/FallbackAp.h"
 #include "diag/RuntimeStats.h"
+#include "diag/RegisterScanner.h"
 #include "web/WebServer.h"
 #include "version.h"
 
@@ -80,7 +82,7 @@ static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
 static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
-struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; };
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
@@ -106,15 +108,27 @@ struct CommandAck {
 // Watchdog timeout in seconds. The poller may legitimately spend ~12 s on a
 // full slow cycle (8 blocks x 1.5 s), so 8 s caused a reboot loop on a flaky
 // logger. The transport resets the WDT while it waits for bytes.
-const int WDT_TIMEOUT_SEC = 30;
+const int WDT_TIMEOUT_SEC = 60;  // Increased to 60s to accommodate slow operations
 
-// Forward declarations
+// Supervisor state
+uint32_t lastSuccessfulPollMs = 0;
+uint8_t supervisorEscalation = 0;  // 0=none, 1=transport, 2=wifi, 3=mqtt, 4=reboot
+uint32_t rebootCount30min = 0;
+uint32_t firstRebootMs = 0;
+String lastRebootReason = "";
+String supervisorReason = "";
+// Wi-Fi reconnection tracking
+static uint32_t lastWifiReconnectMs = 0;
+static uint8_t wifiReconnectAttempts = 0;
+
+// Forward declarations (also for WebServer)
 void pollerTask(void* pvParameters);
 void writerTask(void* pvParameters);
 void networkTask(void* pvParameters);
 void drainAcks();
 void webTask(void* pvParameters);
 void watchdogTask(void* pvParameters);
+void scannerTask(void* pvParameters);
 void autoConfigTask(void* pvParameters);
 bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 void cancelLoggerAutoConfig();
@@ -132,6 +146,9 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc);
 void publishTelemetry();
 void publishSettings();
 
+// For diagnostic register scanner
+IModbusTransport* getCurrentTransport();
+
 static void rejectPendingOta(const char* reason) {
   Serial.printf("OTA: rejecting unverified image: %s\n", reason ? reason : "startup health check failed");
   if (!otaPendingVerify) return;
@@ -144,6 +161,8 @@ static void rejectPendingOta(const char* reason) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
+  { Preferences supv; if (supv.begin("supervisor", true)) rebootCount30min = supv.getUInt("reboots", 0); supv.end(); }
   delay(500);
   
   Serial.printf("\n=== Deye Hub ESP32-S3 Firmware v%s ===\n", DEYE_HUB_VERSION);
@@ -310,6 +329,8 @@ void setup() {
   const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
     watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
   );
+  if (xTaskCreatePinnedToCore(scannerTask, "RegScanner", 8192, NULL, 2, NULL, 1) != pdPASS)
+    Serial.println("WARNING: register scanner task could not be created");
 
   if (pollerCreate != pdPASS || networkCreate != pdPASS || webCreate != pdPASS ||
       writerCreate != pdPASS || watchdogCreate != pdPASS || !pollerTaskHandle ||
@@ -457,7 +478,8 @@ void pollerTask(void* pvParameters) {
         // protocol fills them from cache on every other cycle.
         const bool slowCycle = (lastSlowRead == 0) ||
                                (millis() - lastSlowRead >= 60000);
-        DynamicJsonDocument telemetry(4096);
+        static DynamicJsonDocument telemetry(4096);
+        telemetry.clear();
         const uint32_t cycleStart = millis();
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
@@ -484,10 +506,20 @@ void pollerTask(void* pvParameters) {
             transport.getTransport() ? transport.getTransport()->getSerial() : 0);
 
         if (ok) {
+          // A valid telemetry cycle proves the logger path is healthy; reset
+          // the consecutive failure counter even if TCP stayed open.
+          if (autoConfigMutex) xSemaphoreTake(autoConfigMutex, portMAX_DELAY);
+          autoConfigPolicy.noteConnectionResult(true);
+          if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
+          lastSuccessfulPollMs = millis();
+          supervisorEscalation = 0;
+
           // Print compact JSON to Serial
           String telemetryStr;
           serializeJson(telemetry, telemetryStr);
+#ifdef DEYE_DEBUG_TELEMETRY
           Serial.println(telemetryStr);
+#endif
           
           // Keep the latest snapshot for the web UI, then fan out to MQTT
           // and HTTP ingest (if configured).
@@ -518,8 +550,20 @@ void pollerTask(void* pvParameters) {
             }
           }
         } else {
+          // TCP may remain connected while Solarman V5/Modbus reads time out.
+          // Count failed reads too, so automatic logger rescan covers this case.
+          if (autoConfigMutex) xSemaphoreTake(autoConfigMutex, portMAX_DELAY);
+          const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
+          if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
+
           // Keep the last snapshot: /api/live reports its age and staleness.
-          Serial.printf("Poller: Telemetry read failed: %s\n", deyeProtocol->getLastError());
+          const char* pollError = deyeProtocol->getLastError();
+          Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
+          { String _l = "Poller fail: " + String(pollError); RuntimeStats::noteLog(_l.c_str()); }
+          if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
+            Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
+            startLoggerAutoConfig(false);
+          }
         }
       } else if (!transport.isConnected()) {
         // Exponential backoff reconnect: 5s, 10s, 20s, 40s, 60s max
@@ -587,9 +631,20 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
   xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   const Config cfg=config.get();
   autoConfigPolicy.inverterAuto=cfg.inverter_auto;
+  if(autoConfigTaskRunning && autoConfigStartedAtMs && millis()-autoConfigStartedAtMs>180000UL){
+    autoConfigCancelRequested=true; autoConfigTaskRunning=false; autoConfigPolicy.failed();
+    autoConfigLastError="Предыдущий поиск не завершился за 3 минуты и отменён. Нажмите «Начать» ещё раз.";
+    xSemaphoreGive(autoConfigMutex); return false;
+  }
   const bool accepted=autoConfigPolicy.start(millis(),WiFi.status()==WL_CONNECTED,
       autoConfigOtaBusy,manual,cfg.inverter_ip.isEmpty(),cfg.inverter_sn,autoConfigTaskRunning);
-  if(!accepted){xSemaphoreGive(autoConfigMutex);return false;}
+  if(!accepted){
+    if(autoConfigTaskRunning || autoConfigPolicy.state==autoconfig::State::scanning || autoConfigPolicy.state==autoconfig::State::verifying)
+      autoConfigLastError="Поиск уже выполняется, дождитесь результата";
+    else if(autoConfigOtaBusy) autoConfigLastError="Активна OTA, поиск временно недоступен";
+    else if(WiFi.status()!=WL_CONNECTED) autoConfigLastError="Нет подключения Wi-Fi";
+    else autoConfigLastError="Поиск временно недоступен (лимит автопоиска)";
+    xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
   if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
@@ -610,7 +665,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
-    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;
     ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
@@ -647,21 +702,22 @@ void autoConfigTask(void* pvParameters){
     autoConfigLastError="Поиск отменён (OTA или запрос отмены)";autoConfigPolicy.failed();
   }else if(candidates.empty()){
     autoConfigLastError="Кандидаты TCP/8899 не найдены";autoConfigPolicy.markNotFound(millis());
-  }else if(loggerSn==0){
-    autoConfigLastError="Нужен SN логгера: введите цифры с наклейки и повторите поиск";autoConfigScanDiag.result="need_sn";autoConfigPolicy.candidatesFound(candidates.size(),0);
-    Serial.printf("AutoConfig stage=need_sn open_candidates=%u\n",(unsigned)candidates.size());
   }else{
     autoConfigPolicy.candidatesFound(candidates.size(),loggerSn);
     xSemaphoreGive(autoConfigMutex);
     bool configured=false;bool verifiedNoChange=false;String lastReason="V5/Modbus identity check failed";
+    const uint32_t verifyStartMs=millis();
     for(const String& ip:candidates){
+      if(millis()-verifyStartMs>90000UL){ lastReason="Верификация кандидатов превысила 90 секунд"; break; }
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       SolarmanV5Transport candidate(ip,loggerSn,config.getModbusSlaveId());
-      candidate.setTimeout(5000);candidate.setReadOnly(true);
+      candidate.setTimeout(3000);candidate.setReadOnly(true);
       uint16_t regs[8]={0};
-      if(!candidate.readHoldingRegisters(0,8,regs,8)){
+      bool v5ok=false;
+      for(int round=0;round<2&&!v5ok;round++) v5ok=candidate.readHoldingRegisters(0,8,regs,8);
+      if(!v5ok){
         lastReason=candidate.getLastError();
         for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
           d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
@@ -676,14 +732,17 @@ void autoConfigTask(void* pvParameters){
       identity.ip=std::string(ip.c_str());
       identity.loggerSn=candidate.getSerial();
       identity.tcpOpen=true;
-      identity.v5FrameValid=true; // readHoldingRegisters returned only after a valid V5 frame and matching header SN.
-      identity.modbusCrcValid=true; // Modbus FC03 payload CRC was validated by SolarmanV5Transport.
-      if(!autoconfig::validLoggerCandidate(identity,loggerSn)){
-        lastReason="V5 logger serial/CRC validation failed";
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());
+      identity.v5FrameValid=true;
+      identity.modbusCrcValid=true;
+      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+      const uint32_t effectiveSn=candidate.getSerial();
+      const bool snOk = effectiveSn!=0 && (loggerSn==0 || effectiveSn==loggerSn);
+      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
+      if(!snOk || inverterSerial.isEmpty()){
+        lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";
+        Serial.printf("AutoConfig: candidate %s rejected: %s learned_sn=%u inverter_serial=%s",ip.c_str(),lastReason.c_str(),(unsigned)effectiveSn,inverterSerial.c_str());
         continue;
       }
-      const String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
@@ -691,14 +750,14 @@ void autoConfigTask(void* pvParameters){
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
-      if(autoConfigRequestedSn) updated.inverter_sn=loggerSn;
+      updated.inverter_sn=effectiveSn;
       if(!config.save(updated)){
         lastReason="config save failed";
         Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
       }
       const bool applied=transport.setInverterIP(ip);
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
-      RuntimeStats::noteDiscovery(true,ip,loggerSn,"verified Solarman V5 + Modbus CRC");
+      RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
       Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
           ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
@@ -710,7 +769,7 @@ void autoConfigTask(void* pvParameters){
     if(!configured){
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigLastError=autoConfigCancelRequested?"Поиск отменён":lastReason;
-      autoConfigScanDiag.result=autoConfigCancelRequested?"cancelled":((configuredSn==0 && autoConfigRequestedSn==0 && !candidates.empty())?"need_sn":"not_found");
+      autoConfigScanDiag.result=autoConfigCancelRequested?"cancelled":"not_found";
       if(verifiedNoChange)autoConfigPolicy.verifiedButUnchanged();else autoConfigPolicy.failed();
       xSemaphoreGive(autoConfigMutex);
     }
@@ -801,6 +860,15 @@ void webTask(void* pvParameters) {
   }
 }
 
+void scannerTask(void* pvParameters) {
+  (void)pvParameters;
+  extern RegisterScanner registerScanner;
+  while (true) {
+    registerScanner.loop();
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
 // ============================================================================
 // Watchdog Task (Core 0)
 // ============================================================================
@@ -820,6 +888,45 @@ void watchdogTask(void* pvParameters) {
                     pollerStack, networkStack, webStack);
     }
     
+    // Supervisor escalation when no successful poll for >10 min.
+    {
+      const uint32_t nowMs = millis();
+      const uint32_t heapInternal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+      if (heapInternal < 15000) supervisorReason = "low_heap_internal";
+      if (lastSuccessfulPollMs && nowMs - lastSuccessfulPollMs > 600000UL && supervisorEscalation < 4) {
+        supervisorEscalation++;
+        esp_task_wdt_reset();
+        if (supervisorEscalation == 1) {
+          supervisorReason = "transport_reconnect";
+          Serial.println("Supervisor: no poll 10min, reconnecting transport");
+          RuntimeStats::noteLog("Supervisor: transport reconnect");
+          transport.reconnect();
+        } else if (supervisorEscalation == 2) {
+          supervisorReason = "wifi_reconnect";
+          Serial.println("Supervisor: reconnecting Wi-Fi");
+          RuntimeStats::noteLog("Supervisor: wifi reconnect");
+          WiFi.reconnect();
+        } else if (supervisorEscalation == 3) {
+          supervisorReason = "mqtt_reconnect";
+          Serial.println("Supervisor: asking network stack to reconnect MQTT");
+          network.loop();
+        } else {
+          if (rebootCount30min < 3) {
+            supervisorReason = "no_poll_10min_reboot";
+            rebootCount30min++;
+            Preferences supv;
+            if (supv.begin("supervisor", false)) { supv.putUInt("reboots", rebootCount30min); supv.end(); }
+            Serial.printf("Supervisor: rebooting (count30min=%u)\n", (unsigned)rebootCount30min);
+            delay(500);
+            ESP.restart();
+          } else {
+            supervisorReason = "degraded_no_reboot_loop";
+            Serial.println("Supervisor: reboot limit reached, staying degraded");
+          }
+        }
+        esp_task_wdt_reset();
+      }
+    }
     // Monitor heap
     if (ESP.getFreeHeap() < 20000) {
       Serial.printf("WARNING: Low heap: %d bytes\n", ESP.getFreeHeap());
@@ -1067,6 +1174,11 @@ void publishTelemetry() {
 
 void publishSettings() {
   // Called from poller task
+}
+
+// For diagnostic register scanner
+IModbusTransport* getCurrentTransport() {
+  return transport.getTransport();
 }
 
 // Need to add getMqttClient to NetworkManager

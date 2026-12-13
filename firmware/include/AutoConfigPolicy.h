@@ -31,7 +31,7 @@ class AutoConfigPolicy {
                 bool ipEmpty, uint32_t loggerSn, bool running=false) const {
     if(!wifi || ota || running || state==State::scanning || state==State::verifying) return false;
     (void)manual; // inverter_auto controls IP application, not whether a scan may run.
-    if(hasScan_ && elapsed(now,lastScan_)<MIN_SCAN_INTERVAL_MS) return false;
+    if(!manual && hasScan_ && elapsed(now,lastScan_)<MIN_SCAN_INTERVAL_MS) return false;  // manual search always allowed
     if(state==State::not_found && !manual && now<retryAt_) return false;
     if(!manual && !ipEmpty && consecutiveFailures<3) return false;
     (void)loggerSn; // Empty SN is allowed to scan; it only blocks verification/application.

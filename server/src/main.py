@@ -15,6 +15,7 @@ from src.api.telemetry import telemetry_router
 from src.api.settings import settings_router
 from src.api.devices import devices_router
 from src.api.ingest import ingest_router
+from src.api.admin import admin_router
 from src.database.database import Database
 from src.mqtt.mqtt_client import MQTTClient
 from src.config.config import Settings
@@ -66,19 +67,21 @@ app = FastAPI(
 )
 
 # Настройка CORS
+settings = Settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # В продакшене настроить конкретные домены
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # Подключение роутеров
+app.include_router(ingest_router, tags=["ingest"])
 app.include_router(telemetry_router, prefix="/api/v1", tags=["telemetry"])
 app.include_router(settings_router, prefix="/api/v1", tags=["settings"])
 app.include_router(devices_router, prefix="/api/v1", tags=["devices"])
-app.include_router(ingest_router, prefix="/api/v1", tags=["ingest"])
+app.include_router(admin_router, prefix="/api", tags=["admin"])
 
 # Статические файлы
 app.mount("/static", StaticFiles(directory="src/web/static"), name="static")

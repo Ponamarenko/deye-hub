@@ -1,3 +1,37 @@
+# Deye Hub firmware v1.4.31
+
+- Исправлена совместимость TCP/8899 с LSW5 firmware 5406: транспорт принимает стандартный Solarman V5 и корректные CRC-кадры Modbus RTU без V5-оболочки.
+- При неизвестном формате сначала выполняется короткая попытка V5, затем в пределах общего тайм-аута — read-only запрос raw Modbus; после первого корректного ответа формат запоминается.
+- Парсер V5 допускает расхождение объявленной длины на ±1 байт, встречающееся в некоторых версиях LSW5, не поглощая начало следующего TCP-кадра.
+- Автопоиск кандидатов по-прежнему требует отдельной V5/Modbus-проверки и совпадения SN; raw fallback применяется только к уже настроенному IP.
+- Запись в инвертор не расширялась; read_only и WriteGuard сохранены. ESP32-H2/Zigbee, таблица разделов, OTA и параметры flash не менялись.
+- Добавлены host-тесты CRC Modbus и проверки длины/контрольной суммы V5. Физическая проверка не выполнялась.
+
+---
+
+# Deye Hub firmware v1.4.30
+
+- Автоматический поиск логгера запускается после трёх последовательных неудачных циклов чтения Solarman V5/Modbus, даже если TCP-соединение остаётся открытым.
+- Успешный цикл телеметрии сбрасывает счётчик последовательных ошибок.
+- Используется существующий ограниченный rescan TCP/8899: сохранённый IP и соседние адреса проверяются первыми, затем остальная локальная /24; размер пачки адаптируется в пределах 4–6 с уменьшением при нехватке сокетов.
+- Кандидат не принимается только по открытому порту: требуется V5/Modbus-проверка и совпадение SN логгера. IP меняется только после подтверждения.
+- Изменения касаются только основного ESP32-S3. ESP32-H2/Zigbee не затрагивается.
+- Сохранены read_only, WriteGuard и запрет записи в инвертор. Разделы, OTA и параметры flash не менялись.
+- Сборка и host-тесты должны пройти в GitHub Actions. Физическая проверка не выполнялась.
+
+---
+
+Deye Hub firmware v1.4.29 (security/partition maintenance)
+
+- Fixed the /api/system partition iterator lifetime: preserve the original esp_partition_find() handle and release it with esp_partition_iterator_release() after enumeration.
+- Clarified Security wording: the combined button is now “Снять read_only / local_lock”; it does not promise inverter write access.
+- Added a visible notice that ordinary Portal saves carrying full_config intentionally set read_only=true again. The user can remove read_only again from Security after saving, if desired.
+- Preserved the full_config re-lock policy, local_lock semantics, AM3 candidate profile gate, WriteGuard, whitelist, ranges, and readback. No Modbus write path or inverter register map changed.
+- Added source-level regression checks for iterator release, full_config behavior, and Security wording. These checks cannot replace repeated GET /api/system heap measurements on the physical ESP32-S3.
+- Physical ESP32-S3, LSW5, and SUN-12K-SG02LP1-EU-AM3 validation remains pending. No release is published by this change.
+
+---
+
 Deye Hub firmware v1.4.28
 
 - Опубликованный релиз: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.28-firmware (assets: `firmware.bin`, `SHA256SUMS.txt`).

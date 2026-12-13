@@ -1,3 +1,17 @@
+## Android app 0.13.0 — плата через інтернет (MQTT), без вгадування Device ID
+
+### Що змінилось
+- Тема підписки тепер збігається з прошивкою: `deye/{device_id}/telemetry`, де `device_id` — `deye-XXXXXX` з MAC плати (є в `GET /status` як `device_id`).
+- Застосунок підписується і на точну тему, і на `deye/+/telemetry` та `deye/+/status`. Id плати береться з теми повідомлення і зберігається в налаштуваннях, тому хибний `mqtt_device` (напр. `DEYE`) більше не блокує зв'язок.
+- Кожна підписка перевіряється за SUBACK: якщо брокер відхилив усі фільтри (ACL), показується «брокер відхилив підписку (ACL)».
+- Retained `…/status` показує стан плати в хмарі: `{"online":false}` → «Плата офлайн: хмара не бачить Deye Hub».
+- Виправлено порт у `onAppReady`: брався з полів телеметрії, тому завжди був 80.
+- `resumeDirect()` викликається на старті: збережене пряме підключення до логера відновлюється після перезапуску застосунку.
+- Новий `MqttLink.kt` (правила тем) і тест `MqttLinkTest` (4 тести).
+
+### Перевірка
+- Локально: `./gradlew :app:testDebugUnitTest` — усі тести пройшли. На телефоні, брокері та платі не перевірено.
+
 ## Android app 0.12.0 — надійне підключення (local → cloud), постійний підпис, налаштування між оновленнями
 
 ### Чому після кожної перезбірки не було підключення
@@ -30,6 +44,166 @@
 - Сборку і тести виконує CI; локальної збірки немає. На телефоні, логері, брокері та mDNS не перевірено.
 
 ---
+
+## Firmware v1.4.47 — discovery cannot hang forever (2026-12-13)
+
+- A search running >3 min is recognised as stale: next press cancels it and reports that, the following press starts fresh.
+- Verification bounded: 90 s total for all candidates, 3 s per candidate probe, 2 rounds.
+- TCP retry pass capped at 60 s.
+- UI: if a search is already running, pressing Начать attaches live status polling instead of dead-ending on the rejection message.
+- `firmware.bin` SHA256 `f7bc84bd979202f04de42afef257efdacd4e63f052b0dfc88ce15e3e5edfdedc`. Host tests passed. Not validated on hardware.
+
+## Firmware v1.4.46 — discovery/settings buttons actually work (2026-12-13)
+
+- Manual logger search no longer blocked by the 10-minute auto-scan interval (`AutoConfigPolicy::canStart`); rejection now returns the concrete reason (already running / OTA / no Wi-Fi) from `last_error` instead of a generic message.
+- Discovery retry pass collects up to 5 open ports instead of stopping at the first (router 192.168.25.1 may answer before the logger).
+- Settings refresh (`/api/settings/refresh`) returns 503 with an explanation when transport is not connected, instead of silently queueing.
+- UI: Поиск логгера polls status every 2 s until scanning/verifying finishes; Запросить settings shows the fetched `/api/settings` after a short wait.
+- `firmware.bin` SHA256 `ba7c8446cde77e0da0c016a32b897807044a0c4fa0396b589cc702596a2feaf3`. Host tests passed. Not validated on hardware.
+
+## Firmware v1.4.45 — network scanner finds logger + remaining stability (2026-12-13)
+
+- Logger discovery rewritten: TCP scan timeout 400->1000 ms with second 1800 ms retry pass; verification no longer requires a manually entered SN — candidate is probed with SN=0, logger SN learned from V5 reply (3 rounds), inverter serial extracted from regs 0x0003-0x0007 and shown in discovery candidates (`sn`, `inverter_serial`) and saved to config on success. `LoggerDiscovery::discoverAll` now returns only identity-verified candidates with both serials.
+- Register scanner: per-register error classification (illegal_address/illegal_value/device_busy/timeout/crc_error/link_error), verify second pass with stable/unstable counts, model report endpoint `/api/diagnostic/report` (LP1/LP3 anchor scoring, candidate only, read-only).
+- Observability: `/api/log` returns ring buffer (last 64 notable events); poller failures and supervisor actions are logged there.
+- Docs: `docs/LOGGER_SINGLE_CLIENT.md` (one client rule + scan procedure), `docs/home-assistant-mqtt.yaml.example`.
+- `firmware.bin` 1,595,936 bytes, SHA256 `7ed53ce28a4d13defcfc6ea994ae5e0640f2dbfa061a0ddd53ee9b6d93db29f7`. Host tests passed. Not validated on hardware — discovery must be retested on owner's LAN (logger reachable, no competing client).
+
+## Firmware v1.4.44 — stability + scanner decoders (2026-12-13)
+
+- Scanner decoders (verified vs owner's scans): energy totals 0x0060/0x0048/0x004A/0x0051 low-word-first; 0x004E is UINT16 (0x004F is grid freq, not hi word); battery current 0x00BF scale 0.1 A; inverter serial 0x0003 exposed as ASCII string in scan API/UI/export.
+- Scanner: register count now sizeof(table) (was hardcoded 200 vs 127 entries), results buffer in PSRAM, 150 ms pacing, stop after 5 consecutive timeouts (`link_unhealthy`), start refused at RSSI < -85 or heap < 30 KB, export includes failed rows with status/error.
+- Scanner runs in its own FreeRTOS task, not the web task.
+- Transport counters in `/status` -> `solarman{}`: timeouts, late_dropped, bad_replies, reconnects, rtt_avg_ms, rtt_max_ms, contention_suspected; slow replies >2 s logged.
+- Supervisor in watchdog: after 10 min without a successful poll escalates transport reconnect -> Wi-Fi reconnect -> network loop -> reboot (max 3, persisted in NVS Preferences, then degraded); `supervisor_reason`/`reboot_count_30min` in `/status`.
+- Poller reuses one telemetry JSON document; full telemetry Serial print behind `DEYE_DEBUG_TELEMETRY`; `Serial.setTxTimeoutMs(0)`.
+- UI: removed История мощности / Последние данные телеметрии cards and Управление tab (its cards moved into Диагностика); tabs now Обзор, Диагностика, Прошивка, Wi-Fi, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность.
+- Build: firmware.bin 1,588,416 bytes, SHA256 `370cf1e27ab34782b0a0560dcc47b62045c5c02227c3f40c92dfb7a80400550c`. Host tests all passed. Not validated on hardware.
+
+## Firmware v1.4.43 — fixed portal layout (2026-12-13)
+
+- Fixed broken HTML nesting in PortalPage.h (extra `</div>` in inverter card closed `.shell` early, all pages rendered stacked below). Verified: div balance 0, no duplicate ids, 8 sections.
+- Tabs: Обзор, Управление, Диагностика, Прошивка, Wi-Fi, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность.
+- Removed: Плата, Журнал операций записи, standalone Опрос/Облако pages (poll interval moved into inverter tab, MQTT cloud form moved into Серверы/Облако tab).
+- `firmware.bin` 1,585,248 bytes, SHA256 `e32182dbf4d275c86cb04e3d4c410097c93b43a09e824c3a2da924f406498833`.
+- Host tests: all passed. Not validated on hardware.
+
+## Firmware v1.4.40 — UI consolidation + Wi-Fi/Watchdog stability (2026-12-13)
+
+### UI Consolidation (per user request)
+- **Removed empty tabs**: Плата (nothing displayed), Журнал операций записи (empty)
+- **Merged tabs**:
+  - Инвертор + Транспорт + Опрос → **Инвертор / Транспорт / Опрос** (single logical group)
+  - Серверы + Облако → **Серверы / Облако** (single logical group)
+- **Navigation**: Clean 8-tab sidebar
+
+### Stability (A2, A3, A4, A5, D)
+- **Wi-Fi resilience (A3)**: WiFi.setSleep(false), event handlers tracking reconnects with reasons (sta_disconnected, authmode_change, lost_ip)
+- **Watchdog + Supervisor (A2)**: 60s timeout, supervisor with escalation (transport→wifi→mqtt→reboot), reboot count tracking (30min window), degraded mode after 3 reboots
+- **Memory metrics (A5)**: heap_internal, heap_psram, heap_min_internal, heap_largest_internal in /status
+- **Telemetry validation (A4)**: blocks_rejected_implausible counter, partial data handling (only valid blocks published)
+- **Observability (D)**: Wi-Fi quality classification, reconnect counter, last disconnect reason, supervisor_reason, reboot_count_30min
+
+### Files
+- \`firmware.bin\` (1,588,841 bytes)
+- SHA256: \`e6720511c8e46ca5ab6fca500bea40732fa3d887cd9192a8609f240a8dae98ef\`
+
+### Tests
+All host tests pass (6/6): test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
+## Firmware v1.4.41 — UI tab consolidation (2026-12-13)
+
+### Убраны пустые/неиспользуемые табы
+- ❌ Плата (ничего не отображала)
+- ❌ Журнал операций записи (пустой)
+
+### Объединённые табы
+- ✅ Инвертор + Транспорт + Опрос → **Инвертор / Транспорт / Опрос**
+- ✅ Серверы + Облако → **Серверы / Облако**
+
+### Навигация
+- Обзор, Управление, Диагностика, Прошивка, Wi‑Fi и сеть, Инвертор/Транспорт/Опрос, Серверы/Облако, Безопасность
+
+### SHA256
+\`b04f014dec545fb952d881c9c57949c04614cde51e552f5b4879b346a30c45be\`
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
+## Firmware v1.4.39 — Transport stability fixes (2026-12-13)
+
+### Solarman V5 Transport
+- **Increased retry attempts**: 3 → 5 attempts with progressive delay (100ms, 200ms, 300ms, 400ms, 500ms)
+- **Increased V5 response budget**: 1500ms → 2500ms for slow LSW5 logger responses
+- **Better stale frame handling**: Improved late reply filtering
+
+### Config
+- **Default transport timeout**: 1500ms → 5000ms
+
+### Files
+- \`firmware.bin\` (1,589,097 bytes)
+- SHA256: \`c6f9f3ef66da43f61d5a49a9ac0e91d56b9af29878ca36e78c075093142c461a\`
+
+### Host tests
+All passed:
+- test_link
+- test_ota_boot
+- test_ota
+- test_scale
+- test_solarman_frames
+- test_wifi
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
+## Firmware v1.4.38 — M1 stability fixes (2026-12-13)
+
+### Solarman V5 Transport
+- **Late reply filter**: Tracks last 8 sequence numbers sent; drops responses with seq not in recent window (prevents stale frames from previous connection attempts)
+- **SN adoption protection**: Requires 3 consecutive frames with the same SN before adopting it (prevents single bad frame from changing the logger SN in V5 header)
+- **RTT logging**: Logs response times for debugging
+
+### NetworkManager
+- **WiFi event handlers**: Tracks reconnects, disconnections with reasons (sta_disconnected, authmode_change, lost_ip)
+- **WiFi.setSleep(false)**: Disables power save for Solarman V5 stability
+
+### RuntimeStats
+- **Wi-Fi metrics**: reconnects counter, quality classification (excellent/good/fair/weak/critical), last disconnect reason
+- **Heap metrics**: internal free, PSRAM free, internal minimum, internal largest block
+
+### WebServer /status
+- Added: heap_internal, heap_psram, heap_min_internal, heap_largest_internal
+- Added: wifi_quality, wifi_reconnects, wifi_last_disconnect_reason
+- Added: supervisor_reason, reboot_count_30min
+
+### Watchdog
+- Timeout increased to 60s to accommodate slow operations (TLS, Solarman V5 retries)
+
+### Files
+- \`firmware.bin\` (1,589,053 bytes)
+- SHA256: \`716a4664ad9f87694249ba4cf7564ae4bbf849170b38328ad2efd6fcfcdac383\`
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
+## Firmware v1.4.29 — security and partition maintenance
+
+- Preserves the documented full_config behavior: regular Portal configuration saves re-enable read_only; Security now explains this explicitly.
+- Releases the original ESP partition iterator after /api/system enumeration to prevent repeated system-info requests from leaking iterator allocations.
+- Renames the combined Security action to "Снять read_only / local_lock"; actual AM3 inverter writes remain blocked by the unverified profile and independent WriteGuard checks.
+- No inverter register writes, profile changes, partition layout changes, flash-mode/frequency changes, or OTA rollback changes.
+- Release pending CI and explicit publication decision.
 
 ## Android app 0.11.2 — міст window.Native відновлено, камера та кнопка конфігурації
 

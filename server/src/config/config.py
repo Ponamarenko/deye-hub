@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: list[str] = ["*"]
     
+    # Admin API
+    admin_api_key: str = ""
+    
     class Config:
         env_file = ".env"
         case_sensitive = False

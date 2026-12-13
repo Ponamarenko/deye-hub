@@ -1,6 +1,29 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-12 (android-shell 0.12.0: підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести; firmware v1.4.28)
+Last updated: 2026-12-13 (firmware v1.4.47; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
+
+## Latest Android work — 2026-12-13: v0.13.0 board over the internet
+
+- App work and firmware work meet on the MQTT topic `deye/{device_id}/telemetry` / `…/status` / `…/cmd` (`firmware/src/network/NetworkManager.cpp`). `device_id` is `deye-` + last 6 hex of the board MAC (`ConfigManager::generateDeviceId`), also returned by `GET /status`.
+- `MqttLink.kt` holds the topic rules; `MainActivity.startMqttSession` subscribes to the saved id plus `deye/+/telemetry` and `deye/+/status`, checks each SUBACK (0x80 = refused) and learns the real id from the received topic, then saves it to `mqtt_device`. A wrong saved id (`DEYE`) no longer blocks the cloud link.
+- Retained `…/status` is read for `online`; `online:false` is shown as "Плата офлайн: хмара не бачить Deye Hub".
+- Fixed `onAppReady` port (was always 80) and `resumeDirect()` is called on start for a saved direct logger link.
+- Local check: `./gradlew :app:testDebugUnitTest` passes (incl. new `MqttLinkTest`, 4 tests). Not validated on a phone, broker or board.
+- No firmware, `partitions.csv` or flash mode changes in this branch.
+
+## Latest firmware work — 2026-12-13: v1.4.40 UI consolidation + Wi-Fi/Watchdog stability
+
+- PR merged into `main` at `c1c3699`; release [`v1.4.38`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.38) published with `firmware.bin` (1,589,053 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `c1c3699`.
+- **SolarmanV5Transport**: Late reply filter (tracks last 8 sequence numbers; drops stale frames), SN adoption protection (requires 3 consecutive frames with same SN before adopting), RTT logging.
+- **NetworkManager**: WiFi event handlers for reconnect/disconnect tracking with reasons; WiFi.setSleep(false) for Solarman V5 stability.
+- **RuntimeStats**: Wi-Fi metrics (reconnects counter, quality classification: excellent/good/fair/weak/critical, last disconnect reason); heap metrics (internal free, PSRAM free, internal minimum, internal largest block).
+- **WebServer /status**: Added heap_internal, heap_psram, heap_min_internal, heap_largest_internal, wifi_quality, wifi_reconnects, wifi_last_disconnect_reason, supervisor_reason, reboot_count_30min.
+- **Watchdog**: Timeout increased to 60s to accommodate slow operations.
+- **Host tests**: All passed (test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi).
+- **CI**: Firmware build SUCCESS (Actions run link needed after push).
+- **Version**: 1.4.38 in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency unchanged.
+- **⚠️ Not validated on hardware**: This build has not been tested on physical hardware with a real logger/inverter.
+- Changed firmware files: `firmware/src/transport/SolarmanV5Transport.h/.cpp`, `firmware/src/network/NetworkManager.cpp`, `firmware/src/diag/RuntimeStats.h/.cpp`, `firmware/src/web/WebServer.cpp`, `firmware/src/main.cpp`, `firmware/include/version.h`, `RELEASE_NOTES.md`.
 
 This file is the shared operational handoff for parallel agents. Read it before changing firmware, register maps, the web UI, OTA, or release automation. Update it in the same PR as any material project change.
 
@@ -93,6 +116,45 @@ This file is the shared operational handoff for parallel agents. Read it before 
 - **Діагностика.** Екран «Зв'язок» (`assets/deye-hub-link.js`) + `LinkState.kt`: активне джерело, адреса, час останньої відповіді, вік даних, остання помилка з причиною (DNS/TCP/TLS/401/403/тайм-аут), версія і versionCode, кнопка «Скопіювати звіт» без паролів.
 - **Тести.** `mobile/app/app/src/test/java/ua/deyehub/shell/`: `QrConfigTest`, `SourceSelectorTest`, `SettingsCodecTest`, `NetworkPolicyTest`; у CI доданий крок `testDebugUnitTest`.
 - **Не перевірено:** збірка і тести — тільки в CI (локальної збірки немає); телефон, камера, логер, брокер, mDNS, резервне копіювання і відновлення на іншому пристрої не перевірялися. Сервер `/api/v1/pair` не існує. Експорт налаштувань — текстом, картинку QR приложение не малює. `scanWifi` лишається заглушкою.
+### 2026-12-13 — v1.4.47 discovery hang fix
+
+- Owner screenshot: Поиск логгера stuck at уже выполняется; settings block correctly reported transport not connected. Search could run many minutes (scan 60s + retry 120s + verify up to 5 candidates x 3 rounds x 25s) or wedge with autoConfigTaskRunning stuck. Added stale (>3min) cancellation, 90s verify budget, retry cap 60s, UI attaches polling to an already-running search. Host tests passed. Not validated on hardware.
+
+### 2026-12-13 — v1.4.46 discovery button fixes
+
+- Owner screenshot: Поиск логгера always rejected with generic message; Запросить settings silently queued with no transport. Root causes: MIN_SCAN_INTERVAL applied to manual searches too, retry pass stopped at first open port (router), settings refresh had no transport check. Fixed all three + UI polling of discovery status and settings result follow-up. Host tests passed. Not validated on hardware.
+
+### 2026-12-13 — v1.4.45 discovery fix + scanner verify/report + log
+
+- Discovery: 1000ms TCP timeout + 1800ms retry pass; verification accepts learned logger SN when configured SN=0 (3 probe rounds), extracts inverter serial from 0x0003-0x0007, exposes sn/inverter_serial on discovery candidates, saves learned SN+IP. Scanner: error classification, verify pass (stable/unstable), /api/diagnostic/report anchor scoring (candidate only). /api/log ring buffer (64 events). Docs: LOGGER_SINGLE_CLIENT.md + HA MQTT YAML example. Host tests passed, build 1,595,936 B SHA256 7ed53ce2...29f7. Not validated on hardware; owner to retest discovery on LAN.
+
+### 2026-12-13 — v1.4.44 stability + scanner decoders
+
+- Decoder fixes from owner scans (low-word-first totals, 0x004E not U32, battery current 0.1A, ASCII serial). Scanner count from sizeof (127), PSRAM results, 150ms pacing, 5-timeout stop, RSSI/heap start guards, export all rows. Separate scanner task. Transport counters + contention flag in /status.solarman. Supervisor escalation in watchdog with NVS reboot limit 3. UI: removed history/telemetry cards and Управление tab (cards moved to Диагностика). Host tests passed; build 1,588,416 bytes SHA256 370cf1e2...00550c. Not validated on hardware.
+
+### 2026-12-13 — v1.4.43 fixed portal layout
+
+- Root cause of stacked pages: extra `</div>` in inverter card in PortalPage.h closed `.shell` early. Fixed, merged transport/polling into inverter tab and cloud into server tab, removed empty Плата/Журнал pages. Verified div balance and no duplicate ids. Host tests passed. Not validated on hardware; user to flash and confirm `/status` fw_version 1.4.43.
+
+### 2026-12-13 — v1.4.39 Transport stability fixes
+
+- PR merged into `main` at `9a95655`; release [`v1.4.39`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.39) published with `firmware.bin` (1,589,097 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `9a95655`.
+- **SolarmanV5Transport**: Increased read attempts from 3 to 5 with progressive delay (100ms, 200ms, 300ms, 400ms, 500ms); increased V5 response budget from 1500ms to 2500ms for slow LSW5 logger responses.
+- **Config**: Default transport timeout increased from 1500ms to 5000ms.
+- **Host tests**: All passed (test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi).
+- **Version**: 1.4.39 in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency unchanged.
+- **⚠️ Not validated on hardware**: This build has not been tested on physical hardware with a real logger/inverter.
+- Changed firmware files: `firmware/src/config/ConfigManager.h`, `firmware/src/transport/SolarmanV5Transport.cpp`, `firmware/include/version.h`, `RELEASE_NOTES.md`.
+
+### 2026-12-11 — v1.4.29 security/partition maintenance (PR pending)
+
+- Based on current main after incorporating concurrent commits through d1b339d1b1013a9bb5d7dcdfdb8f501c6c4ff20c; no Android changes were overwritten.
+- /api/system now retains the original esp_partition_find() iterator and releases it with esp_partition_iterator_release(originalIterator) after enumeration. This API is documented in ESP-IDF v4.4. Source: https://docs.espressif.com/projects/esp-idf/en/v4.4/esp32/api-reference/storage/spi_flash.html
+- Security combined action label changed to “Снять read_only / local_lock”. UI explicitly states that regular Portal saves containing full_config set read_only=true again; this policy is intentionally unchanged in this patch.
+- AM3 sg02lp1_am3 profile remains unverified for writes. No profile gate, WriteGuard, whitelist, register map, Modbus write path, partitions.csv, flash settings, or OTA rollback behavior changed.
+- Added firmware/test/portal_security_regression.py and a CI step. It checks source-level iterator release, preserved full_config behavior, and UI wording. It cannot prove runtime heap stability; repeated /api/system GET/heap observation requires the physical ESP32-S3 and remains pending.
+- Version 1.4.29 in firmware/include/version.h. No firmware release has been published for this patch. CI/PR links will be added after Actions completes.
+
 
 ### 2026-12-11 — android-shell 0.11.2: відновлено міст window.Native, камера, кнопка конфігурації
 

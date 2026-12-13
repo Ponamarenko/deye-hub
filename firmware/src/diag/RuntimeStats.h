@@ -23,6 +23,12 @@ void noteWake(bool fromDeepSleep);
 void noteOtaState(const char* state);
 void noteRebootReason(const char* reason);
 
+// Wi-Fi metrics
+void noteWifiReconnect(const char* reason);
+void noteWifiDisconnect(const char* reason);
+void noteLog(const char* line);
+String getLogJson();
+
 struct Snapshot {
   bool transportConnected;
   char transportName[32];
@@ -47,6 +53,9 @@ struct Snapshot {
   char ingestError[48];
   char otaState[24];
   char rebootReason[48];
+  // Wi-Fi metrics
+  uint32_t wifiReconnects;
+  char wifiLastDisconnectReason[32];
 };
 
 Snapshot get();

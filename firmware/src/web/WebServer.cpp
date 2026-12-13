@@ -12,6 +12,7 @@
 #include "../../include/LoggerDiscoveryPolicy.h"
 #include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
+#include "../diag/RegisterScanner.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
@@ -27,6 +28,8 @@ extern NetworkManager network;
 extern bool startLoggerAutoConfig(bool manual, uint32_t requestSn = 0);
 extern String loggerAutoConfigStatusJson();
 extern void cancelLoggerAutoConfig();
+extern String supervisorReason;
+extern uint32_t rebootCount30min;
 extern void setLoggerAutoConfigOtaBusy(bool busy);
 
 // Implemented in main.cpp: queues a register write for the writer task.
@@ -198,11 +201,15 @@ void WebServerManager::begin(bool provisioningMode) {
     st["running_partition"]=run?run->label:"?"; st["next_partition"]=nxt?nxt->label:"?";
     JsonArray parts=d.createNestedArray("partitions");
     esp_partition_iterator_t it=esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    const esp_partition_iterator_t originalIterator = it;
     while(it) {
       const esp_partition_t* part=esp_partition_get(it);
       if(part) { JsonObject item=parts.createNestedObject(); item["label"]=part->label; item["type"]=part->type; item["subtype"]=part->subtype; item["address"]=part->address; item["size_bytes"]=part->size; }
       it=esp_partition_next(it);
     }
+    // esp_partition_next() invalidates the previous iterator and leaves it NULL
+    // after the final entry; release the original handle to avoid leaking it.
+    esp_partition_iterator_release(originalIterator);
     String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
     server.send(200,"application/json; charset=utf-8",out);
   });
@@ -370,6 +377,13 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
+  server.on("/api/diagnostic/scan", HTTP_GET, [this]() { handleApiDiagnosticScan(); });
+  server.on("/api/diagnostic/scan/start", HTTP_POST, [this]() { handleApiDiagnosticScanStart(); });
+  server.on("/api/diagnostic/scan/stop", HTTP_POST, [this]() { handleApiDiagnosticScanStop(); });
+  server.on("/api/diagnostic/scan/export", HTTP_GET, [this]() { handleApiDiagnosticScanExport(); });
+  server.on("/api/diagnostic/scan/verify", HTTP_POST, [this]() { handleApiDiagnosticScanVerify(); });
+  server.on("/api/diagnostic/report", HTTP_GET, [this]() { handleApiDiagnosticReport(); });
+  server.on("/api/log", HTTP_GET, [this]() { handleApiLog(); });
   server.on("/api/history", HTTP_GET, [this]() { handleApiHistory(); });
   server.on("/api/settings", HTTP_GET, [this]() { handleApiSettings(); });
   server.on("/api/settings/refresh", HTTP_POST, [this]() { handleApiSettingsRefresh(); });
@@ -805,6 +819,14 @@ void WebServerManager::handleApiSettingsRefresh() {
     }
   }
 
+  {
+    extern IModbusTransport* getCurrentTransport();
+    IModbusTransport* tr = getCurrentTransport();
+    if (!tr || !tr->isConnected()) {
+      server.send(503, "application/json", "{\"queued\":false,\"error\":\"Транспорт не подключён. Укажите IP и SN инвертора в разделе Инвертор / Транспорт / Опрос, сохраните и дождитесь подключения.\"}");
+      return;
+    }
+  }
   String err;
   if (!enqueueReadSettings(err)) {
     server.send(409, "application/json", "{\"queued\":false,\"error\":\"" + err + "\"}");
@@ -815,7 +837,7 @@ void WebServerManager::handleApiSettingsRefresh() {
 
 void WebServerManager::handleStatus() {
   // Pretty-printed diagnostics: keep enough room, a truncated body is invalid JSON.
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(12288);
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
@@ -852,15 +874,47 @@ void WebServerManager::handleStatus() {
   doc["local_lock"] = config.getLocalLock();
   doc["writes_enabled"] = config.writesEnabled();
   doc["heap"] = ESP.getFreeHeap();
+  doc["heap_internal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  doc["heap_psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  doc["heap_min_internal"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  doc["heap_largest_internal"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
   doc["partition_name"] = slotName(running);
   doc["ota_state"] = st.otaState;
   doc["reboot_reason"] = st.rebootReason;
+  doc["supervisor_reason"] = supervisorReason;
+  doc["reboot_count_30min"] = rebootCount30min;
 
   uint32_t age = TelemetryCache::ageMs();
   doc["telemetry_available"] = age != UINT32_MAX;
   doc["telemetry_age_sec"] = (age == UINT32_MAX) ? -1 : (int)(age / 1000);
+
+  // Wi-Fi quality
+  int32_t rssi = WiFi.RSSI();
+  const char* wifiQuality = "unknown";
+  if (rssi >= -50) wifiQuality = "excellent";
+  else if (rssi >= -60) wifiQuality = "good";
+  else if (rssi >= -70) wifiQuality = "fair";
+  else if (rssi >= -80) wifiQuality = "weak";
+  else wifiQuality = "critical";
+  doc["wifi_quality"] = wifiQuality;
+  doc["wifi_reconnects"] = st.wifiReconnects;
+  doc["wifi_last_disconnect_reason"] = st.wifiLastDisconnectReason;
+  {
+    extern IModbusTransport* getCurrentTransport();
+    IModbusTransport* tr = getCurrentTransport();
+    if (tr) {
+      JsonObject sol = doc.createNestedObject("solarman");
+      sol["timeouts"] = tr->getStatTimeouts();
+      sol["late_dropped"] = tr->getStatLateDropped();
+      sol["bad_replies"] = tr->getStatBadReplies();
+      sol["reconnects"] = tr->getStatReconnects();
+      sol["rtt_avg_ms"] = tr->getStatRttAvgMs();
+      sol["rtt_max_ms"] = tr->getStatRttMaxMs();
+      sol["contention_suspected"] = (tr->getStatLateDropped() > 5 || tr->getStatTimeouts() > 10 || tr->getStatRttMaxMs() > 2000);
+    }
+  }
   if (deyeProtocol) {
     doc["coarse_scale"] = deyeProtocol->getCoarseDivisor();
     doc["scale_confidence"] = deyeProtocol->getScaleConfidence();
@@ -921,7 +975,16 @@ void WebServerManager::handleApiDiscover() {
   if (startLoggerAutoConfig(true,requestSn)) {
     server.send(202,"application/json; charset=utf-8","{\"accepted\":true,\"message\":\"Поиск TCP/8899 запущен.\"}"); return;
   }
-  server.send(409,"application/json; charset=utf-8","{\"accepted\":false,\"message\":\"Поиск уже выполняется, нет Wi-Fi, действует ограничение частоты или активна OTA.\"}");
+  {
+    String reason = "Поиск уже выполняется или временно недоступен";
+    DynamicJsonDocument stDoc(4096);
+    if (!deserializeJson(stDoc, loggerAutoConfigStatusJson())) {
+      const char* le = stDoc["last_error"] | "";
+      if (le && le[0]) reason = String(le);
+    }
+    String body = "{\"accepted\":false,\"message\":\"" + reason + "\"}";
+    server.send(409, "application/json; charset=utf-8", body);
+  }
 }
 
 void WebServerManager::handleApiDiscoverAll() {
@@ -1450,4 +1513,281 @@ void WebServerManager::handleApiRegisters() {
   String out;
   serializeJson(doc, out);
   server.send(200, "application/json", out);
+}
+
+// Diagnostic register scanner API handlers
+void WebServerManager::handleApiDiagnosticScan() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  
+  DynamicJsonDocument doc(16384);
+  doc["running"] = state.running;
+  doc["stop_requested"] = state.stopRequested;
+  doc["current_index"] = state.currentIndex;
+  doc["total_registers"] = state.totalRegisters;
+  doc["success_count"] = state.successCount;
+  doc["fail_count"] = state.failCount;
+  doc["link_unhealthy"] = state.linkUnhealthy;
+  doc["verify_pass"] = state.verifyPass;
+  doc["stable_count"] = state.stableCount;
+  doc["unstable_count"] = state.unstableCount;
+  
+  JsonArray results = doc.createNestedArray("results");
+  for (size_t i = 0; state.results && i < state.currentIndex; i++) {
+    const auto& r = state.results[i];
+    JsonObject o = results.createNestedObject();
+    o["addr"] = String(r.addr, HEX);
+    o["addr_dec"] = r.addr;
+    o["name"] = r.name;
+    o["success"] = r.success;
+    if (r.success) {
+      o["raw"] = r.rawValue[0];
+      if (r.count > 1) {
+        JsonArray rawArr = o.createNestedArray("raw_values");
+        for (uint8_t j = 0; j < r.count; j++) {
+          rawArr.add(r.rawValue[j]);
+        }
+      }
+      if (!isnan(r.scaledValue)) {
+        o["value"] = r.scaledValue;
+      }
+      if (!isnan(r.calculatedValue)) {
+        o["calculated"] = r.calculatedValue;
+      }
+      if (r.unit && r.unit[0]) o["unit"] = r.unit;
+      if (r.formula && r.formula[0]) o["formula"] = r.formula;
+      if (r.category && r.category[0]) o["category"] = r.category;
+      if (r.unstable) o["unstable"] = true;
+      if (r.addr == 0x0003) {
+        String ascii;
+        for (uint8_t j = 0; j < r.count && j < 8; j++) {
+          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
+          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
+          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
+        }
+        o["ascii"] = ascii;
+      }
+    } else {
+      o["error"] = r.error;
+    }
+    o["timestamp"] = r.timestamp;
+  }
+  
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+void WebServerManager::handleApiDiagnosticScanStart() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  extern IModbusTransport* getCurrentTransport();
+  
+  IModbusTransport* transport = getCurrentTransport();
+  if (!transport || !transport->isConnected()) {
+    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    return;
+  }
+  
+  if (WiFi.RSSI() < -85) {
+    server.send(503, "application/json", "{\"error\":\"Wi-Fi signal too weak for scan (RSSI < -85)\"}");
+    return;
+  }
+  if (ESP.getFreeHeap() < 30000) {
+    server.send(503, "application/json", "{\"error\":\"Low internal heap for scan\"}");
+    return;
+  }
+  registerScanner.begin(transport);
+  registerScanner.start();
+  
+  server.send(200, "application/json", "{\"started\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticScanStop() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  registerScanner.stop();
+  
+  server.send(200, "application/json", "{\"stopped\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticScanExport() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+  
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  
+  String format = server.arg("format");
+  if (format != "csv" && format != "json") format = "csv";
+  
+  if (format == "json") {
+    DynamicJsonDocument doc(32768);
+    JsonArray arr = doc.to<JsonArray>();
+    for (size_t i = 0; state.results && i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      JsonObject o = arr.createNestedObject();
+      o["addr"] = String(r.addr, HEX);
+      o["addr_dec"] = r.addr;
+      o["name"] = r.name;
+      o["raw"] = r.rawValue[0];
+      if (r.count > 1) {
+        JsonArray rawArr = o.createNestedArray("raw_values");
+        for (uint8_t j = 0; j < r.count; j++) {
+          rawArr.add(r.rawValue[j]);
+        }
+      }
+      o["scaled"] = r.scaledValue;
+      o["calculated"] = r.calculatedValue;
+      o["unit"] = r.unit ? r.unit : "";
+      o["formula"] = r.formula ? r.formula : "";
+      o["category"] = r.category ? r.category : "";
+      o["timestamp"] = r.timestamp;
+      o["status"] = r.success ? "ok" : "fail";
+      if (!r.success) o["error"] = r.error;
+      if (r.addr == 0x0003 && r.success) {
+        String ascii;
+        for (uint8_t j = 0; j < r.count && j < 8; j++) {
+          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
+          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
+          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
+        }
+        o["ascii"] = ascii;
+      }
+    }
+    String out;
+    serializeJson(doc, out);
+    server.sendHeader("Content-Disposition", "attachment; filename=register_scan.json");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json; charset=utf-8", out);
+  } else {
+    // CSV format
+    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp,status,error\n";
+    for (size_t i = 0; state.results && i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      String rawVals = String(r.rawValue[0]);
+      for (uint8_t j = 1; j < r.count; j++) {
+        rawVals += ";" + String(r.rawValue[j]);
+      }
+      csv += "0x" + String(r.addr, HEX) + ",";
+      csv += String(r.addr) + ",";
+      csv += String(r.name) + ",";
+      csv += String(r.rawValue[0]) + ",";
+      csv += "\"" + rawVals + "\",";
+      csv += String(r.scaledValue, 3) + ",";
+      csv += String(r.calculatedValue, 3) + ",";
+      csv += String(r.unit ? r.unit : "") + ",";
+      csv += "\"" + String(r.formula ? r.formula : "") + "\",";
+      csv += String(r.category ? r.category : "") + ",";
+      csv += String(r.timestamp) + "," + (r.success ? "ok" : "fail") + "," + r.error + "\n";
+    }
+    server.sendHeader("Content-Disposition", "attachment; filename=register_scan.csv");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "text/csv; charset=utf-8", csv);
+  }
+}
+
+void WebServerManager::handleApiDiagnosticScanVerify() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  extern RegisterScanner registerScanner;
+  extern IModbusTransport* getCurrentTransport();
+  IModbusTransport* transport = getCurrentTransport();
+  if (!transport || !transport->isConnected()) {
+    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    return;
+  }
+  registerScanner.begin(transport);
+  registerScanner.startVerify();
+  server.send(200, "application/json", "{\"verify_started\":true}");
+}
+
+void WebServerManager::handleApiDiagnosticReport() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  extern RegisterScanner registerScanner;
+  const auto& state = registerScanner.getState();
+  DynamicJsonDocument doc(8192);
+  doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["rssi"] = WiFi.RSSI();
+  doc["heap_internal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  doc["note"] = "candidate only; profile is never auto-switched (read-only)";
+  doc["scanned"] = state.currentIndex;
+  doc["success"] = state.successCount;
+  auto findVal = [&](uint16_t addr, float& out) -> bool {
+    if (!state.results) return false;
+    for (size_t i = 0; i < state.currentIndex; i++) {
+      const auto& r = state.results[i];
+      if (r.addr == addr && r.success) {
+        out = isnan(r.calculatedValue) ? r.scaledValue : r.calculatedValue;
+        return !isnan(out);
+      }
+    }
+    return false;
+  };
+  struct Anchor { uint16_t addr; const char* name; float lo, hi; };
+  const Anchor lp1[] = {{0x0096,"grid_voltage_v",150,280},{0x004F,"grid_freq_hz",45,65},{0x00B8,"battery_soc",0,100},{0x00B7,"battery_voltage_v",40,65},{0x006D,"pv1_v",10,600},{0x006F,"pv2_v",10,600}};
+  const Anchor lp3[] = {{0x0256,"grid_l1_v",150,280},{0x0257,"grid_l2_v",150,280},{0x0258,"grid_l3_v",150,280},{0x024B,"battery_voltage_v",40,65},{0x024C,"battery_soc",0,100}};
+  JsonArray cands = doc.createNestedArray("candidates");
+  auto scoreIn = [&](const char* profile, const Anchor* anchors, size_t n) {
+    JsonObject o = cands.createNestedObject();
+    o["profile"] = profile;
+    JsonArray ev = o.createNestedArray("evidence");
+    size_t okc = 0;
+    for (size_t i = 0; i < n; i++) {
+      float v = NAN;
+      bool has = findVal(anchors[i].addr, v);
+      bool plausible = has && v >= anchors[i].lo && v <= anchors[i].hi;
+      if (plausible) okc++;
+      JsonObject e = ev.createNestedObject();
+      e["reg"] = anchors[i].name;
+      e["addr"] = String(anchors[i].addr, HEX);
+      e["status"] = !has ? "absent" : (plausible ? "plausible" : "implausible");
+      if (has) e["value"] = v;
+    }
+    o["anchors_ok"] = okc;
+    o["anchors_total"] = n;
+    o["score"] = n ? (float)okc / (float)n : 0.0f;
+  };
+  scoreIn("LP1", lp1, sizeof(lp1)/sizeof(lp1[0]));
+  scoreIn("LP3", lp3, sizeof(lp3)/sizeof(lp3[0]));
+  String out;
+  serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+void WebServerManager::handleApiLog() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
+  }
+  String out = "{\"lines\":" + RuntimeStats::getLogJson() + "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", out);
 }

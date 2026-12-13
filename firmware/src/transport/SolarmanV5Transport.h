@@ -15,6 +15,18 @@ private:
   uint16_t sequenceNumber = 0;
   bool readOnly = true;
   bool serialLearned = false;
+  uint32_t statTimeouts = 0, statLateDropped = 0, statBadReplies = 0, statReconnects = 0;
+  uint32_t statRttSumMs = 0, statRttCount = 0, statRttMaxMs = 0;
+  // SN adoption protection: require 3 consecutive frames with same SN before adopting
+  uint32_t pendingSN = 0;
+  uint8_t pendingSNCount = 0;
+  
+  // Late reply filter: track last 8 sequence numbers sent
+  uint16_t recentSeq[8] = {0};
+  uint8_t recentSeqIdx = 0;
+  
+  enum class WireMode : uint8_t { UNKNOWN, SOLARMAN_V5, RAW_MODBUS };
+  WireMode wireMode = WireMode::UNKNOWN;
   
   // Solarman V5 frame constants
   static constexpr uint8_t FRAME_START = 0xA5;
@@ -23,10 +35,11 @@ private:
   static constexpr uint16_t CTRL_CODE_RESPONSE = 0x1510;
   
   // Internal methods
-  bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen);
+  bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs = 0, bool* responseWasRaw = nullptr);
+  bool sendRawFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw);
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
   uint8_t calculateChecksum(const uint8_t* data, size_t len);
-  bool readResponse(uint8_t seqLow, uint8_t* out, size_t maxLen, size_t& outLen);
+  bool readResponse(uint8_t seqLow, uint8_t* out, size_t maxLen, size_t& outLen, uint32_t responseTimeoutMs, bool* responseWasRaw);
   
 public:
   SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID = 1);
@@ -50,6 +63,12 @@ public:
   // The logger serial is only needed inside the V5 header. With SN = 0 the
   // frame carries zeros and the serial is adopted from the first reply.
   uint32_t getSerial() const override { return inverterSN; }
+  uint32_t getStatTimeouts() const override { return statTimeouts; }
+  uint32_t getStatLateDropped() const override { return statLateDropped; }
+  uint32_t getStatBadReplies() const override { return statBadReplies; }
+  uint32_t getStatReconnects() const override { return statReconnects; }
+  uint32_t getStatRttAvgMs() const override { return statRttCount ? statRttSumMs / statRttCount : 0; }
+  uint32_t getStatRttMaxMs() const override { return statRttMaxMs; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
-  void setIP(const String& ip) { disconnect(); inverterIP = ip; }
+  void setIP(const String& ip) { disconnect(); inverterIP = ip; wireMode = WireMode::UNKNOWN; }
 };

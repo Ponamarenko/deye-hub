@@ -94,6 +94,8 @@ jobs:
           assert refs <= set(ids), "Portal JavaScript references a missing element ID"
           print("Unified Portal routes, IDs, OTA/Cloud APIs and captive provisioning verified.")
           PY
+      - name: Verify Portal security and partition iterator regressions
+        run: python firmware/test/portal_security_regression.py
       - name: Run auto configuration g++ tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
       - name: Validate host TCP scanner script

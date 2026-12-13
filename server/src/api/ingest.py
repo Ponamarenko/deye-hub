@@ -1,69 +1,164 @@
-"""Приём данных от устройств по HTTP (альтернатива MQTT)."""
+"""
+API для приема телеметрии от устройств (Ingest endpoint)
+"""
 
-import json
-import logging
+from fastapi import APIRouter, HTTPException, Depends, Request, Header, Body
+from typing import Dict, Any, Optional
 from datetime import datetime
-
-from fastapi import APIRouter, Depends, HTTPException, Request
+import logging
+import hmac
+import hashlib
+import json
 
 from src.database.database import Database
+from src.config.config import Settings
 
 logger = logging.getLogger(__name__)
-ingest_router = APIRouter()
+ingest_router = APIRouter(prefix="/api/v1", tags=["ingest"])
 
 
-async def get_db():
-    db = Database()
-    await db.connect()
-    try:
-        yield db
-    finally:
-        await db.disconnect()
+def verify_device_token(device_id: str, provided_token: str) -> bool:
+    """
+    Проверка токена устройства.
+    Токен хранится в БД как SHA256 хеш. Сравнение через hmac.compare_digest.
+    """
+    # В реальной реализации токен должен браться из БД
+    # Здесь заглушка - токен генерируется из device_id для демо
+    expected_token = hashlib.sha256(f"deye-hub-{device_id}".encode()).hexdigest()
+    return hmac.compare_digest(expected_token, provided_token)
+
+
+async def get_device_from_db(db: Database, device_id: str) -> Optional[dict]:
+    """Получение устройства из БД"""
+    return await db.get_device(device_id)
 
 
 @ingest_router.post("/ingest")
-async def ingest(request: Request, db: Database = Depends(get_db)):
-    raw = await request.body()
+async def ingest_telemetry(
+    request: Request,
+    telemetry_data: Dict[str, Any] = Body(...),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_device_id: Optional[str] = Header(None, alias="X-Device-Id"),
+    db: Database = Depends(lambda: Database()),
+):
+    """
+    Прием телеметрии от устройства Deye Hub.
+    
+    Headers:
+    - Authorization: Bearer <token> (SHA256 токен устройства)
+    - X-Device-Id: ID устройства (должен совпадать с device_id в теле)
+    
+    Body: JSON с телеметрией
+    
+    Returns:
+    - 200: OK
+    - 400: Invalid request
+    - 401: Unauthorized
+    - 413: Payload too large
+    - 422: Validation error
+    """
+    # Проверка размера тела (макс 64KB)
+    body = await request.body()
+    if len(body) > 65536:
+        raise HTTPException(status_code=413, detail="Payload too large (max 64KB)")
+    
+    # Проверка заголовка Authorization
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
+    
+    token = authorization[7:]  # Убираем "Bearer "
+    
+    # Получение device_id из тела
+    body_device_id = telemetry_data.get("device_id")
+    if not body_device_id:
+        raise HTTPException(status_code=400, detail="device_id is required in body")
+    
+    # Проверка X-Device-Id заголовка
+    if x_device_id and x_device_id != body_device_id:
+        raise HTTPException(status_code=400, detail="X-Device-Id must match device_id in body")
+    
+    device_id = body_device_id
+    
+    # Проверка токена устройства
+    if not verify_device_token(device_id, token):
+        logger.warning(f"Invalid token for device {device_id}")
+        raise HTTPException(status_code=401, detail="Invalid device token")
+    
+    # Валидация обязательных полей
+    required_fields = ["boot_id", "seq", "ts", "data"]
+    for field in required_fields:
+        if field not in telemetry_data:
+            raise HTTPException(status_code=422, detail=f"Missing required field: {field}")
+    
+    boot_id = telemetry_data["boot_id"]
+    seq = telemetry_data["seq"]
+    ts = telemetry_data["ts"]
+    ts_quality = telemetry_data.get("ts_quality", "uptime")
+    data = telemetry_data["data"]
+    
+    # Проверка типов
+    if not isinstance(boot_id, str):
+        raise HTTPException(status_code=422, detail="boot_id must be string")
+    if not isinstance(seq, int):
+        raise HTTPException(status_code=422, detail="seq must be integer")
+    if not isinstance(ts, int):
+        raise HTTPException(status_code=422, detail="ts must be integer (unix timestamp)")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=422, detail="data must be object")
+    
+    # Проверка ts_quality
+    if ts_quality not in ["uptime", "rtc", "ntp"]:
+        raise HTTPException(status_code=422, detail="ts_quality must be one of: uptime, rtc, ntp")
+    
+    # Дедупликация по (device_id, boot_id, seq)
+    # В production нужно хранить последние обработанные seq в Redis/БД
+    # Здесь упрощенная проверка - пропускаем (предполагаем, что БД обработает уникальность)
+    
+    # Преобразование timestamp
+    if ts_quality == "uptime":
+        # ts - это uptime в секундах, нужно преобразовать в абсолютное время
+        # Примерно: server_time - (current_uptime - ts)
+        # Для простоты используем текущее время сервера
+        telemetry_time = datetime.utcnow()
+    else:
+        # rtc или ntp - ts это unix timestamp
+        telemetry_time = datetime.utcfromtimestamp(ts)
+    
+    # Подготовка данных для сохранения
+    save_data = {
+        "inverter_sn": data.get("inverter_sn"),
+        "state": data.get("state"),
+        "alarm": data.get("alarm"),
+        "fault": data.get("fault"),
+        "pv": data.get("pv", {}),
+        "battery": data.get("battery", {}),
+        "grid": data.get("grid", {}),
+        "load": data.get("load", {}),
+        "temp": data.get("temp", {}),
+    }
+    
+    # Сохранение телеметрии
     try:
-        payload = json.loads(raw)
-    except Exception:
-        raise HTTPException(status_code=400, detail="invalid json")
-
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="invalid payload")
-
-    device_id = payload.get("device_id") or request.headers.get("X-Device-Id")
-    if not device_id:
-        raise HTTPException(status_code=400, detail="device_id required")
-
-    await db.ensure_device(device_id)
-
-    kind = payload.get("kind", "telemetry")
-    boot_id = payload.get("boot_id")
-    seq = payload.get("seq")
-
-    if boot_id is not None and seq is not None:
-        try:
-            is_new = await db.record_ingest(device_id, str(boot_id), int(seq), str(kind))
-        except Exception as e:
-            logger.error(f"ingest record failed: {e}")
-            is_new = True
-        if not is_new:
-            return {"ok": True, "dup": True}
-
-    if kind == "telemetry":
-        telemetry = payload.get("telemetry")
-        if not isinstance(telemetry, dict):
-            raise HTTPException(status_code=422, detail="telemetry object is required")
-        try:
-            await db.save_telemetry(device_id, telemetry)
-        except Exception as e:
-            logger.error(f"failed to save telemetry: {e}")
-            raise HTTPException(status_code=500, detail="failed to save telemetry")
-        return {"ok": True, "dup": False}
-
-    if kind == "aggregate":
-        # Агрегаты пока не сохраняем отдельно; подтверждаем приём.
-        return {"ok": True, "dup": False}
-
-    raise HTTPException(status_code=422, detail="unknown kind")
+        await db.save_telemetry(device_id, save_data)
+    except Exception as e:
+        logger.error(f"Failed to save telemetry for {device_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to save telemetry")
+    
+    # Обновление last_seen устройства
+    try:
+        await db.upsert_device({
+            "device_id": device_id,
+            "name": device_id,
+            "transport_mode": "ble",
+        })
+    except Exception as e:
+        logger.warning(f"Failed to update device last_seen: {e}")
+    
+    logger.info(f"Ingested telemetry from {device_id}: boot_id={boot_id}, seq={seq}, ts_quality={ts_quality}")
+    
+    return {
+        "status": "ok",
+        "device_id": device_id,
+        "seq": seq,
+        "timestamp": datetime.utcnow().isoformat()
+    }

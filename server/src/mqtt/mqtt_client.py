@@ -5,11 +5,9 @@ MQTT клиент для работы с брокером Mosquitto
 import asyncio
 import json
 import logging
-import uuid
 from typing import Dict, Set, Optional, Callable
-from datetime import datetime
-
 import paho.mqtt.client as mqtt
+from datetime import datetime
 
 from src.config.config import Settings
 
@@ -29,35 +27,48 @@ class MQTTClient:
     async def connect(self):
         """Подключение к MQTT брокеру"""
         try:
+            # Создание MQTT клиента
             self.client = mqtt.Client()
 
+            # Настройка аутентификации
             if self.settings.mqtt_username and self.settings.mqtt_password:
                 self.client.username_pw_set(
                     self.settings.mqtt_username,
-                    self.settings.mqtt_password
+                    self.settings.mqtt_password,
                 )
 
+            # Настройка TLS если включен
             if self.settings.mqtt_tls:
+                # TODO: Настройка SSL/TLS сертификатов
                 pass
 
+            # Настройка обратных вызовов
             self.client.on_connect = self._on_connect
             self.client.on_message = self._on_message
             self.client.on_disconnect = self._on_disconnect
             self.client.on_publish = self._on_publish
 
+            # Подключение к брокеру
             self.client.connect(
                 self.settings.mqtt_broker,
                 self.settings.mqtt_port,
-                60
+                60,
             )
 
+            # Запуск цикла MQTT в отдельном потоке
             self.client.loop_start()
 
+            # Ожидание подключения
             await asyncio.sleep(1)
 
             if self.connected:
-                logger.info(f"Connected to MQTT broker at {self.settings.mqtt_broker}:{self.settings.mqtt_port}")
+                logger.info(
+                    f"Connected to MQTT broker at {self.settings.mqtt_broker}:{self.settings.mqtt_port}"
+                )
+
+                # Публикация системных сообщений
                 await self._publish_system_status()
+
             else:
                 raise ConnectionError("Failed to connect to MQTT broker")
 
@@ -144,21 +155,16 @@ class MQTTClient:
             del self.websocket_connections[device_id]
         await self.unsubscribe(topic)
 
-    async def publish_device_command(self, device_id: str, command: str, params: dict = None, cmd_id: str = None):
+    async def publish_device_command(self, device_id: str, command: str, params: dict = None):
         """Публикация команды устройству"""
-        if not cmd_id:
-            cmd_id = uuid.uuid4().hex[:8]
         topic = f"deye/{device_id}/cmd"
         payload = {
-            "cmd_id": cmd_id,
             "command": command,
             "params": params or {},
-            "ts": int(datetime.utcnow().timestamp()),
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.utcnow().isoformat(),
         }
 
         await self.publish(topic, json.dumps(payload))
-        return cmd_id
 
     async def publish_device_status(self, device_id: str, status: dict):
         """Публикация статуса устройства"""
@@ -184,10 +190,11 @@ class MQTTClient:
             self.connected = True
             logger.info("MQTT client connected successfully")
 
+            # Подписка на системные топики
             client.subscribe("deye/+/cmd")
-            client.subscribe("deye/+/cmd_ack")
             client.subscribe("deye/+/config")
             client.subscribe("deye/+/status")
+
         else:
             self.connected = False
             logger.error(f"MQTT connection failed with code {rc}")
@@ -196,21 +203,21 @@ class MQTTClient:
         """Обработчик входящих сообщений"""
         try:
             topic = msg.topic
-            payload = msg.payload.decode('utf-8')
+            payload = msg.payload.decode("utf-8")
 
             logger.debug(f"Received message from {topic}: {payload}")
 
-            if topic.endswith('/telemetry'):
+            # Обработка сообщений телеметрии
+            if topic.endswith("/telemetry"):
                 asyncio.create_task(self._handle_telemetry_message(topic, payload))
-            elif topic.endswith('/status'):
+            elif topic.endswith("/status"):
                 asyncio.create_task(self._handle_status_message(topic, payload))
-            elif topic.endswith('/cmd'):
+            elif topic.endswith("/cmd"):
                 asyncio.create_task(self._handle_command_message(topic, payload))
-            elif topic.endswith('/cmd_ack'):
-                asyncio.create_task(self._handle_command_ack(topic, payload))
-            elif topic.endswith('/config'):
+            elif topic.endswith("/config"):
                 asyncio.create_task(self._handle_config_message(topic, payload))
 
+            # Вызов пользовательских обработчиков
             if topic in self.subscriptions:
                 for callback in self.subscriptions[topic]:
                     try:
@@ -226,6 +233,7 @@ class MQTTClient:
         self.connected = False
         logger.warning(f"MQTT client disconnected with code {rc}")
 
+        # Попытка переподключения
         if rc != 0:
             logger.info("Attempting to reconnect to MQTT broker...")
             asyncio.create_task(self._reconnect())
@@ -238,24 +246,24 @@ class MQTTClient:
         """Обработка сообщения телеметрии"""
         try:
             telemetry_data = json.loads(payload)
-            device_id = topic.split('/')[1]
+            device_id = topic.split("/")[1]
 
+            # Сохранение в базу данных
             from src.database.database import Database
-            db = Database()
-            await db.connect()
-            try:
-                await db.save_telemetry(device_id, telemetry_data)
-            finally:
-                await db.disconnect()
 
+            db = Database()
+            if db.is_connected():
+                await db.save_telemetry(device_id, telemetry_data)
+
+            # Отправка через WebSocket
             if device_id in self.websocket_connections:
                 websocket = self.websocket_connections[device_id]
                 try:
                     await websocket.send_text(payload)
                 except Exception as e:
                     logger.error(f"Failed to send telemetry to WebSocket: {e}")
-                    if device_id in self.websocket_connections:
-                        del self.websocket_connections[device_id]
+                    # Удаление мертвого соединения
+                    del self.websocket_connections[device_id]
 
         except Exception as e:
             logger.error(f"Error handling telemetry message: {e}")
@@ -264,8 +272,11 @@ class MQTTClient:
         """Обработка сообщения статуса"""
         try:
             status_data = json.loads(payload)
-            device_id = topic.split('/')[1]
-            logger.debug(f"Status for {device_id}: {status_data}")
+            device_id = topic.split("/")[1]
+
+            # Обновление статуса устройства в базе данных
+            # TODO: Реализация обновления статуса
+
         except Exception as e:
             logger.error(f"Error handling status message: {e}")
 
@@ -273,49 +284,36 @@ class MQTTClient:
         """Обработка команды устройства"""
         try:
             command_data = json.loads(payload)
-            device_id = topic.split('/')[1]
+            device_id = topic.split("/")[1]
 
-            command = command_data.get('command')
-            params = command_data.get('params', {})
+            # Обработка команды
+            command = command_data.get("command")
+            params = command_data.get("params", {})
 
-            logger.info(f"Command received for {device_id}: {command} with params: {params}")
+            logger.info(
+                f"Command received for {device_id}: {command} with params: {params}"
+            )
+
+            # Отправка подтверждения
+            response = {
+                "status": "received",
+                "command": command,
+                "timestamp": datetime.utcnow().isoformat(),
+            }
+            await self.publish_device_status(device_id, response)
 
         except Exception as e:
             logger.error(f"Error handling command message: {e}")
-
-    async def _handle_command_ack(self, topic: str, payload: str):
-        """Обработка подтверждения команды от устройства"""
-        try:
-            ack = json.loads(payload)
-            device_id = topic.split('/')[1]
-            cmd_id = ack.get("cmd_id")
-            if not cmd_id:
-                return
-            status = ack.get("status", "failed")
-            if status in (True, "ok", "applied", "success"):
-                status = "applied"
-            error = ack.get("error")
-            addr = ack.get("addr")
-            value = ack.get("value")
-
-            from src.database.database import Database
-            db = Database()
-            await db.connect()
-            try:
-                await db.update_command_status(cmd_id, status, error, addr, value)
-            finally:
-                await db.disconnect()
-
-            logger.info(f"Command ack {cmd_id} for {device_id}: {status} {error or ''}")
-        except Exception as e:
-            logger.error(f"Error handling command ack: {e}")
 
     async def _handle_config_message(self, topic: str, payload: str):
         """Обработка сообщения конфигурации"""
         try:
             config_data = json.loads(payload)
-            device_id = topic.split('/')[1]
-            logger.debug(f"Config for {device_id}: {config_data}")
+            device_id = topic.split("/")[1]
+
+            # Обновление конфигурации устройства
+            # TODO: Реализация обновления конфигурации
+
         except Exception as e:
             logger.error(f"Error handling config message: {e}")
 
@@ -325,7 +323,7 @@ class MQTTClient:
             "server": "deye-hub",
             "version": "1.0.0",
             "timestamp": datetime.utcnow().isoformat(),
-            "status": "running"
+            "status": "running",
         }
 
         await self.publish("deye/system/status", json.dumps(system_status), retain=True)
@@ -333,8 +331,9 @@ class MQTTClient:
     async def _reconnect(self):
         """Переподключение к MQTT брокеру"""
         try:
-            await asyncio.sleep(5)
+            await asyncio.sleep(5)  # Ожидание перед переподключением
             await self.connect()
         except Exception as e:
             logger.error(f"Failed to reconnect to MQTT: {e}")
+            # Повторная попытка через 30 секунд
             asyncio.create_task(self._reconnect())
