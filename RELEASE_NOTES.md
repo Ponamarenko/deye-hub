@@ -1,8 +1,40 @@
+## Firmware v1.4.38 — M1 stability fixes (2026-12-13)
+
+### Solarman V5 Transport
+- **Late reply filter**: Tracks last 8 sequence numbers sent; drops responses with seq not in recent window (prevents stale frames from previous connection attempts)
+- **SN adoption protection**: Requires 3 consecutive frames with the same SN before adopting it (prevents single bad frame from changing the logger SN in V5 header)
+- **RTT logging**: Logs response times for debugging
+
+### NetworkManager
+- **WiFi event handlers**: Tracks reconnects, disconnections with reasons (sta_disconnected, authmode_change, lost_ip)
+- **WiFi.setSleep(false)**: Disables power save for Solarman V5 stability
+
+### RuntimeStats
+- **Wi-Fi metrics**: reconnects counter, quality classification (excellent/good/fair/weak/critical), last disconnect reason
+- **Heap metrics**: internal free, PSRAM free, internal minimum, internal largest block
+
+### WebServer /status
+- Added: heap_internal, heap_psram, heap_min_internal, heap_largest_internal
+- Added: wifi_quality, wifi_reconnects, wifi_last_disconnect_reason
+- Added: supervisor_reason, reboot_count_30min
+
+### Watchdog
+- Timeout increased to 60s to accommodate slow operations (TLS, Solarman V5 retries)
+
+### Files
+- \`firmware.bin\` (1,589,053 bytes)
+- SHA256: \`716a4664ad9f87694249ba4cf7564ae4bbf849170b38328ad2efd6fcfcdac383\`
+
+### ⚠️ Not validated on hardware
+This build has not been tested on physical hardware with a real logger/inverter.
+
+---
+
 ## Firmware v1.4.29 — security and partition maintenance
 
 - Preserves the documented full_config behavior: regular Portal configuration saves re-enable read_only; Security now explains this explicitly.
 - Releases the original ESP partition iterator after /api/system enumeration to prevent repeated system-info requests from leaking iterator allocations.
-- Renames the combined Security action to “Снять read_only / local_lock”; actual AM3 inverter writes remain blocked by the unverified profile and independent WriteGuard checks.
+- Renames the combined Security action to "Снять read_only / local_lock"; actual AM3 inverter writes remain blocked by the unverified profile and independent WriteGuard checks.
 - No inverter register writes, profile changes, partition layout changes, flash-mode/frequency changes, or OTA rollback changes.
 - Release pending CI and explicit publication decision.
 
