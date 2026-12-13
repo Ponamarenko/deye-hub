@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.38: M1 stability fixes)
+Last updated: 2026-12-13 (firmware v1.4.39: Transport stability fixes)
 
 ## Latest firmware work — 2026-12-13: v1.4.38 M1 stability fixes
 
@@ -92,6 +92,16 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-13 — v1.4.39 Transport stability fixes
+
+- PR merged into `main` at `9a95655`; release [`v1.4.39`](https://github.com/Ponamarenko/deye-hub/releases/tag/v1.4.39) published with `firmware.bin` (1,589,097 bytes) and `SHA256SUMS.txt` (79 bytes). Tag points to commit `9a95655`.
+- **SolarmanV5Transport**: Increased read attempts from 3 to 5 with progressive delay (100ms, 200ms, 300ms, 400ms, 500ms); increased V5 response budget from 1500ms to 2500ms for slow LSW5 logger responses.
+- **Config**: Default transport timeout increased from 1500ms to 5000ms.
+- **Host tests**: All passed (test_link, test_ota_boot, test_ota, test_scale, test_solarman_frames, test_wifi).
+- **Version**: 1.4.39 in `firmware/include/version.h` only. `partitions.csv`, flash mode/frequency unchanged.
+- **⚠️ Not validated on hardware**: This build has not been tested on physical hardware with a real logger/inverter.
+- Changed firmware files: `firmware/src/config/ConfigManager.h`, `firmware/src/transport/SolarmanV5Transport.cpp`, `firmware/include/version.h`, `RELEASE_NOTES.md`.
 
 ### 2026-12-11 — v1.4.29 security/partition maintenance (PR pending)
 
