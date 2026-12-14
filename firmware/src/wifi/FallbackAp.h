@@ -11,12 +11,12 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
-#include "../config/ConfigManager.h"
+#include "../v2/settings_v2.h"
 #include "FallbackApPolicy.h"
 
 class FallbackAp {
  public:
-  explicit FallbackAp(ConfigManager& config);
+  explicit FallbackAp(SettingsV2& s);
 
   void begin();
   // Called from the network task; cheap, throttled internally to 2 s.
@@ -33,7 +33,7 @@ class FallbackAp {
   static constexpr uint32_t kTickMs = 2000;
   static constexpr const char* kPassword = "admin123";
 
-  ConfigManager& config;
+  SettingsV2& settings;
   wifi::FallbackPolicy policy;
   String ssid;
   bool active = false;
