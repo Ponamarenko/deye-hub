@@ -6,7 +6,6 @@
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 #include <ArduinoJson.h>
-#include <GyverHub.h>
 
 #include "v2/settings_v2.h"
 #include "transport/TransportManager.h"
@@ -23,7 +22,6 @@
 #include <PairsFile.h>
 #include <LittleFS.h>
 
-extern GyverHub hub;
 extern SettingsV2 settings;
 extern TransportManager transport;
 extern DeyeProtocol* deyeProtocol;
@@ -33,7 +31,6 @@ extern uint32_t lastSuccessfulPollMs;
 extern uint8_t supervisorEscalation;
 extern uint32_t rebootCount30min;
 extern PairsFile cfg;
-extern gh::Log sysLog;
 extern volatile bool telemetryDirty;
 
 String discStatus = "Не запускался";
@@ -165,7 +162,7 @@ void watchdogTask(void*) {
       switch (supervisorEscalation) {
         case 1: RuntimeStats::noteLog("Supervisor: transport reconnect"); transport.reconnect(); break;
         case 2: RuntimeStats::noteLog("Supervisor: wifi reconnect"); WiFi.reconnect(); break;
-        case 3: RuntimeStats::noteLog("Supervisor: network tick"); hub.tick(); break;
+        case 3: RuntimeStats::noteLog("Supervisor: native portal remains serviced by loop"); break;
         case 4:
           if (rebootCount30min < 3) { rebootCount30min++; ESP.restart(); }
           else RuntimeStats::noteLog("Supervisor: degraded, no reboot loop");
@@ -257,7 +254,7 @@ static void discoveryTask(void*) {
     if (deyeProtocol) deyeProtocol->setTransport(transport.getTransport());
     RuntimeStats::noteDiscovery(true, ip, eff, "verified v2 discovery");
     discStatus = "Найден " + ip + " · SN логгера " + String(eff) + " · SN инвертора " + invSer;
-    sysLog.println(discStatus);
+    RuntimeStats::noteLog(discStatus.c_str());
     found = true;
     xSemaphoreGive(transportMutex);
     break;
