@@ -1,7 +1,7 @@
 #include "TransportManager.h"
 
-TransportManager::TransportManager(ConfigManager& configManager) 
-  : config(configManager), rs485Serial(1) { // UART1 for RS-485
+TransportManager::TransportManager(SettingsV2& s)
+  : settings(s), rs485Serial(1) { // UART1 for RS-485
 }
 
 TransportManager::~TransportManager() {
@@ -14,8 +14,7 @@ TransportManager::~TransportManager() {
 }
 
 bool TransportManager::initialize() {
-  const Config& cfg = config.get();
-  currentMode = cfg.transport_mode;
+  currentMode = (TransportMode)settings.transportMode;
   return switchTransport(currentMode);
 }
 
@@ -33,14 +32,14 @@ bool TransportManager::switchTransport(TransportMode mode) {
   switch (mode) {
     case TRANSPORT_BLE: {
       if (!bleTransport) {
-        bleTransport = new BleWibleTransport(config.getBleMac(), config.getBleName(), config.getBleKeepConnected());
+        bleTransport = new BleWibleTransport(settings.bleMac, settings.bleName, settings.bleKeepConnected);
       }
       currentTransport = bleTransport;
       break;
     }
     case TRANSPORT_WIFI_SOLARMAN: {
       if (!solarmanTransport) {
-        solarmanTransport = new SolarmanV5Transport(config.getInverterIP(), config.getInverterSN(), config.getModbusSlaveId());
+        solarmanTransport = new SolarmanV5Transport(settings.inverterIp, settings.inverterSn, settings.modbusSlaveId);
       }
       currentTransport = solarmanTransport;
       break;
@@ -48,10 +47,10 @@ bool TransportManager::switchTransport(TransportMode mode) {
     case TRANSPORT_RS485: {
       if (!rs485Transport) {
         // UART1 pins: GPIO12=TX, GPIO13=RX (configurable via menuconfig)
-        rs485Serial.begin(config.getRs485Baud(), SERIAL_8N1, 13, 12);
+        rs485Serial.begin(settings.rs485Baud, SERIAL_8N1, 13, 12);
         rs485Transport = new Rs485Transport(rs485Serial, -1); // -1 = auto DE/RE
-        rs485Transport->setSlaveID(config.getModbusSlaveId());
-        rs485Transport->setBaudRate(config.getRs485Baud());
+        rs485Transport->setSlaveID(settings.modbusSlaveId);
+        rs485Transport->setBaudRate(settings.rs485Baud);
       }
       currentTransport = rs485Transport;
       break;
@@ -64,9 +63,9 @@ bool TransportManager::switchTransport(TransportMode mode) {
   if (currentTransport) {
     // Short per-request budget: one slow block must not eat the whole poll
     // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
-    currentTransport->setTimeout(config.getTransportTimeoutMs());
+    currentTransport->setTimeout(settings.transportTimeoutMs);
     // Mirror both local safety flags into the transport: either one blocks writes.
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+    currentTransport->setReadOnly(settings.readOnly || settings.localLock);
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
@@ -88,8 +87,8 @@ bool TransportManager::reconnect() {
   if (currentTransport) {
     currentTransport->disconnect();
     delay(1000);
-    currentTransport->setTimeout(config.getTransportTimeoutMs());
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+    currentTransport->setTimeout(settings.transportTimeoutMs);
+    currentTransport->setReadOnly(settings.readOnly || settings.localLock);
     return currentTransport->connect();
   }
   return false;
@@ -109,14 +108,14 @@ const char* TransportManager::getTransportName() const {
 bool TransportManager::setInverterIP(const String& ip) {
   if (currentMode != TRANSPORT_WIFI_SOLARMAN) return false;
   if (!solarmanTransport) {
-    solarmanTransport = new SolarmanV5Transport(ip, config.getInverterSN(), config.getModbusSlaveId());
+    solarmanTransport = new SolarmanV5Transport(ip, settings.inverterSn, settings.modbusSlaveId);
   } else {
     solarmanTransport->setIP(ip);
   }
   if (currentTransport && currentTransport != solarmanTransport) currentTransport->disconnect();
   currentTransport = solarmanTransport;
-  currentTransport->setTimeout(config.getTransportTimeoutMs());
-  currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  currentTransport->setTimeout(settings.transportTimeoutMs);
+  currentTransport->setReadOnly(settings.readOnly || settings.localLock);
   const bool ok = currentTransport->connect();
   if (!ok) lastError = currentTransport->getLastError();
   else lastError = "";

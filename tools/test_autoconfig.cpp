@@ -45,7 +45,7 @@ static void candidateTests(){
 static void policyTests(){
   AutoConfigPolicy p;
   assert(p.start(1000,true,false,false,true,3576343262u));
-  p.candidatesFound(2,0); assert(p.state==State::need_sn);
+  p.candidatesFound(2,0); assert(p.state==State::verifying);  // v2: SN may be learned during verification
   AutoConfigPolicy f;
   assert(!f.noteConnectionResult(false));
   assert(!f.noteConnectionResult(false));

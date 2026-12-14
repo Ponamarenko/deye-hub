@@ -1,6 +1,24 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-14 (SG04LP3 read-only profile + block cold cadence; not built)
+Last updated: 2026-12-14 (v2 branch, Stage 1: vendored GyverHub + TLS patch; build+tests green)
+
+## v2.0 architecture (approved 2026-12-14)
+
+- Branch `v2` from main. Clean break: PortalPage.h, /api/*, hand-written JSON status, old `deye/<id>/*` topics and HA Discovery are removed in later stages.
+- Layers: engine (Solarman V5 / DeyeProtocol / scanner / discovery / supervisor, unchanged) -> adapter (cached telemetry, sendUpdate/sendGet, PairsFile) -> GyverHub (UI builder, MQTT/HTTP+WS) -> client (phone/PWA primary).
+- Settings: full migration to PairsFile (LittleFS), bound to widgets; ConfigManager removed later.
+- Cloud: vendored `HubMQTT` patched with `configSecure(host,port,login,pass,mode,clientId)`: mode 0 WiFiClient/TCP, mode 1 WiFiClientSecure setInsecure, mode 2 loadCACert("/ca.pem") from LittleFS; `state()` + `lastError()` decode PubSubClient codes; fixed ClientID from settings. Public-broker preset generates a random prefix; local portal protected by setPIN.
+- QR = devLink() (`id/prefix/ip/http_port`, no password); settings import/export = GyverHub-config-export.json.
+- Partitioning: `min_spiffs.csv` (2 OTA slots 0x1E0000 each, LittleFS 0x20000), littlefs filesystem, PSRAM enabled. NOTE: LittleFS 128 KB is tight for PairsFile + /ca.pem + logs — revisit if needed.
+
+## Stage 1 completed — 2026-12-14
+
+- Vendored GyverHub snapshot (archived repo, commit as of 2026-12-14) into `firmware/lib/GyverHub/src` with library.properties; restructured into `src/`.
+- Patched `lib/GyverHub/src/esp/sync/mqtt.h`: configSecure(), TLS modes 0/1/2, loadCA() using WiFiClientSecure::loadCACert(Stream&,size_t), fixed clientId, state()/lastError() decoding.
+- Added `firmware/src/v2_skeleton.cpp`: GyverHub instance, PairsFile, six-tab build() shell, v2Request() read_only gate and v2Setup/v2Loop (not wired into main.cpp yet — v1 firmware still active).
+- platformio.ini: partitions = min_spiffs.csv, littlefs FS, GyverHub deps (StringUtils, Pairs, GSON, WebSockets).
+- Build `pio run -e esp32-s3-supermini`: SUCCESS, Flash 84.4% (1,660,157 / 1,966,080), RAM 1.6% (132,160 B). Host tests: all passed.
+- Not validated on hardware; v2 runtime not active until later stages wire v2Setup/v2Loop and remove old web/API.
 
 ## Latest firmware work — 2026-12-14: SG04LP3 read-only profile + block cold cadence
 
@@ -104,6 +122,48 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-14 — v2.274 release_mismatch investigation (packaging is correct)
+
+- Owner flashed v2.0.0-v2.274 merged (SHA256 69fe701c... matches published), device still bannered 1.4.49 without setup[1] markers.
+- Evidence: release firmware.bin (sha 2fdd5b10...) contains 2.0.0 and setup[1].."setup[7] strings; merged image app segment at 0x10000 byte-identical to firmware.bin, partitions at 0x8000 match, app0 offset 0x10000 in partition table; CI artifact firmware.bin of run 49246481015 (commit 265be73) sha == release firmware.bin sha. Packaging/build chain from commit 265be73 is correct.
+- Device-side ELF prefix 4d6039b81724fedc != local post-fix ELF a373cae699cd2547 (builds are not bit-identical across environments, so this alone is not proof, but banner+missing markers prove the booted app was pre-fix code).
+- Conclusion: device booted the old app slot (app1) or the erase/write did not take effect as described — otadata pointing at the old slot with the new image only written to app0 is the consistent explanation; cannot be proven from agent side.
+- Workflow hardened: CI artifact now also uploads firmware.elf; publish step asserts merged app segment == firmware.bin and setup[1]/version strings present before creating the release.
+- Owner decisive retest: erase_flash, write merged at 0x0, erase-region 0xE000 0x2000 (otadata), reset; banner must read 2.0.0 with setup[1]..setup[7]. Not validated on hardware by agent.
+
+### 2026-12-14 — v2 boot crash fix (Invalid mbox)
+
+- Owner boot log on v2.0/1.4.49 build: assert tcpip_send_msg_wait_sem (Invalid mbox) right after FallbackAP armed, reboot loop.
+- Backtrace decoded with xtensa addr2line against local ELF: GyverHub::begin (hub.h:64) -> HubHTTP::begin (http.h:322) -> WebServer::begin -> WiFiServer::begin -> lwip_socket -> tcpip_send_msg_wait_sem assert. Exact call site is hub.begin() in setup().
+- Root cause: v1 called WiFi.mode(WIFI_STA) unconditionally before WebServer.begin; v2 connectWiFi() returned early on empty SSID (fresh PairsFile), so esp_netif/lwIP tcpip thread was never started when GyverHub opened HTTP sockets. FallbackAp.begin() only arms policy (no softAP until loop decides).
+- Fix: setup() now calls WiFi.persistent(false) + WiFi.mode(WIFI_AP_STA) unconditionally right after Serial.begin, before settings/FallbackAp/hub; connectWiFi no longer re-modes to STA (keeps AP for fallback). Step prints setup[1]..[7] added. Version bumped to 2.0.0 (version.h only).
+- Globals audit: GyverHub/PairsFile/TransportManager/FallbackAp/RegisterScanner constructors do not open sockets or call begin() before setup.
+- Build SUCCESS Flash 1,145,509 B (58.3%), RAM 87,132 B; host tests exit 0. Not validated on hardware — owner to confirm no reboot loop and first boot prints setup[1]..[7].
+
+### 2026-12-14 — v2 Stage 2: write block, telemetry validity, discovery via shared transport
+
+- Writes: DeyeProtocol::writeRegisterWithVerify hard-blocks via stage2::inverterWritesBlocked (all profiles incl. legacy candidate, regardless of readOnly/localLock); all three transports block writeMultipleRegisters unconditionally. UI current widgets are display-only (.disabled) with read-only note; onRequest gate kept. No FC06/FC16 in this stage.
+- Telemetry: adapter sets per-field validity flags (pv/batt/soc/grid/gridL1-L3/load/serial), absent fields are never zero-filled; failed cycles clear transportConnected and dirty the UI; status widget uses deriveLinkState(connected, hasValid, cache age, poll) -> Нет данных/Live/Stale/Lost. SG02LP1 fields used for the deployed AM3, SG04LP3 map not applied to it.
+- Discovery: no second SolarmanV5Transport. TCP scan runs socket-only; verification reuses the shared transport under transportMutex (setInverterIP + setSerial), restores saved IP on rejection, persists IP/logger SN/inverter serial only after full verification (HTTP identity + V5 serial block + validLoggerCandidate when SN known). Poller pauses via DiscoveryGate.
+- Cloud: preset hints added; mode-2 _connect() refuses to handshake when /ca.pem failed to load; configSecure disconnects before client switch; apply log no longer claims success (state shown in widget). No passwords logged.
+- Tests: added host test_stage2_policy (write block all flag combos, link states, presence defaults, candidate rejection, serial extraction). Firmware build SUCCESS Flash 1,145,017 B (58.2%), RAM 87,132 B. Not flashed / not validated on hardware. No manual release/tag (workflow auto-prerelease may fire on push).
+
+### 2026-12-14 — v2 adapter alive + CI fixed
+
+- CI: firmware-build.yml no longer references deleted PortalPage/WebServer/portal_security_regression; replaced with v2 structure validation (6-tab menu, single hub_prefix/read_only, QR widget, configSecure in main, TLS tokens in vendored mqtt.h, legacy files absent). Push trigger now includes v2 branch. tools/test_autoconfig expectation updated to verifying state. Local simulation: host tests, autoconfig test, scan8899 compile, YAML parse — all pass.
+- Telemetry adapter: poller parses telemetry JSON into SettingsV2 cache (pv/battery/soc/grid L1-L3/load/serial), sets telemetryDirty; main loop calls hub.sendUpdate() on loop task. Periodic readSettings (60 s) fills inverter current settings.
+- Cloud tab: preset attach auto-fills host/port/tls_mode; public preset generates random prefix if default; Применить button calls hub.mqtt.configSecure with /ca.pem in mode 2. HubMQTT.configSecure now disconnects before client switch to avoid heap leaks.
+- Diagnostics: scan_prev/next paging via sendUpdate(scan_table), log export dumps gh::Log into a display widget.
+- Inverter tab: find_logger button runs discovery glue task (TCP scan + HTTP identity + V5 serial verify, saves IP/SN/serial to PairsFile+cache); max charge/discharge/grid-charge widgets apply through WriteGuard/DeyeProtocol under transportMutex, blocked by onRequest when read_only.
+- Build: SUCCESS Flash 1,151,717 B (58.6% of 1,966,080 B OTA slot), RAM 90,444 B. Host tests passed. Not validated on hardware; v2 poller publish path is GyverHub-only (no legacy MQTT topics).
+
+### 2026-12-14 — v2 clean build + legacy removal
+
+- Removed src/v2_skeleton.cpp (.bak) that conflicted with the new main/ui_builder.
+- Fixed clean-compile errors: TransportMode moved to transport/IModbusTransport.h (ConfigManager.h shim removed with config/ deletion), DeyeProtocol::setPowerScaleSetting, task forward declarations, Gauge range/unit API, Log_ widget name, non-static supervisor globals, single registerScanner definition (in diag/RegisterScanner.cpp).
+- Deleted legacy code: src/web/, src/config/, src/link/, src/ota/, src/net/, src/network/NetworkManager.{h,cpp}; host tests for removed link/ota-policy modules deleted with them (test_link, test_ota). Remaining host tests (ota_boot, scale, solarman_frames, wifi) pass.
+- Build after deletion: SUCCESS. Flash 1,092,909 B of 1,966,080 B OTA slot (55.6%, 873,171 B free); RAM 86,940 B (static, incl PSRAM board total). Not flashed / not validated on hardware; v2 main wiring is minimal (poller/scanner/watchdog tasks added, telemetry publish via GyverHub sendUpdate is a later stage).
 
 ### 2026-12-13 — v1.4.49 HTTP identity in discovery
 

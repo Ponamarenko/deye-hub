@@ -1,5 +1,6 @@
 #include "DeyeProtocol.h"
 #include "WriteGuard.h"
+#include "../v2/Stage2Policy.h"
 #include <Preferences.h>
 
 static inline uint32_t u32lo(const uint16_t* r) {
@@ -703,6 +704,12 @@ bool DeyeProtocol::readSettings(JsonDocument& out) {
 }
 
 bool DeyeProtocol::writeRegisterWithVerify(uint16_t addr, uint16_t value, uint32_t verifyTimeoutMs) {
+  // Stage 2 hard block: AM3 write map/scales unconfirmed -> no FC06/FC16 for any
+  // profile (including legacy candidate), regardless of readOnly/localLock flags.
+  if (stage2::inverterWritesBlocked(transport ? transport->getReadOnly() : true, false, false)) {
+    lastError = "WRITE BLOCKED (v2 stage2: inverter writes disabled, profile unconfirmed)";
+    return false;
+  }
   if (registerProfile != "deye_single_phase_hybrid_legacy_candidate") { lastError = "Запись запрещена: выбранный профиль не имеет подтверждённой карты записи"; return false; }
   // Whitelist first, then rate limit: neither the server nor the web UI can
   // bypass this, and a rejected write never reaches the transport.

@@ -165,3 +165,8 @@ docs/api/
 docker-compose.override.yml
 # Reverse-engineering dumps (vendor binaries, not for publishing)
 reverse/
+
+# Vendored GyverHub v2 (tracked despite lib/ ignore)
+!firmware/lib/
+!firmware/lib/GyverHub/
+!firmware/lib/GyverHub/**
