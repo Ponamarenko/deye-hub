@@ -19,7 +19,7 @@ void CloudMqtt::begin() {
 }
 
 String CloudMqtt::deviceId() const { return deviceId_; }
-bool CloudMqtt::connected() const { return mqtt_.connected(); }
+bool CloudMqtt::connected() { return mqtt_.connected(); }
 String CloudMqtt::lastError() const { return lastError_; }
 
 String CloudMqtt::makeConfigKey() const {
