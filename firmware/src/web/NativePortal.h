@@ -5,10 +5,11 @@
 #include "../v2/settings_v2.h"
 #include <PairsFile.h>
 #include "../wifi/FallbackAp.h"
+#include "../network/CloudMqtt.h"
 
 class NativePortal {
  public:
-  NativePortal(SettingsV2& settings, PairsFile& config, FallbackAp& fallback);
+  NativePortal(SettingsV2& settings, PairsFile& config, FallbackAp& fallback, CloudMqtt& cloud);
   void begin();
   void loop();
 
@@ -16,6 +17,7 @@ class NativePortal {
   SettingsV2& settings_;
   PairsFile& config_;
   FallbackAp& fallback_;
+  CloudMqtt& cloud_;
   WebServer server_;
 
   bool authenticate();
@@ -26,6 +28,7 @@ class NativePortal {
   void handleWifiConfig();
   void handleInverterConfig();
   void handleCloudConfig();
+  void handleCloudCa();
   void handleSecurityPin();
   void handleLogs();
   void handleNotFound();
