@@ -1,15 +1,15 @@
 {
   "build": {
     "arduino": {
-      "memory_type": "qio_qspi",
+      "memory_type": "dio_qspi",
       "partitions": "partitions.csv"
     },
     "core": "esp32",
     "extra_flags": "-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1 -DBOARD_HAS_PSRAM",
     "f_cpu": "240000000L",
-    "f_flash": "80000000L",
+    "f_flash": "40000000L",
     "f_size": "4194304",
-    "flash_mode": "qio",
+    "flash_mode": "dio",
     "hwids": [
       [
         "0x303A",

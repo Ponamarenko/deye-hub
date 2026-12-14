@@ -35,6 +35,21 @@ jobs:
       - name: Build OTA application image
         working-directory: firmware
         run: pio run -e esp32-s3-supermini
+      - name: Patch generated bootloader header to DIO / 40 MHz
+        run: python tools/patch_bootloader.py firmware/.pio/build/esp32-s3-supermini/bootloader.bin
+      - name: Verify application image uses DIO / 40 MHz
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          image = Path("firmware/.pio/build/esp32-s3-supermini/firmware.bin").read_bytes()
+          if len(image) < 4 or image[0] != 0xE9:
+              raise SystemExit("Invalid ESP application image header")
+          flash_mode = image[2]
+          flash_freq = image[3] & 0x0F
+          if flash_mode != 0x02 or flash_freq != 0x00:
+              raise SystemExit(f"Wrong app flash header: mode=0x{flash_mode:02x}, freq_code=0x{flash_freq:x}; expected DIO / 40 MHz")
+          print("Application image header verified: DIO / 40 MHz")
+          PY
       - name: Verify rollback-enabled bootloader SDK config
         run: |
           SDKCONFIG="$HOME/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/sdkconfig"
