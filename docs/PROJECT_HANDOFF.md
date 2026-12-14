@@ -123,6 +123,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-14 — v2.274 release_mismatch investigation (packaging is correct)
+
+- Owner flashed v2.0.0-v2.274 merged (SHA256 69fe701c... matches published), device still bannered 1.4.49 without setup[1] markers.
+- Evidence: release firmware.bin (sha 2fdd5b10...) contains 2.0.0 and setup[1].."setup[7] strings; merged image app segment at 0x10000 byte-identical to firmware.bin, partitions at 0x8000 match, app0 offset 0x10000 in partition table; CI artifact firmware.bin of run 49246481015 (commit 265be73) sha == release firmware.bin sha. Packaging/build chain from commit 265be73 is correct.
+- Device-side ELF prefix 4d6039b81724fedc != local post-fix ELF a373cae699cd2547 (builds are not bit-identical across environments, so this alone is not proof, but banner+missing markers prove the booted app was pre-fix code).
+- Conclusion: device booted the old app slot (app1) or the erase/write did not take effect as described — otadata pointing at the old slot with the new image only written to app0 is the consistent explanation; cannot be proven from agent side.
+- Workflow hardened: CI artifact now also uploads firmware.elf; publish step asserts merged app segment == firmware.bin and setup[1]/version strings present before creating the release.
+- Owner decisive retest: erase_flash, write merged at 0x0, erase-region 0xE000 0x2000 (otadata), reset; banner must read 2.0.0 with setup[1]..setup[7]. Not validated on hardware by agent.
+
 ### 2026-12-14 — v2 boot crash fix (Invalid mbox)
 
 - Owner boot log on v2.0/1.4.49 build: assert tcpip_send_msg_wait_sem (Invalid mbox) right after FallbackAP armed, reboot loop.
