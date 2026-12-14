@@ -35,6 +35,8 @@ jobs:
       - name: Build OTA application image
         working-directory: firmware
         run: pio run -e esp32-s3-supermini
+      - name: Patch generated bootloader header to DIO / 40 MHz
+        run: python tools/patch_bootloader.py firmware/.pio/build/esp32-s3-supermini/bootloader.bin
       - name: Verify application image uses DIO / 40 MHz
         run: |
           python - <<'PY'
