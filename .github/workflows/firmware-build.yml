@@ -57,7 +57,7 @@ jobs:
           mqtt_h = Path("firmware/lib/GyverHub/src/esp/sync/mqtt.h").read_text(encoding="utf-8")
           assert 'b.Menu("Обзор;Диагностика;Инвертор;Подключение;Серверы;Безопасность")' in ui
           assert 'case 0:' in ui and 'b.Title_("wifi_title"' in ui
-          assert ui.index('b.Title_("wifi_title"') < ui.index('case 1: {  # Диагностика')
+          assert ui.index('b.Title_("wifi_title"') < ui.index('case 1: {  // Диагностика')
           for token in ('b.Button_("wifi_scan")', 'b.Select_("wifi_network"', 'b.Input_("wifi_ssid"', 'b.Pass_("wifi_pass"', 'b.Button_("wifi_connect")'):
               assert token in ui, token
           assert ui.count('b.Input_("hub_prefix"') == 1
