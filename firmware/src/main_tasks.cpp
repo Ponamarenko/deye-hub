@@ -79,18 +79,38 @@ void pollerTask(void*) {
             JsonObjectConst batO = telemetry["battery"].as<JsonObjectConst>();
             JsonObjectConst gridO = telemetry["grid"].as<JsonObjectConst>();
             JsonObjectConst loadO = telemetry["load"].as<JsonObjectConst>();
-            settings.pvW = gf(pvO, "power_w", gf(pvO, "pv1_w", 0) + gf(pvO, "pv2_w", 0));
-            settings.battW = gf(batO, "power_w", 0);
-            settings.battV = gf(batO, "voltage_v", 0);
-            settings.soc = (int)gf(batO, "soc", 0);
-            settings.gridW = gf(gridO, "power_w", 0);
-            settings.gridL1V = gf(gridO, "voltage_l1_v", gf(gridO, "voltage_v", 0));
-            settings.gridL2V = gf(gridO, "voltage_l2_v", 0);
-            settings.gridL3V = gf(gridO, "voltage_l3_v", 0);
-            settings.loadW = gf(loadO, "power_w", 0);
+            auto hasF = [](JsonObjectConst o, const char* k) -> bool {
+              if (o.isNull()) return false;
+              JsonVariantConst v = o[k];
+              return !v.isNull() && (v.is<float>() || v.is<int>());
+            };
+            const bool partial = deyeProtocol->getLastPartial();
+            settings.pvValid = hasF(pvO, "power_w") || hasF(pvO, "pv1_w");
+            if (settings.pvValid)
+              settings.pvW = hasF(pvO, "power_w") ? gf(pvO, "power_w", 0)
+                                                  : gf(pvO, "pv1_w", 0) + gf(pvO, "pv2_w", 0) + gf(pvO, "pv3_w", 0);
+            settings.battValid = hasF(batO, "power_w") || hasF(batO, "voltage_v");
+            if (settings.battValid) {
+              settings.battW = gf(batO, "power_w", 0);
+              settings.battV = gf(batO, "voltage_v", 0);
+            }
+            settings.socValid = hasF(batO, "soc");
+            if (settings.socValid) settings.soc = (int)gf(batO, "soc", 0);
+            settings.gridValid = hasF(gridO, "power_w");
+            if (settings.gridValid) settings.gridW = gf(gridO, "power_w", 0);
+            settings.gridL1Valid = hasF(gridO, "voltage_l1_v") || hasF(gridO, "voltage_v");
+            if (settings.gridL1Valid)
+              settings.gridL1V = hasF(gridO, "voltage_l1_v") ? gf(gridO, "voltage_l1_v", 0) : gf(gridO, "voltage_v", 0);
+            settings.gridL2Valid = hasF(gridO, "voltage_l2_v");
+            if (settings.gridL2Valid) settings.gridL2V = gf(gridO, "voltage_l2_v", 0);
+            settings.gridL3Valid = hasF(gridO, "voltage_l3_v");
+            if (settings.gridL3Valid) settings.gridL3V = gf(gridO, "voltage_l3_v", 0);
+            settings.loadValid = hasF(loadO, "power_w");
+            if (settings.loadValid) settings.loadW = gf(loadO, "power_w", 0);
             const char* ser = telemetry["serial"] | "";
-            if (ser && ser[0]) settings.inverterSerial = ser;
+            if (ser && ser[0]) { settings.inverterSerial = ser; settings.serialValid = true; }
             settings.transportConnected = true;
+            (void)partial;  // validity flags already reflect per-field presence on partial cycles
             telemetryDirty = true;
           }
           lastSuccessfulPollMs = millis();
@@ -102,6 +122,8 @@ void pollerTask(void*) {
         } else {
           String msg = "Poller fail: " + String(deyeProtocol->getLastError());
           RuntimeStats::noteLog(msg.c_str());
+          settings.transportConnected = false;
+          telemetryDirty = true;
         }
       }
     }
@@ -155,17 +177,13 @@ void watchdogTask(void*) {
 }
 
 // ---- Logger discovery (manual, from Inverter tab) -------------------------
+// No second Modbus client: TCP scan is socket-only; identity verification
+// reuses the shared transport under transportMutex and restores the saved
+// IP/SN unless verification fully succeeds. Logger SN (destination header)
+// and inverter serial (registers 0x0003..0x0007) are kept strictly separate.
 static void discoveryTask(void*) {
   DiscoveryGate::begin(120000);
   discStatus = "Сканирование сети…";
-  bool locked = transportMutex && xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000)) == pdTRUE;
-  if (!locked) {
-    discStatus = "Транспорт занят, поиск отменён";
-    DiscoveryGate::end();
-    discRunning = false;
-    vTaskDelete(nullptr);
-    return;
-  }
   auto cands = LoggerDiscovery::scanTcpCandidates(
       WiFi.localIP().toString(), WiFi.subnetMask().toString(), WiFi.gatewayIP().toString(),
       &discCancel, settings.inverterIp, nullptr);
@@ -174,45 +192,78 @@ static void discoveryTask(void*) {
   bool found = false;
   for (const String& ip : cands) {
     if (discCancel || millis() - verifyStart > 90000UL) break;
+    if (transport.getCurrentMode() != TRANSPORT_WIFI_SOLARMAN) {
+      discStatus = "Поиск работает только для транспорта Solarman V5";
+      break;
+    }
     uint32_t probeSn = discRequestedSn ? discRequestedSn : settings.inverterSn;
     String httpInv;
     if (!probeSn) {
       LoggerDiscovery::Result hr;
       if (LoggerDiscovery::fetchHttpIdentity(ip, hr)) { probeSn = hr.sn; httpInv = hr.inverterSerial; }
     }
-    SolarmanV5Transport cand(ip, probeSn, settings.modbusSlaveId);
-    cand.setTimeout(5000);
-    cand.setReadOnly(true);
-    uint16_t sregs[5] = {0};
-    bool ok = false;
-    for (int round = 0; round < 3 && !ok; round++) ok = cand.readHoldingRegisters(0x0003, 5, sregs, 5);
-    if (!ok) { discStatus = ip + " отклонён: " + String(cand.getLastError()); continue; }
-    uint16_t regs[8] = {0};
-    for (int i = 0; i < 5; i++) regs[3 + i] = sregs[i];
-    String invSer = autoconfig::inverterSerialFromRegisters(regs).c_str();
-    if (invSer.isEmpty()) invSer = httpInv;
-    const uint32_t eff = cand.getSerial();
-    if (!eff || (probeSn && eff != probeSn) || invSer.isEmpty()) {
-      discStatus = ip + " отклонён (SN/серийник не подтверждены)";
+    if (!xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000))) {
+      discStatus = "Транспорт занят, проверка отложена";
       continue;
     }
+    transport.setInverterIP(ip);
+    auto* sol = static_cast<SolarmanV5Transport*>(transport.getTransport());
+    bool ok = false;
+    uint16_t sregs[5] = {0};
+    uint32_t eff = 0;
+    String invSer, lastErr;
+    if (sol) {
+      if (probeSn) sol->setSerial(probeSn);
+      sol->setTimeout(5000);
+      for (int round = 0; round < 3 && !ok; round++) {
+        if (discCancel || millis() - verifyStart > 90000UL) break;
+        ok = sol->readHoldingRegisters(0x0003, 5, sregs, 5);
+      }
+      eff = sol->getSerial();
+      lastErr = sol->getLastError();
+    } else {
+      lastErr = "Solarman transport unavailable";
+    }
+    uint16_t regs[8] = {0};
+    for (int i = 0; i < 5; i++) regs[3 + i] = sregs[i];
+    invSer = autoconfig::inverterSerialFromRegisters(regs).c_str();
+    if (invSer.isEmpty()) invSer = httpInv;
+    bool snOk = eff != 0 && (probeSn == 0 || eff == probeSn);
+    if (probeSn != 0) {
+      autoconfig::CandidateCheck chk;
+      chk.ip = std::string(ip.c_str());
+      chk.loggerSn = eff;
+      chk.tcpOpen = true;
+      chk.v5FrameValid = ok;
+      chk.modbusCrcValid = ok;
+      chk.inverterSerial = std::string(invSer.c_str());
+      snOk = snOk && autoconfig::validLoggerCandidate(chk, probeSn);
+    }
+    if (!ok || !snOk || invSer.isEmpty()) {
+      discStatus = ip + " отклонён: " + (lastErr.length() ? lastErr : String("SN/серийник не подтверждены"));
+      // Restore saved endpoint on the shared transport; saved config untouched.
+      if (settings.inverterIp.length()) transport.setInverterIP(settings.inverterIp);
+      else if (sol) sol->disconnect();
+      xSemaphoreGive(transportMutex);
+      continue;
+    }
+    // Verified: only now persist IP + logger SN + inverter serial.
     cfg.set("inverter_ip", ip);
     cfg.set("inverter_sn", String(eff));
     cfg.set("inverter_serial", invSer);
     settings.inverterIp = ip;
     settings.inverterSn = eff;
     settings.inverterSerial = invSer;
-    transport.setInverterIP(ip);
     if (deyeProtocol) deyeProtocol->setTransport(transport.getTransport());
     RuntimeStats::noteDiscovery(true, ip, eff, "verified v2 discovery");
     discStatus = "Найден " + ip + " · SN логгера " + String(eff) + " · SN инвертора " + invSer;
     sysLog.println(discStatus);
     found = true;
+    xSemaphoreGive(transportMutex);
     break;
   }
   if (!found && !discCancel) discStatus = "Подтверждённый логгер не найден";
   if (discCancel) discStatus = "Поиск отменён";
-  xSemaphoreGive(transportMutex);
   DiscoveryGate::end();
   discRunning = false;
   vTaskDelete(nullptr);

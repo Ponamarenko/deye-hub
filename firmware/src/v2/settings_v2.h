@@ -57,6 +57,10 @@ struct SettingsV2 {
   bool invGridCharge = false;
   int soc = 0;
   bool transportConnected = false;
+  // Per-field validity from the last cycle. Absent register != zero value.
+  bool pvValid = false, battValid = false, socValid = false;
+  bool gridValid = false, gridL1Valid = false, gridL2Valid = false, gridL3Valid = false;
+  bool loadValid = false, serialValid = false;
 };
 
 // Read a key from PairsFile into the cache. Implemented in settings_v2.cpp.

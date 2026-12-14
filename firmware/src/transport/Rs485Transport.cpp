@@ -186,6 +186,10 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
 }
 
 bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) {
+  // Stage 2 hard block at transport level: no inverter writes in v2 yet.
+  lastError = "WRITE BLOCKED (v2 stage2)";
+  Serial.println("Rs485Transport: WRITE BLOCKED (v2 stage2)");
+  return false;
   if (readOnly) {
     lastError = "WRITE BLOCKED (read_only)";
     Serial.println("Rs485Transport: WRITE BLOCKED (read_only)");

@@ -199,6 +199,7 @@ class HubMQTT : public gh::Bridge {
     String* prefix;
 
     void _connect() {
+        if (mq_tls_mode == 2 && mq_tls_error.length()) return;  // CA missing/invalid: do not attempt TLS handshake
         String m_id = mq_clientid.length() ? mq_clientid : String("hub_" + String(random(0xffffff), HEX));
         bool ok = 0;
 

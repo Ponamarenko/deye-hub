@@ -123,6 +123,14 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-14 — v2 Stage 2: write block, telemetry validity, discovery via shared transport
+
+- Writes: DeyeProtocol::writeRegisterWithVerify hard-blocks via stage2::inverterWritesBlocked (all profiles incl. legacy candidate, regardless of readOnly/localLock); all three transports block writeMultipleRegisters unconditionally. UI current widgets are display-only (.disabled) with read-only note; onRequest gate kept. No FC06/FC16 in this stage.
+- Telemetry: adapter sets per-field validity flags (pv/batt/soc/grid/gridL1-L3/load/serial), absent fields are never zero-filled; failed cycles clear transportConnected and dirty the UI; status widget uses deriveLinkState(connected, hasValid, cache age, poll) -> Нет данных/Live/Stale/Lost. SG02LP1 fields used for the deployed AM3, SG04LP3 map not applied to it.
+- Discovery: no second SolarmanV5Transport. TCP scan runs socket-only; verification reuses the shared transport under transportMutex (setInverterIP + setSerial), restores saved IP on rejection, persists IP/logger SN/inverter serial only after full verification (HTTP identity + V5 serial block + validLoggerCandidate when SN known). Poller pauses via DiscoveryGate.
+- Cloud: preset hints added; mode-2 _connect() refuses to handshake when /ca.pem failed to load; configSecure disconnects before client switch; apply log no longer claims success (state shown in widget). No passwords logged.
+- Tests: added host test_stage2_policy (write block all flag combos, link states, presence defaults, candidate rejection, serial extraction). Firmware build SUCCESS Flash 1,145,017 B (58.2%), RAM 87,132 B. Not flashed / not validated on hardware. No manual release/tag (workflow auto-prerelease may fire on push).
+
 ### 2026-12-14 — v2 adapter alive + CI fixed
 
 - CI: firmware-build.yml no longer references deleted PortalPage/WebServer/portal_security_regression; replaced with v2 structure validation (6-tab menu, single hub_prefix/read_only, QR widget, configSecure in main, TLS tokens in vendored mqtt.h, legacy files absent). Push trigger now includes v2 branch. tools/test_autoconfig expectation updated to verifying state. Local simulation: host tests, autoconfig test, scan8899 compile, YAML parse — all pass.
