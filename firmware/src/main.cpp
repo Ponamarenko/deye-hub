@@ -64,8 +64,7 @@ bool uiRequest(gh::Request& r);
 IModbusTransport* getCurrentTransport() { return transport.getTransport(); }
 
 static void connectWiFi() {
-  if (settings.wifiSsid.isEmpty()) return;
-  WiFi.mode(WIFI_STA);
+  if (settings.wifiSsid.isEmpty()) { Serial.println("setup: WiFi SSID empty, STA not started (lwIP already up)"); return; }
   if (!settings.hostname.isEmpty()) WiFi.setHostname(settings.hostname.c_str());
   WiFi.setSleep(false);  // Solarman V5 stability
   WiFi.begin(settings.wifiSsid.c_str(), settings.wifiPass.c_str());
@@ -78,6 +77,14 @@ void setup() {
   Serial.setTxTimeoutMs(0);
   delay(100);
   Serial.printf("\n=== Deye Hub v2 (GyverHub) %s ===\n", DEYE_HUB_VERSION);
+  // CRITICAL (v2 boot crash fix): initialise esp_netif + lwIP tcpip thread
+  // unconditionally, before FallbackAp/GyverHub HTTP/MQTT sockets. In v1,
+  // WiFi.mode() was called unconditionally in setup(); the v2 rewrite made it
+  // conditional on a configured SSID, so with an empty PairsFile hub.begin()
+  // created a socket on an uninitialised tcpip -> "Invalid mbox" assert loop.
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_AP_STA);
+  Serial.println("setup[1]: WiFi.mode(WIFI_AP_STA) done, lwIP up");
 
   if (!LittleFS.begin(false) && !LittleFS.begin(true)) {
     Serial.println("LittleFS init failed");
@@ -90,8 +97,11 @@ void setup() {
   WriteGuard::loadJournal();
   transportMutex = xSemaphoreCreateMutex();
 
+  Serial.println("setup[2]: settings loaded, connecting WiFi STA");
   connectWiFi();
+  Serial.println("setup[3]: connectWiFi done, FallbackAp begin");
   fallbackAp.begin();
+  Serial.println("setup[4]: FallbackAp begun, GyverHub begin");
 
   // GyverHub setup
   hub.config(settings.hubPrefix, "Deye Hub", "f6ad");
@@ -102,6 +112,7 @@ void setup() {
   hub.onRequest(uiRequest);
   sysLog.begin(64);
   hub.begin();
+  Serial.println("setup[5]: GyverHub begun (HTTP/WS servers up)");
 
   // Cloud: configSecure() sets WiFiClient or WiFiClientSecure (TLS 0/1/2)
   if (settings.mqttEn && settings.mqttHost.length()) {
@@ -110,11 +121,13 @@ void setup() {
                           settings.tlsMode, settings.clientId);
   }
 
+  Serial.println("setup[6]: cloud configured, creating protocol/scanner");
   deyeProtocol = new DeyeProtocol(transport.getTransport());
   deyeProtocol->setRegisterProfile(settings.inverterProfile);
   deyeProtocol->setPowerScaleSetting(settings.powerScale);
   registerScanner.begin(transport.getTransport());
 
+  Serial.println("setup[7]: creating FreeRTOS tasks");
   // FreeRTOS tasks
   xTaskCreatePinnedToCore(pollerTask, "Poller", 24576, nullptr, 5, &pollerTaskHandle, 0);
   xTaskCreatePinnedToCore(scannerTask, "Scanner", 8192, nullptr, 2, &scannerTaskHandle, 1);

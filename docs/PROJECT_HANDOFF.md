@@ -123,6 +123,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-14 — v2 boot crash fix (Invalid mbox)
+
+- Owner boot log on v2.0/1.4.49 build: assert tcpip_send_msg_wait_sem (Invalid mbox) right after FallbackAP armed, reboot loop.
+- Backtrace decoded with xtensa addr2line against local ELF: GyverHub::begin (hub.h:64) -> HubHTTP::begin (http.h:322) -> WebServer::begin -> WiFiServer::begin -> lwip_socket -> tcpip_send_msg_wait_sem assert. Exact call site is hub.begin() in setup().
+- Root cause: v1 called WiFi.mode(WIFI_STA) unconditionally before WebServer.begin; v2 connectWiFi() returned early on empty SSID (fresh PairsFile), so esp_netif/lwIP tcpip thread was never started when GyverHub opened HTTP sockets. FallbackAp.begin() only arms policy (no softAP until loop decides).
+- Fix: setup() now calls WiFi.persistent(false) + WiFi.mode(WIFI_AP_STA) unconditionally right after Serial.begin, before settings/FallbackAp/hub; connectWiFi no longer re-modes to STA (keeps AP for fallback). Step prints setup[1]..[7] added. Version bumped to 2.0.0 (version.h only).
+- Globals audit: GyverHub/PairsFile/TransportManager/FallbackAp/RegisterScanner constructors do not open sockets or call begin() before setup.
+- Build SUCCESS Flash 1,145,509 B (58.3%), RAM 87,132 B; host tests exit 0. Not validated on hardware — owner to confirm no reboot loop and first boot prints setup[1]..[7].
+
 ### 2026-12-14 — v2 Stage 2: write block, telemetry validity, discovery via shared transport
 
 - Writes: DeyeProtocol::writeRegisterWithVerify hard-blocks via stage2::inverterWritesBlocked (all profiles incl. legacy candidate, regardless of readOnly/localLock); all three transports block writeMultipleRegisters unconditionally. UI current widgets are display-only (.disabled) with read-only note; onRequest gate kept. No FC06/FC16 in this stage.
