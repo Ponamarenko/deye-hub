@@ -38,7 +38,7 @@ gh::Log sysLog;
 
 TransportManager transport(settings);
 DeyeProtocol* deyeProtocol = nullptr;
-RegisterScanner registerScanner;
+extern RegisterScanner registerScanner;  // defined in diag/RegisterScanner.cpp
 FallbackAp fallbackAp(settings);
 
 SemaphoreHandle_t transportMutex = nullptr;
@@ -47,12 +47,16 @@ TaskHandle_t scannerTaskHandle = nullptr;
 TaskHandle_t watchdogTaskHandle = nullptr;
 
 static const int WDT_TIMEOUT_SEC = 60;
-static uint32_t lastSuccessfulPollMs = 0;
-static uint8_t supervisorEscalation = 0;
-static uint32_t rebootCount30min = 0;
+uint32_t lastSuccessfulPollMs = 0;
+uint8_t supervisorEscalation = 0;
+uint32_t rebootCount30min = 0;
+String supervisorReason;  // legacy extern used by not-yet-deleted old WebServer.cpp
 
 // forward decls from ui_builder.cpp / v2 glue
 void uiBuild(gh::Builder& b);
+void pollerTask(void*);
+void scannerTask(void*);
+void watchdogTask(void*);
 bool uiRequest(gh::Request& r);
 
 // ---- helpers --------------------------------------------------------------
@@ -106,8 +110,8 @@ void setup() {
   }
 
   deyeProtocol = new DeyeProtocol(transport.getTransport());
-  deyeProtocol->setRegisterProfile(settings.inverterProfile.c_str());
-  deyeProtocol->setPowerScale(settings.powerScale);
+  deyeProtocol->setRegisterProfile(settings.inverterProfile);
+  deyeProtocol->setPowerScaleSetting(settings.powerScale);
   registerScanner.begin(transport.getTransport());
 
   // FreeRTOS tasks

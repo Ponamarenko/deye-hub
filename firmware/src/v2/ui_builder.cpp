@@ -34,7 +34,7 @@ void uiBuild(gh::Builder& b) {
       b.Display_("battery", String(settings.soc) + "%  " + String(settings.battV, 1) + " V").label("Батарея").size(3);
       b.Display_("grid", String(settings.gridW, 0) + " W").label("Сеть").size(3);
       b.Display_("load", String(settings.loadW, 0) + " W").label("Нагрузка").size(3);
-      b.Gauge_("soc", &settings.soc).label("SOC").range(0, 100, 1, "%");
+      b.Gauge_("soc", &settings.soc).label("SOC").range(0, 100, 1).unit("%");
       b.Text_("status", String(settings.transportConnected ? "Транспорт подключён" : "Нет связи")).rows(2);
       break;
     }
@@ -87,7 +87,7 @@ void uiBuild(gh::Builder& b) {
       b.Display_("fw", DEYE_HUB_VERSION).label("Прошивка");
       b.Display_("heap", String(ESP.getFreeHeap())).label("Heap");
       b.Display_("rssi", String(WiFi.RSSI())).label("RSSI");
-      b.Log("syslog", &sysLog).label("Журнал").rows(8);
+      b.Log_("syslog", &sysLog).label("Журнал").rows(8);
       break;
     }
     case 5: {  // Безопасность — PIN + единственный read_only

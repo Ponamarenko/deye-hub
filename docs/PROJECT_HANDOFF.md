@@ -123,6 +123,13 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-14 — v2 clean build + legacy removal
+
+- Removed src/v2_skeleton.cpp (.bak) that conflicted with the new main/ui_builder.
+- Fixed clean-compile errors: TransportMode moved to transport/IModbusTransport.h (ConfigManager.h shim removed with config/ deletion), DeyeProtocol::setPowerScaleSetting, task forward declarations, Gauge range/unit API, Log_ widget name, non-static supervisor globals, single registerScanner definition (in diag/RegisterScanner.cpp).
+- Deleted legacy code: src/web/, src/config/, src/link/, src/ota/, src/net/, src/network/NetworkManager.{h,cpp}; host tests for removed link/ota-policy modules deleted with them (test_link, test_ota). Remaining host tests (ota_boot, scale, solarman_frames, wifi) pass.
+- Build after deletion: SUCCESS. Flash 1,092,909 B of 1,966,080 B OTA slot (55.6%, 873,171 B free); RAM 86,940 B (static, incl PSRAM board total). Not flashed / not validated on hardware; v2 main wiring is minimal (poller/scanner/watchdog tasks added, telemetry publish via GyverHub sendUpdate is a later stage).
+
 ### 2026-12-13 — v1.4.49 HTTP identity in discovery
 
 - Owner data on 1.4.48: candidate 192.168.25.14 TCP ok, V5 probe SN=0 -> timeout 0 bytes. LSW5 fw5406 does not answer V5 frames with wrong/zero SN, so reply-learning cannot bootstrap. Restored HTTP identity (status.html/index_cn.html, Basic auth only after 401, cover_mid/webdata_sn parsing) from documented prior art, wired into verification + discoverAll, added optional SN input to discovery UI. Host tests passed. Not validated on hardware.
