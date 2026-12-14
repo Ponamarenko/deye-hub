@@ -4,7 +4,8 @@
 #include "../protocol/HistoryBuffer.h"
 #include "../diag/RuntimeStats.h"
 #include "../diag/RegisterScanner.h"
-#include "../version.h"
+#include "../../include/version.h"
+#include "../v2/scanner_view.h"
 #include <WiFi.h>
 #include <esp_system.h>
 #include <esp_heap_caps.h>
@@ -53,12 +54,12 @@ void NativePortal::handleStatus() {
   JsonObject inverter = doc.createNestedObject("inverter");
   inverter["ip"] = settings_.inverterIp;
   inverter["serial"] = settings_.serialValid ? settings_.inverterSerial : "";
-  doc["telemetry_age_ms"] = TelemetryCache::ageMs() == UINT32_MAX ? JsonVariant() : JsonVariant();
   if (TelemetryCache::ageMs() == UINT32_MAX) doc["telemetry_age_ms"] = nullptr;
   else doc["telemetry_age_ms"] = TelemetryCache::ageMs();
   String telemetry = TelemetryCache::get();
   if (telemetry.length()) {
-    DeserializationError err = deserializeJson(doc["telemetry"].to<JsonObject>(), telemetry);
+    JsonObject telemetryObject = doc.createNestedObject("telemetry");
+    DeserializationError err = deserializeJson(telemetryObject, telemetry);
     if (err) doc["telemetry_error"] = err.c_str();
   } else {
     doc["telemetry"] = nullptr;
@@ -260,7 +261,7 @@ void NativePortal::handleSecurityPin() {
 void NativePortal::handleLogs() {
   if (!authenticate()) return;
   StaticJsonDocument<256> doc;
-  doc["logs"] = serialized(RuntimeStats::getLogJson());
+  doc["logs_json"] = RuntimeStats::getLogJson();
   sendJson(200, doc);
 }
 
