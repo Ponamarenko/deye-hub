@@ -5,6 +5,7 @@
  */
 #include <Arduino.h>
 #include <GyverHub.h>
+#include <WiFi.h>
 #include <PairsFile.h>
 #include "../include/version.h"
 #include "settings_v2.h"
@@ -30,6 +31,69 @@ bool startLoggerDiscovery(uint32_t requestSn);
 static uint8_t scanPage = 0;
 static String cloudHint;
 static String logExportText;
+
+// Wi-Fi provisioning state. The list is rebuilt only after an explicit scan.
+static String wifiScanOptions = "Нажмите «Сканировать сети»";
+static String wifiScanSsid[24];
+static uint8_t wifiScanCount = 0;
+static String wifiStatusText = "Ожидание настройки Wi-Fi";
+
+static void scanWifiNetworks() {
+  WiFi.mode(WIFI_AP_STA);  // keep the setup AP alive while scanning
+  wifiScanCount = 0;
+  wifiScanOptions = "";
+  const int found = WiFi.scanNetworks(false, true);
+  for (int i = 0; i < found && wifiScanCount < 24; ++i) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.isEmpty()) continue;
+    bool duplicate = false;
+    for (uint8_t j = 0; j < wifiScanCount; ++j) {
+      if (wifiScanSsid[j] == ssid) { duplicate = true; break; }
+    }
+    if (duplicate) continue;
+    wifiScanSsid[wifiScanCount] = ssid;
+    if (wifiScanCount) wifiScanOptions += ';';
+    wifiScanOptions += ssid + " (" + String(WiFi.RSSI(i)) + " dBm)";
+    ++wifiScanCount;
+  }
+  WiFi.scanDelete();
+  if (!wifiScanCount) wifiScanOptions = "Сети не найдены";
+}
+
+static void applyWifiConfig() {
+  auto ssidPair = cfg.get("wifi_ssid");
+  auto passPair = cfg.get("wifi_pass");
+  String ssid = ssidPair ? ssidPair.toString() : String();
+  String pass = passPair ? passPair.toString() : String();
+  if (ssid.isEmpty()) {
+    wifiStatusText = "Ошибка: сначала выберите или введите SSID";
+    hub.sendNotice(wifiStatusText, gh::Colors::Red);
+    hub.sendRefresh();
+    return;
+  }
+  settings.wifiSsid = ssid;
+  settings.wifiPass = pass;
+  settings.hostname = "DEYEHUB";
+  cfg.set("wifi_ssid", ssid);
+  cfg.set("wifi_pass", pass);
+  WiFi.mode(WIFI_AP_STA);  // preserve access to the setup page during connection
+  WiFi.setSleep(false);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  wifiStatusText = "Подключение к " + ssid + "...";
+  hub.sendNotice(wifiStatusText, gh::Colors::Yellow);
+  hub.sendRefresh();
+}
+
+static void refreshWifiStatus() {
+  if (WiFi.isConnected()) {
+    wifiStatusText = "Подключено: " + WiFi.SSID() + " | IP: " + WiFi.localIP().toString() +
+                     " | RSSI: " + String(WiFi.RSSI()) + " dBm";
+  } else if (settings.wifiSsid.length()) {
+    wifiStatusText = "Подключение к " + settings.wifiSsid + " не установлено";
+  } else {
+    wifiStatusText = "Не подключено. Точка настройки доступна на 192.168.4.1";
+  }
+}
 
 static void applyCloudPreset(int preset) {
   const char* host = "";
@@ -87,7 +151,7 @@ void uiBuild(gh::Builder& b) {
   hub.setBufferSize(16384);  // enough for one scanner page (20 rows)
 
   // Menu: 6 tabs approved in v2 architecture
-  b.Menu("Обзор;Диагностика;Инвертор;Подключение;Серверы;Безопасность");
+  b.Menu("Обзор;Диагностика;Инвертор;Wi-Fi;Подключение;Серверы;Безопасность");
 
   switch (b.menu()) {
     case 0: {  // Обзор — live values via sendUpdate()
@@ -161,7 +225,30 @@ void uiBuild(gh::Builder& b) {
       b.Switch_("grid_charge", &settings.invGridCharge).label("Заряд от сети").disabled(true);
       break;
     }
-    case 3: {  // Подключение — cloud + QR + import/export
+    case 3: {  // Wi-Fi — first-time network provisioning
+      refreshWifiStatus();
+      b.Text_("wifi_help", "Подключите Deye Hub к домашней сети 2.4 GHz. Точка DEYEHUB останется доступна во время подключения и включится снова при потере сети.").rows(3);
+      b.Button_("wifi_scan").label("Сканировать сети").attach([](){
+        scanWifiNetworks();
+        hub.sendRefresh();
+      });
+      b.Select_("wifi_network", &cfg).text(wifiScanOptions).label("Найденные сети").attach([](gh::Build& bb){
+        const int index = bb.value.toInt();
+        if (index >= 0 && index < wifiScanCount) {
+          cfg.set("wifi_ssid", wifiScanSsid[index]);
+          settings.wifiSsid = wifiScanSsid[index];
+          hub.sendUpdate("wifi_ssid");
+        }
+      });
+      b.Input_("wifi_ssid", &cfg).label("Имя сети (SSID)").maxLen(32);
+      b.Pass_("wifi_pass", &cfg).label("Пароль Wi-Fi").maxLen(64);
+      b.Button_("wifi_connect").label("Сохранить и подключиться").attach([](){ applyWifiConfig(); });
+      b.Display_("wifi_status", wifiStatusText).label("Состояние Wi-Fi").rows(3);
+      b.Display_("wifi_ap_ip", WiFi.softAPIP().toString()).label("IP точки настройки");
+      b.Display_("wifi_sta_ip", WiFi.isConnected() ? WiFi.localIP().toString() : String("Ожидание DHCP")).label("IP домашней сети");
+      break;
+    }
+    case 4: {  // Подключение — cloud + QR + import/export
       b.Switch_("mqtt_en", &cfg).label("Облачный клиент");
       b.Select_("cloud_preset", &cfg).text("Свой сервер;EMQX Cloud;HiveMQ Cloud;Flespi;Публичный").attach([](gh::Build& bb){
         applyCloudPreset(bb.value.toInt());
@@ -183,14 +270,14 @@ void uiBuild(gh::Builder& b) {
       b.Button_("cfg_import").label("Импорт настроек");
       break;
     }
-    case 4: {  // Серверы — system status + OTA
+    case 5: {  // Серверы — system status + OTA
       b.Display_("fw", DEYE_HUB_VERSION).label("Прошивка");
       b.Display_("heap", String(ESP.getFreeHeap())).label("Heap");
       b.Display_("rssi", String(WiFi.RSSI())).label("RSSI");
       b.Log_("syslog", &sysLog).label("Журнал").rows(8);
       break;
     }
-    case 5: {  // Безопасность — PIN + единственный read_only
+    case 6: {  // Безопасность — PIN + единственный read_only
       b.Pass_("hub_pin", &cfg).label("PIN локального портала");
       b.Switch_("read_only", &cfg).label("Только чтение");  // ← только здесь
       b.Switch_("local_lock", &cfg).label("Локальная блокировка");
