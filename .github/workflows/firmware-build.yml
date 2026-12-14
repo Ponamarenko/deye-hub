@@ -59,7 +59,7 @@ jobs:
           page = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
           assert '#include "web/NativePortal.h"' in main
           assert "portal.begin();" in main and "portal.loop();" in main and "cloudMqtt.loop();" in main
-          assert "Native HTTP server started on port 80" in portal
+          assert "native HTTP server started on port 80" in portal
           for route in ("/api/status", "/api/wifi/scan", "/api/wifi/config",
                         "/api/inverter/config", "/api/cloud/config", "/api/cloud/ca", "/api/security/pin"):
               assert route in portal, route
