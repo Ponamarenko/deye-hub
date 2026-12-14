@@ -37,6 +37,26 @@ bool DeyeProtocol::readBlock(uint16_t addr, uint16_t count, uint16_t* out) {
   return true;
 }
 
+// Reads a block wider than one request allows (BLE: 16 regs) by splitting it
+// at the transport's limit. Used by the SG04LP3 map, whose blocks are 40..59
+// registers. A failed chunk fails the whole block so the caller can cache the
+// last complete copy instead of publishing a half-filled snapshot.
+bool DeyeProtocol::readBlockChunked(uint16_t addr, uint16_t count, uint16_t* out) {
+  if (!transport) {
+    lastError = "No transport";
+    return false;
+  }
+  const uint16_t maxChunk = transport->maxBlockRegisters();
+  uint16_t done = 0;
+  while (done < count) {
+    const uint16_t room = (uint16_t)(count - done);
+    const uint16_t chunk = (room < maxChunk) ? room : maxChunk;
+    if (!readBlock(addr + done, chunk, out + done)) return false;
+    done += chunk;
+  }
+  return true;
+}
+
 bool DeyeProtocol::readU16(uint16_t addr, uint16_t& out) {
   return readBlock(addr, 1, &out);
 }
@@ -241,6 +261,175 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
   return true;
 }
 
+bool DeyeProtocol::readSg04Lp3Telemetry(JsonDocument& out, bool includeSlow) {
+  // Three-phase LV map (SG04LP3 / SG05LP3). Addresses are decimal and follow
+  // FMDHET/deye-inverter-modbus-master: HOT 586..638, COLD 500..558,
+  // COLD2 644..683. Values are published as-is (W, V, A); no write registers
+  // are exposed here, so the profile stays read-only regardless of read_only.
+  uint16_t hot[REG_LP3_HOT_COUNT];
+  uint16_t cold[REG_LP3_COLD_COUNT];
+  uint16_t cold2[REG_LP3_COLD2_COUNT];
+
+  const bool okHot = readBlockChunked(REG_LP3_HOT, REG_LP3_HOT_COUNT, hot);
+  bool okCold = false, okCold2 = false;
+  if (includeSlow) {
+    okCold = readBlockChunked(REG_LP3_COLD, REG_LP3_COLD_COUNT, cold);
+    if (okCold) {
+      memcpy(cachedLp3Cold, cold, sizeof(cold));
+      haveLp3Cold = true;
+    }
+    okCold2 = readBlockChunked(REG_LP3_COLD2, REG_LP3_COLD2_COUNT, cold2);
+    if (okCold2) {
+      memcpy(cachedLp3Cold2, cold2, sizeof(cold2));
+      haveLp3Cold2 = true;
+    }
+  }
+  const uint16_t* c  = haveLp3Cold ? cachedLp3Cold : nullptr;
+  const uint16_t* c2 = haveLp3Cold2 ? cachedLp3Cold2 : nullptr;
+
+  lastBlocksTotal = includeSlow ? 3 : 1;
+  lastBlocksOk = (uint8_t)okHot + (uint8_t)(includeSlow && okCold) +
+                 (uint8_t)(includeSlow && okCold2);
+  lastPartial = lastBlocksOk < lastBlocksTotal;
+  if (!okHot && !c && !c2) {
+    lastError = transport ? transport->getLastError() : "No transport";
+    return false;
+  }
+
+  auto u16 = [](uint16_t v) { return v; };
+  auto s16 = [](uint16_t v) { return (int16_t)v; };
+  // Offsets are relative to each block start.
+  auto H = [&](uint16_t addr) -> uint16_t { return hot[addr - REG_LP3_HOT]; };
+  auto C = [&](uint16_t addr) -> uint16_t { return c[addr - REG_LP3_COLD]; };
+  auto C2 = [&](uint16_t addr) -> uint16_t { return c2[addr - REG_LP3_COLD2]; };
+
+  JsonObject root = out.to<JsonObject>();
+  root["ts"] = (uint32_t)time(nullptr);
+  root["inverter_sn"] = inverterSN;
+  root["serial"] = serialNumber;
+  root["device_type"] = deviceType;
+  root["profile_id"] = "deye_sg04lp3_lv_readonly";
+  root["profile_status"] = "read_only_independent_source";
+  root["profile_note"] = "SG04LP3/SG05LP3 three-phase LV; запись не поддерживается";
+  root["partial"] = lastPartial;
+  root["blocks_ok"] = lastBlocksOk;
+  root["blocks_total"] = lastBlocksTotal;
+
+  static const char* states[] = {"standby", "self_test", "normal", "alarm", "fault"};
+  if (c) {
+    const uint16_t run = C(500);
+    root["state_code"] = run;
+    root["state"] = (run <= 4) ? states[run] : "unknown";
+  }
+
+  // --- PV (power and V/A live in COLD2, daily/total energy in COLD) ---
+  if (c2 || c) {
+    JsonObject pv = root.createNestedObject("pv");
+    if (c2) {
+      pv["pv1_w"] = u16(C2(672));
+      pv["pv2_w"] = u16(C2(673));
+      pv["pv1_v"] = C2(676) * 0.1f;
+      pv["pv1_a"] = C2(677) * 0.1f;
+      pv["pv2_v"] = C2(678) * 0.1f;
+      pv["pv2_a"] = C2(679) * 0.1f;
+      pv["power_w"] = (uint32_t)C2(672) + (uint32_t)C2(673);
+    }
+    if (c) {
+      pv["today_kwh"] = u16(C(529)) * 0.1f;
+      pv["total_kwh"] = u32lo(&c[534 - REG_LP3_COLD]) * 0.1f;
+    }
+  }
+
+  // --- Battery (all live values in HOT; counters in COLD) ---
+  if (okHot || c) {
+    JsonObject bat = root.createNestedObject("battery");
+    if (okHot) {
+      bat["soc"] = u16(H(588));
+      bat["voltage_v"] = H(587) * 0.01f;
+      bat["current_a"] = s16(H(591)) * 0.02f;   // LV: 0.02 A/LSB
+      bat["power_w"] = s16(H(590));             // - charge, + discharge
+      bat["temp_c"] = s16Celsius(H(586));
+    }
+    if (c) {
+      bat["today_charge_kwh"] = u16(C(514)) * 0.1f;
+      bat["today_discharge_kwh"] = u16(C(515)) * 0.1f;
+      bat["total_charge_kwh"] = u32lo(&c[516 - REG_LP3_COLD]) * 0.1f;
+      bat["total_discharge_kwh"] = u32lo(&c[518 - REG_LP3_COLD]) * 0.1f;
+    }
+  }
+
+  // --- Grid / CT / relay ---
+  if (okHot || c) {
+    JsonObject grid = root.createNestedObject("grid");
+    if (okHot) {
+      grid["voltage_l1_v"] = H(598) * 0.1f;
+      grid["voltage_l2_v"] = H(599) * 0.1f;
+      grid["voltage_l3_v"] = H(600) * 0.1f;
+      grid["freq_hz"] = H(609) * 0.01f;
+      grid["ct_power_l1_w"] = s16(H(616));
+      grid["ct_power_l2_w"] = s16(H(617));
+      grid["ct_power_l3_w"] = s16(H(618));
+      grid["ct_power_w"] = s16(H(619));
+      grid["power_l1_w"] = s16(H(622));
+      grid["power_l2_w"] = s16(H(623));
+      grid["power_l3_w"] = s16(H(624));
+      grid["power_w"] = s16(H(625));
+    }
+    if (c) {
+      grid["today_import_kwh"] = u16(C(520)) * 0.1f;
+      grid["today_export_kwh"] = u16(C(521)) * 0.1f;
+      grid["total_import_kwh"] = u32lo(&c[522 - REG_LP3_COLD]) * 0.1f;
+      grid["total_export_kwh"] = u32lo(&c[524 - REG_LP3_COLD]) * 0.1f;
+      const uint16_t relay = C(552);
+      grid["relay_raw"] = relay;
+      grid["relay"] = (relay & 0x04) != 0;      // Bit2 = grid relay on LP3
+    }
+  }
+
+  // --- Load / inverter output ---
+  if (okHot || c2 || c) {
+    JsonObject load = root.createNestedObject("load");
+    if (c2) {
+      load["voltage_l1_v"] = C2(644) * 0.1f;
+      load["voltage_l2_v"] = C2(645) * 0.1f;
+      load["voltage_l3_v"] = C2(646) * 0.1f;
+      load["power_l1_w"] = s16(C2(650));
+      load["power_l2_w"] = s16(C2(651));
+      load["power_l3_w"] = s16(C2(652));
+      load["power_w"] = s16(C2(653));
+      load["freq_hz"] = C2(655) * 0.01f;
+    }
+    if (okHot) {
+      load["inverter_w"] = s16(H(636));
+      load["inverter_l1_w"] = s16(H(633));
+      load["inverter_l2_w"] = s16(H(634));
+      load["inverter_l3_w"] = s16(H(635));
+    }
+    if (c) load["today_kwh"] = u16(C(526)) * 0.1f;
+  }
+
+  if (c) {
+    JsonObject temp = root.createNestedObject("temp");
+    temp["dc_c"] = s16Celsius(C(540));
+    temp["ac_c"] = s16Celsius(C(541));
+
+    const uint16_t f1 = C(555), f2 = C(556), f3 = C(557), f4 = C(558);
+    char maskBuf[24];
+    if (!(f1 | f2 | f3 | f4)) {
+      root["fault"] = "OK";
+    } else {
+      snprintf(maskBuf, sizeof(maskBuf), "0x%04X%04X%04X%04X",
+               (unsigned)f1, (unsigned)f2, (unsigned)f3, (unsigned)f4);
+      root["fault"] = maskBuf;
+    }
+  }
+
+  root["coarse_scale"] = 1;
+  root["scale_confidence"] = "map_fixed";
+  lastError = "";
+  return true;
+}
+
 bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   if (!transport) {
     lastError = "No transport";
@@ -251,6 +440,7 @@ bool DeyeProtocol::readTelemetry(JsonDocument& out, bool includeSlow) {
   }
   if (registerProfile == "identity_only") return readIdentityOnly(out);
   if (registerProfile == "deye_sg02lp1_family_candidate") return readSg02FamilyTelemetry(out, includeSlow);
+  if (registerProfile == "deye_sg04lp3_lv_readonly") return readSg04Lp3Telemetry(out, includeSlow);
 
   // Fast blocks: state + live voltages/power. Small and cheap, read every cycle.
   // The first failing block keeps its reason, so a partial cycle still says

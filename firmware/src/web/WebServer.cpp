@@ -539,6 +539,7 @@ void WebServerManager::handleSave() {
       String profile = "identity_only";
       if (model == "legacy_map") profile = "deye_single_phase_hybrid_legacy_candidate";
       else if (model == "sg02lp1_am2" || model == "sg02lp1_am3" || model == "sg02lp1_family") profile = "deye_sg02lp1_family_candidate";
+      else if (model == "sg04lp3_eu" || model == "sg05lp3_sm2") profile = "deye_sg04lp3_lv_readonly";
       else if (model != "unknown_model" && model != "sg01lp1_eu" && model != "sg03lp1_eu" &&
                model != "sg04lp1_sm1" && model != "sg04lp1_sm2" && model != "sg05lp1_eu" &&
                model != "sg06lp1_sm1" && model != "sg06lp1_sm2" && model != "sg01lp1_us" &&
@@ -551,9 +552,11 @@ void WebServerManager::handleSave() {
     } else if (server.hasArg("inverter_profile")) {
       // Compatibility with clients posting the previous profile selector.
       String profile = server.arg("inverter_profile");
-      if (profile == "deye_single_phase_hybrid_legacy_candidate" || profile == "deye_sg02lp1_family_candidate" || profile == "identity_only") {
+      if (profile == "deye_single_phase_hybrid_legacy_candidate" || profile == "deye_sg02lp1_family_candidate" || profile == "deye_sg04lp3_lv_readonly" || profile == "identity_only") {
         newCfg.inverter_profile = profile;
-        newCfg.inverter_model = profile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (profile == "identity_only" ? "unknown_model" : "legacy_map");
+        newCfg.inverter_model = profile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family"
+                              : profile == "deye_sg04lp3_lv_readonly" ? "sg04lp3_eu"
+                              : (profile == "identity_only" ? "unknown_model" : "legacy_map");
       } else { server.send(400, "text/plain; charset=utf-8", "Неизвестный профиль инвертора"); return; }
     }
     newCfg.inverter_auto = server.hasArg("inverter_auto");
@@ -618,6 +621,7 @@ void WebServerManager::handleSave() {
     }
     if (server.hasArg("poll_interval_sec")) newCfg.poll_interval_sec = server.arg("poll_interval_sec").toInt();
     if (server.hasArg("transport_timeout_ms")) newCfg.transport_timeout_ms = server.arg("transport_timeout_ms").toInt();
+    if (server.hasArg("poll_cold_every")) newCfg.poll_cold_every = server.arg("poll_cold_every").toInt();
     if (server.hasArg("hostname")) {
       newCfg.hostname = server.arg("hostname");
       newCfg.hostname.trim();
@@ -666,6 +670,10 @@ void WebServerManager::handleSave() {
     }
     if (newCfg.transport_timeout_ms < 500 || newCfg.transport_timeout_ms > 10000) {
       server.send(400, "text/plain; charset=utf-8", "Таймаут запроса: 500..10000 мс");
+      return;
+    }
+    if (newCfg.poll_cold_every > 100) {
+      server.send(400, "text/plain; charset=utf-8", "Холодный блок: 0 (авто) или 1..100 циклов");
       return;
     }
     if (!newCfg.static_ip.isEmpty()) {
@@ -762,6 +770,7 @@ void WebServerManager::handleApiConfig() {
   d["local_lock"] = c.local_lock;
   d["poll_interval_sec"] = c.poll_interval_sec;
   d["transport_timeout_ms"] = c.transport_timeout_ms;
+  d["poll_cold_every"] = c.poll_cold_every;
   d["ingest_url"] = c.ingest_url;
   d["ota_manifest_url"] = c.ota_manifest_url;
   d["static_ip"] = c.static_ip;
@@ -870,6 +879,7 @@ void WebServerManager::handleStatus() {
     doc["inverter_serial"] = nullptr;
   doc["poll_interval_sec"] = config.getPollIntervalSec();
   doc["transport_timeout_ms"] = config.getTransportTimeoutMs();
+  doc["poll_cold_every"] = config.getPollColdEvery();
   doc["read_only"] = config.getReadOnly();
   doc["local_lock"] = config.getLocalLock();
   doc["writes_enabled"] = config.writesEnabled();

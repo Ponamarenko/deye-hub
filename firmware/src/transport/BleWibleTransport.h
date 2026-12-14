@@ -51,6 +51,7 @@ public:
   void disconnect() override;
   bool isConnected() const override { return connected; }
   const char* getTransportName() const override { return "BLE WiBLE"; }
+  uint16_t maxBlockRegisters() const override { return 16; }
   
   bool readHoldingRegisters(uint16_t startAddr, uint16_t count, uint16_t* outBuffer, uint16_t maxRegisters = 16) override;
   bool writeMultipleRegisters(uint16_t startAddr, const uint16_t* values, uint16_t count) override;

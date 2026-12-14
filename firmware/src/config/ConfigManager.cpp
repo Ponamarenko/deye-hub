@@ -98,6 +98,7 @@ void ConfigManager::setDefaults() {
   config["mqtt_allow_insecure"] = false;
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 5000;
+  config["poll_cold_every"] = 0;
   config["hostname"] = "";
   config["ap_always_on"] = false;
   config["fallback_ap"] = true;
@@ -169,7 +170,9 @@ bool ConfigManager::load() {
   if (config["inverter_profile"].isNull()) config["inverter_profile"] = "deye_single_phase_hybrid_legacy_candidate";
   if (config["inverter_model"].isNull()) {
     const String oldProfile = config["inverter_profile"] | "deye_single_phase_hybrid_legacy_candidate";
-    config["inverter_model"] = oldProfile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family" : (oldProfile == "identity_only" ? "unknown_model" : "legacy_map");
+    config["inverter_model"] = oldProfile == "deye_sg02lp1_family_candidate" ? "sg02lp1_family"
+                             : oldProfile == "deye_sg04lp3_lv_readonly" ? "sg04lp3_eu"
+                             : (oldProfile == "identity_only" ? "unknown_model" : "legacy_map");
   }
   // --- ИСПРАВЛЕНИЕ: миграция inverter_sn в строку ---
   if (config["inverter_auto"].isNull()) config["inverter_auto"] = true;
@@ -235,6 +238,7 @@ bool ConfigManager::load() {
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 5000;
+  if (config["poll_cold_every"].isNull()) config["poll_cold_every"] = 0;
   // 1500 ms was the previous firmware default. Promote only that untouched
   // default to 5000 ms; user-selected values other than 1500 remain unchanged.
   if ((config["transport_timeout_ms"] | 0) == 1500) {
@@ -290,7 +294,8 @@ bool ConfigManager::save(const Config& cfg) {
       cfg.mqtt_port < 1 ||
       cfg.mqtt_client_id.isEmpty() ||
       cfg.poll_interval_sec < 5 || cfg.poll_interval_sec > 300 ||
-      cfg.transport_timeout_ms < 500 || cfg.transport_timeout_ms > 10000) {
+      cfg.transport_timeout_ms < 500 || cfg.transport_timeout_ms > 10000 ||
+      cfg.poll_cold_every > 100) {
     Serial.println("ConfigManager::save: validation failed");
     return false;
   }
@@ -335,6 +340,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
+  doc["poll_cold_every"] = cfg.poll_cold_every;
   doc["hostname"] = cfg.hostname;
   doc["ap_always_on"] = cfg.ap_always_on;
   doc["fallback_ap"] = cfg.fallback_ap;
@@ -428,6 +434,7 @@ Config ConfigManager::get() const {
   cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
   cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | 5000;
+  cfg.poll_cold_every = config["poll_cold_every"] | 0;
   cfg.hostname = config["hostname"] | "";
   cfg.ap_always_on = config["ap_always_on"] | false;
   cfg.fallback_ap = config["fallback_ap"] | true;

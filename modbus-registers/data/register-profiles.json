@@ -76,6 +76,47 @@
       "source_refs": [
         "sunlink-svitgrid/docs/research/deye-am3-official-evidence.md"
       ]
+    },
+    {
+      "id": "deye_sg04lp3_lv_readonly",
+      "label": "Deye SG04LP3 / SG05LP3 three-phase LV (read-only)",
+      "match": {
+        "families": [
+          "SG04LP3",
+          "SG05LP3"
+        ],
+        "device_type_hex": [
+          "0x0A03"
+        ]
+      },
+      "identity_confidence": "INDEPENDENT_SOURCE",
+      "exact_model_confirmed": false,
+      "enabled": false,
+      "notes": "Block map transferred from FMDHET/deye-inverter-modbus-master (sources: kbialek/deye-inverter-mqtt and kellerza/sunsynk three_phase_lv). Read-only: no settings or write registers are included. HOT 586..638 (53), COLD 500..558 (59), COLD2 644..683 (40), serial 3..7 (5). The same block layout is used by the firmware profile of the same id.",
+      "source_refs": [
+        "https://github.com/FMDHET/deye-inverter-modbus-master/blob/main/include/config.h",
+        "https://github.com/FMDHET/deye-inverter-modbus-master/blob/main/src/deye_master.cpp",
+        "https://github.com/kbialek/deye-inverter-mqtt",
+        "https://github.com/kellerza/sunsynk"
+      ],
+      "blocks": {
+        "hot": {
+          "start": 586,
+          "count": 53
+        },
+        "cold": {
+          "start": 500,
+          "count": 59
+        },
+        "cold2": {
+          "start": 644,
+          "count": 40
+        },
+        "serial": {
+          "start": 3,
+          "count": 5
+        }
+      }
     }
   ],
   "registers": [

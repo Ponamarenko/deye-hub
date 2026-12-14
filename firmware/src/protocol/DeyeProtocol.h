@@ -18,7 +18,9 @@ private:
   String lastError;
   String registerProfile = "deye_single_phase_hybrid_legacy_candidate";
   bool readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow);
+  bool readSg04Lp3Telemetry(JsonDocument& out, bool includeSlow);
   bool readIdentityOnly(JsonDocument& out);
+  bool readBlockChunked(uint16_t addr, uint16_t count, uint16_t* out);
 
   // Power/battery-current scale detector (hysteresis, NVS-backed).
   scale::ScaleDetector scaleDetector;
@@ -41,6 +43,13 @@ private:
   bool haveSg02Meters = false;
   bool haveSg02BatteryTemp = false;
 
+  // SG04LP3 / SG05LP3 three-phase LV: cold blocks are large (59 + 40 regs),
+  // so they are cached and refreshed only on the slow cycle.
+  uint16_t cachedLp3Cold[59];
+  uint16_t cachedLp3Cold2[40];
+  bool haveLp3Cold = false;
+  bool haveLp3Cold2 = false;
+
   uint8_t lastBlocksOk = 0;
   uint8_t lastBlocksTotal = 0;
   bool lastPartial = false;
@@ -62,6 +71,17 @@ private:
   // Settings
   static constexpr uint16_t REG_SETTINGS = 0x00CE;      // 43 regs (0x00CE..0x00F8)
 
+  // SG04LP3 / SG05LP3 three-phase LV read-only map (decimal addresses, FC03).
+  // Source: FMDHET/deye-inverter-modbus-master (kbialek/deye-inverter-mqtt,
+  // kellerza/sunsynk three_phase_lv). Read-only until an exact model write map
+  // is verified; no settings/write registers are taken from this map.
+  static constexpr uint16_t REG_LP3_HOT = 586;          // 586..638, 53 regs
+  static constexpr uint16_t REG_LP3_HOT_COUNT = 53;
+  static constexpr uint16_t REG_LP3_COLD = 500;         // 500..558, 59 regs
+  static constexpr uint16_t REG_LP3_COLD_COUNT = 59;
+  static constexpr uint16_t REG_LP3_COLD2 = 644;        // 644..683, 40 regs
+  static constexpr uint16_t REG_LP3_COLD2_COUNT = 40;
+
   // Internal helpers
   bool readBlock(uint16_t addr, uint16_t count, uint16_t* out);
   bool readU16(uint16_t addr, uint16_t& out);
@@ -81,6 +101,7 @@ public:
     identified = false;
     haveEnergy = haveTemps = havePvTotal = haveAlarms = false;
     haveSg02PvTotal = haveSg02Meters = haveSg02BatteryTemp = false;
+    haveLp3Cold = haveLp3Cold2 = false;
     scaleDetector.resetStreaks();
   }
   String getRegisterProfile() const { return registerProfile; }

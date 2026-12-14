@@ -387,7 +387,7 @@ void pollerTask(void* pvParameters) {
   TickType_t lastPoll = 0;
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
-  uint32_t lastSlowRead = 0;
+  uint32_t pollCycle = 0;
   uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
   pollerTaskStarted = true;
@@ -474,10 +474,14 @@ void pollerTask(void* pvParameters) {
     // Periodic telemetry polling
     if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
       if (transport.isConnected() && deyeProtocol) {
-        // Slow registers (counters, alarms, temperatures) once a minute; the
-        // protocol fills them from cache on every other cycle.
-        const bool slowCycle = (lastSlowRead == 0) ||
-                               (millis() - lastSlowRead >= 60000);
+        // FMDHET-style block schedule: HOT blocks every cycle, COLD/COLD2 every
+        // N cycles. poll_cold_every=0 keeps the old behaviour (once per 60 s);
+        // a value 1..100 selects the cycle count explicitly.
+        const uint16_t coldCfg = config.getPollColdEvery();
+        uint32_t autoCycles = 60000UL / (pollIntervalMs ? pollIntervalMs : 5000UL);
+        if (autoCycles == 0) autoCycles = 1;
+        const uint32_t coldEvery = coldCfg ? (uint32_t)coldCfg : autoCycles;
+        const bool slowCycle = (pollCycle % coldEvery) == 0;
         static DynamicJsonDocument telemetry(4096);
         telemetry.clear();
         const uint32_t cycleStart = millis();
@@ -493,7 +497,6 @@ void pollerTask(void* pvParameters) {
           lastScaleReview = millis();
         }
         const uint32_t cycleMs = millis() - cycleStart;
-        if (ok && slowCycle) lastSlowRead = millis();
 
         RuntimeStats::noteCycle(cycleMs, ok,
                                 deyeProtocol->getLastBlocksOk(),
@@ -596,6 +599,7 @@ void pollerTask(void* pvParameters) {
           }
         }
       }
+      pollCycle++;
       lastPoll = now;
     }
     

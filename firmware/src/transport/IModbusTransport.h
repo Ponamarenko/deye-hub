@@ -28,6 +28,10 @@ public:
   // Solarman V5 overrides it so /status can show the learned logger serial.
   virtual uint32_t getSerial() const { return 0; }
 
+  // Largest FC03 register block this transport can carry in one request.
+  // BLE/WiBLE is limited to 16; Modbus-RTU and Solarman V5 allow more.
+  virtual uint16_t maxBlockRegisters() const { return 64; }
+
   // Diagnostic counters (Solarman overrides; others report 0).
   virtual uint32_t getStatTimeouts() const { return 0; }
   virtual uint32_t getStatLateDropped() const { return 0; }

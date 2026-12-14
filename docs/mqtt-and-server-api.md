@@ -234,3 +234,29 @@ X-Device-Id: {device_id}
 - `GET /api/writes` — последние 16 записей (ts, addr, value, ok, error).
 - `POST /api/rotate_token` — генерирует новый `ingest_token` и сохраняет в конфиг;
   не забудьте обновить токен на сервере.
+
+---
+
+## 5. Прямой режим без сервера (MQTTS 8883)
+
+Прошивка уже умеет работать напрямую с облачным брокером (EMQX Cloud, HiveMQ,
+Mosquitto с TLS) без FastAPI/TimescaleDB:
+
+- В `POST /api/config` (или в Portal → «Серверы / Облако») задайте `mqtt_server`,
+  `mqtt_port=8883`, `mqtt_use_tls=true`, `mqtt_client_id`, логин и пароль.
+- Положите CA брокера в `/certs/ca.crt` через форму Cloud (файл читается
+  `NetworkManager::loadCACert()`). Без CA и без `mqtt_allow_insecure=true`
+  прошивка сознательно не подключается.
+- Топики и JSON остаются теми же: `deye/{device_id}/status` (LWT),
+  `deye/{device_id}/telemetry`, `deye/{device_id}/settings`,
+  `deye/{device_id}/cmd`, `deye/{device_id}/cmd_ack`.
+- Сервер не обязателен: приложение может подписаться на `deye/{id}/telemetry`
+  и публиковать команды в `deye/{id}/cmd`. `cmd` проходит через
+  `read_only`/`local_lock`/`WriteGuard`, поэтому без снятия блокировок и
+  подтверждённой карты записи команды отклоняются.
+
+Со стороны Flutter сейчас используется REST/WebSocket; прямого MQTT-клиента
+нет. Для прямого режима нужно добавить `mqtt_client` в `mobile/pubspec.yaml`,
+хранить адрес/логин брокера в Hive и подписываться на `deye/{id}/telemetry`
+вместо `WS /api/ws/stations/{id}`. Это изменение мобильного приложения,
+прошивку оно не затрагивает.

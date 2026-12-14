@@ -61,6 +61,8 @@ struct Config {
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
   uint16_t transport_timeout_ms = 5000; // per Modbus request, 500..10000
+  // Read slow (COLD) blocks every N poll cycles; 0 = auto (once per 60 s).
+  uint16_t poll_cold_every = 0;
 
   // Network
   String hostname;                      // empty = device_id (.local name)
@@ -145,7 +147,8 @@ public:
   String getIngestToken() const { return config["ingest_token"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
-  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 1500; }
+  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 5000; }
+  uint16_t getPollColdEvery() const { return config["poll_cold_every"] | 0; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
   bool getFallbackAp() const { return config["fallback_ap"] | true; }

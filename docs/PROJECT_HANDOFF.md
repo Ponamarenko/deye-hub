@@ -1,6 +1,18 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.40: UI consolidation + Wi-Fi/Watchdog stability)
+Last updated: 2026-12-14 (SG04LP3 read-only profile + block cold cadence; not built)
+
+## Latest firmware work — 2026-12-14: SG04LP3 read-only profile + block cold cadence
+
+- Transferred the safe, read-only parts of FMDHET/deye-inverter-modbus-master into the existing DeyeProtocol poller. No eModbus dependency and no second Modbus client were added (`AGENTS.md` forbids a second poller/client).
+- New profile `deye_sg04lp3_lv_readonly`: HOT 586..638 (53 regs), COLD 500..558 (59), COLD2 644..683 (40), serial 3..7. Decodes into the existing `pv`/`battery`/`grid`/`load`/`temp` JSON shape.
+- It is read-only: `readSettings` and every write path still reject non-legacy profiles, so WriteGuard, the whitelist and read-back are untouched.
+- Model selector: `sg04lp3_eu` and `sg05lp3_sm2` now select this profile instead of `identity_only`; other LP1/H3 models remain identity-only.
+- Block cadence: `poll_cold_every` (0 = auto = once per 60 s, 1..100 = explicit cycles) drives HOT every cycle and COLD/COLD2 every N cycles. The web UI exposes it next to the poll interval; the default behaviour is unchanged.
+- Transport capability: `IModbusTransport::maxBlockRegisters()` (default 64, BLE 16) lets `readBlockChunked()` split the wide LP3 blocks without changing LP1/BLE behaviour.
+- Deliberately not done: FC06 writes. The FC10 block is a policy gate for unverified models, not a protocol limitation; adding FC06 would bypass it. The deployed unit is **SUN-12K-SG02LP1-EU-AM3** (single-phase LP1), while the FMDHET map is three-phase LP3, so its TOU/current registers must not be written to this inverter.
+- MQTTS direct mode already exists in firmware (port 8883 with `/certs/ca.crt`, or explicit `mqtt_allow_insecure`). The Flutter app still has only REST/WS and no MQTT client dependency.
+- **Not built, not flashed, not validated on hardware** — per the owner's request this change set was prepared without a PlatformIO build.
 
 ## Latest firmware work — 2026-12-13: v1.4.40 UI consolidation + Wi-Fi/Watchdog stability
 
