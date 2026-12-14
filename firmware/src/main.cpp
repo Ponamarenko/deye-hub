@@ -64,7 +64,15 @@ bool uiRequest(gh::Request& r);
 IModbusTransport* getCurrentTransport() { return transport.getTransport(); }
 
 static void connectWiFi() {
-  if (settings.wifiSsid.isEmpty()) { Serial.println("setup: WiFi SSID empty, STA not started (lwIP already up)"); return; }
+  if (settings.wifiSsid.isEmpty()) {
+    Serial.println("setup: WiFi SSID empty, starting AP");
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.setSleep(false);
+    Serial.printf("WiFi: starting AP %s\n", settings.apSSID.c_str());
+    WiFi.softAP(settings.apSSID.c_str(), settings.apPass.c_str());
+    Serial.printf("WiFi: AP started at %s\n", WiFi.softAPIP().toString().c_str());
+    return;
+  }
   if (!settings.hostname.isEmpty()) WiFi.setHostname(settings.hostname.c_str());
   WiFi.setSleep(false);  // Solarman V5 stability
   WiFi.begin(settings.wifiSsid.c_str(), settings.wifiPass.c_str());
@@ -101,6 +109,7 @@ void setup() {
   connectWiFi();
   Serial.println("setup[3]: connectWiFi done, FallbackAp begin");
   fallbackAp.begin();
+  fallbackAp.start();
   Serial.println("setup[4]: FallbackAp begun, GyverHub begin");
 
   // GyverHub setup

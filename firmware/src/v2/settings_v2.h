@@ -8,6 +8,8 @@ struct SettingsV2 {
   // Wi-Fi
   String wifiSsid;
   String wifiPass;
+  String apSSID = "DeyeHub-";
+  String apPass = "admin123";
   String hostname;
   String staticIp, gateway, subnet, dns1;
   bool apAlwaysOn = false;

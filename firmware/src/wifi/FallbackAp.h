@@ -29,6 +29,9 @@ class FallbackAp {
   String getSsid() const { return ssid; }
   String statusJson() const;
 
+  void start();
+  void stop();
+
  private:
   static constexpr uint32_t kTickMs = 2000;
   static constexpr const char* kPassword = "admin123";
@@ -40,7 +43,5 @@ class FallbackAp {
   bool lastStaUp = false;
   uint32_t lastTickMs = 0;
 
-  void start();
-  void stop();
   void applySettings();
 };
