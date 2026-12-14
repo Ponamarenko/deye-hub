@@ -20,7 +20,7 @@ jobs:
     if: github.event_name != 'create' || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-firmware'))
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || 'v2.0.5-firmware' }}
     steps:
       - name: Checkout release source
         uses: actions/checkout@v4
