@@ -58,10 +58,10 @@ jobs:
           portal = Path("firmware/src/web/NativePortal.cpp").read_text(encoding="utf-8")
           page = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
           assert '#include "web/NativePortal.h"' in main
-          assert "portal.begin();" in main and "portal.loop();" in main
+          assert "portal.begin();" in main and "portal.loop();" in main and "cloudMqtt.loop();" in main
           assert "Native HTTP server started on port 80" in portal
           for route in ("/api/status", "/api/wifi/scan", "/api/wifi/config",
-                        "/api/inverter/config", "/api/cloud/config", "/api/security/pin"):
+                        "/api/inverter/config", "/api/cloud/config", "/api/cloud/ca", "/api/security/pin"):
               assert route in portal, route
           for feature in ("Обзор", "Wi", "Инвертор", "Cloud", "Диагностика", "Безопасность"):
               assert feature in page, feature
@@ -70,6 +70,8 @@ jobs:
               assert "GyverHub" not in source and "hub.begin" not in source
           assert "GH_INCLUDE_PORTAL" not in pio
           assert "gyverlibs/Pairs" in pio
+          cloud = Path("firmware/src/network/CloudMqtt.cpp").read_text(encoding="utf-8")
+          assert "loadCACert" in cloud and "setInsecure" in cloud and "publish" in cloud
           print("Native Portal routes and firmware entrypoint verified; GyverHub references removed from active build.")
           PY
       - name: Run auto configuration g++ tests
