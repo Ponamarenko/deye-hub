@@ -93,6 +93,8 @@ void ConfigManager::setDefaults() {
   config["ingest_url"] = "";
   config["ingest_token"] = "";
   config["ota_manifest_url"] = "";
+  config["hub_net"] = "DeyeHub";
+  config["hub_port"] = 1883;
   config["link_secret"] = "";
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
@@ -330,6 +332,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
   doc["ota_manifest_url"] = cfg.ota_manifest_url;
+  doc["hub_net"] = cfg.hub_net;
+  doc["hub_port"] = cfg.hub_port;
   doc["link_secret"] = cfg.link_secret;
   doc["link_require_sig"] = cfg.link_require_sig;
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
@@ -423,6 +427,8 @@ Config ConfigManager::get() const {
   cfg.ingest_url = config["ingest_url"] | "";
   cfg.ingest_token = config["ingest_token"] | "";
   cfg.ota_manifest_url = config["ota_manifest_url"] | "";
+  cfg.hub_net = config["hub_net"] | "DeyeHub";
+  cfg.hub_port = config["hub_port"] | 1883;
   cfg.link_secret = config["link_secret"] | "";
   cfg.link_require_sig = config["link_require_sig"] | false;
   cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;

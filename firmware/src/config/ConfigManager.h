@@ -45,6 +45,10 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
+  // GyverHUB link (plain MQTT; the hub app finds the board by net name + id).
+  String hub_net = "DeyeHub";            // network (prefix) name in GyverHUB
+  uint16_t hub_port = 1883;              // plain MQTT port, GyverHUB has no TLS
+
   // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
   String link_secret;                    // shared secret, empty = unsigned mode
   bool link_require_sig = false;         // refuse unsigned commands
@@ -139,6 +143,8 @@ public:
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
   String getIngestUrl() const { return config["ingest_url"] | ""; }
   String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
+  String getHubNet() const { return config["hub_net"] | "DeyeHub"; }
+  uint16_t getHubPort() const { return config["hub_port"] | 1883; }
   String getLinkSecret() const { return config["link_secret"] | ""; }
   bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
   bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }

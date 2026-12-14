@@ -1,3 +1,17 @@
+## Firmware — нова прошивка на GyverHUB (окремий entry point, 2026-12-14)
+
+### Що зроблено
+- Новий entry point `firmware/src/main_hub.cpp` і нове окруження `esp32-s3-gyverhub`. Стара прошивка `src/main.cpp` не змінена і далі збирається в `esp32-s3-supermini`.
+- Один кооперативний `loop()` замість шести задач FreeRTOS. Використано готові блоки: `ConfigManager`, `TransportManager`, `DeyeProtocol`, `NetworkManager`, `link/LinkAuth`, `web/LiveFields`.
+- Панель GyverHUB по MQTT: вкладки «Огляд», «Керування», «Пристрій». GyverHUB без TLS, тому додано ключі конфіга `hub_net` (`DeyeHub`) і `hub_port` (`1883`).
+- Запит на запис у інвертор ставиться в чергу панеллю або MQTT-командою і виконується в `loop()`. Запис блокується при `read_only` / `local_lock`; команди MQTT проходять ту саму перевірку підпису.
+- Сторінка налаштування на порту 80 (точка доступу `DeyeHub-setup` / `deye1234`, якщо WiFi немає).
+- Опис: `firmware/GYVERHUB.md`. `partitions.csv`, режим флеша і `include/version.h` не змінені.
+
+### Перевірка
+- `pio run -e esp32-s3-gyverhub` — успіх, Flash 71.1 % (1 352 193 / 1 900 544 байт), RAM 0.8 %.
+- **На железе не перевірено**: панель, сторінка налаштування, MQTT-команди, читання телеметрії і запис у інвертор треба перевірити на платі та брокері. GyverHUB потребує звичайного порту MQTT (1883); у брокера власника зараз TLS на 8883.
+
 ## Android app 0.13.0 — плата через інтернет (MQTT), без вгадування Device ID
 
 ### Що змінилось

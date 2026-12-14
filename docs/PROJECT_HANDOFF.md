@@ -1,6 +1,17 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.49; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
+Last updated: 2026-12-14 (new GyverHUB firmware variant — separate entry point `src/main_hub.cpp`, env `esp32-s3-gyverhub`; earlier: firmware v1.4.49, android-shell 0.13.0)
+
+## Latest firmware work — 2026-12-14: GyverHUB core (new entry point)
+
+- Request from the owner: rebuild the firmware almost from scratch and move it to [GyverHUB](https://github.com/GyverLibs/GyverHUB). This step adds the new core next to the old one; the old `src/main.cpp` firmware is unchanged and still builds with `esp32-s3-supermini`.
+- New entry point `firmware/src/main_hub.cpp`, new env `[env:esp32-s3-gyverhub]` in `firmware/platformio.ini` (extends the old env, builds only the needed folders). Build: `pio run -e esp32-s3-gyverhub` — SUCCESS, Flash 71.1 % (1 352 193 / 1 900 544 bytes), RAM 0.8 % (66 296 bytes).
+- One cooperative `loop()` replaces the six FreeRTOS tasks. Reused blocks: `ConfigManager`, `TransportManager`, `DeyeProtocol`, `NetworkManager`, `link/LinkAuth`, `web/LiveFields`. New: the top-level loop and the GyverHUB panel.
+- GyverHUB runs over MQTT only (`GH_NO_STREAM`, `GH_NO_WS`, `GH_NO_HTTP`) so port 80 stays free for the setup page. Panel tabs: Огляд, Керування, Пристрій. No TLS in GyverHUB, so two config keys were added: `hub_net` (`DeyeHub`) and `hub_port` (`1883`) in `config/ConfigManager.h/.cpp`.
+- Writes to the inverter are queued by the panel or by MQTT commands and run in `loop()`, not in the panel builder. Writes stay blocked by `read_only` / `local_lock`; MQTT commands go through the same `devlink::checkCommand` signature check.
+- Fallback AP `DeyeHub-setup` / `deye1234` with a setup page on port 80 (WiFi, transport, logger, MQTT, hub net/port, poll interval, `read_only`).
+- Docs: new `firmware/GYVERHUB.md`. `partitions.csv`, flash mode/frequency and `include/version.h` are not changed.
+- **⚠️ Not validated on hardware**: not tested on a board, a broker or an inverter. The panel, the setup page, MQTT commands, telemetry reads and writes must be checked on real hardware. GyverHUB needs a plain MQTT port (1883) on the broker; the owner's broker currently has TLS on 8883.
 
 ## Latest Android work — 2026-12-13: v0.13.0 board over the internet
 
