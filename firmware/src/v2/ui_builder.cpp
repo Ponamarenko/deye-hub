@@ -151,7 +151,7 @@ void uiBuild(gh::Builder& b) {
   hub.setBufferSize(16384);  // enough for one scanner page (20 rows)
 
   // Menu: 6 tabs approved in v2 architecture
-  b.Menu("Обзор;Диагностика;Инвертор;Wi-Fi;Подключение;Серверы;Безопасность");
+  b.Menu("Обзор;Диагностика;Инвертор;Подключение;Серверы;Безопасность");
 
   switch (b.menu()) {
     case 0: {  // Обзор — live values via sendUpdate()
@@ -180,6 +180,28 @@ void uiBuild(gh::Builder& b) {
                                           (uint32_t)settings.pollIntervalSec * 1000UL);
         b.Text_("status", String(stage2::linkStateText(ls))).rows(2);
       }
+      // Wi-Fi provisioning is deliberately on the first screen: no hidden tab or menu navigation.
+      refreshWifiStatus();
+      b.Title_("wifi_title", "Подключение к домашнему Wi-Fi").size(12);
+      b.Text_("wifi_help", "Нажмите «Сканировать сети», выберите сеть или введите её имя вручную, затем введите пароль и сохраните. Поддерживается Wi-Fi 2.4 GHz.").rows(3);
+      b.Button_("wifi_scan").label("Сканировать сети").attach([](){
+        scanWifiNetworks();
+        hub.sendRefresh();
+      });
+      b.Select_("wifi_network", &cfg).text(wifiScanOptions).label("Найденные сети").attach([](gh::Build& bb){
+        const int index = bb.value.toInt();
+        if (index >= 0 && index < wifiScanCount) {
+          cfg.set("wifi_ssid", wifiScanSsid[index]);
+          settings.wifiSsid = wifiScanSsid[index];
+          hub.sendUpdate("wifi_ssid");
+        }
+      });
+      b.Input_("wifi_ssid", &cfg).label("Имя сети (SSID)").maxLen(32);
+      b.Pass_("wifi_pass", &cfg).label("Пароль Wi-Fi").maxLen(64);
+      b.Button_("wifi_connect").label("Сохранить и подключиться").attach([](){ applyWifiConfig(); });
+      b.Display_("wifi_status", wifiStatusText).label("Состояние Wi-Fi").rows(3);
+      b.Display_("wifi_ap_ip", WiFi.softAPIP().toString()).label("IP точки настройки");
+      b.Display_("wifi_sta_ip", WiFi.isConnected() ? WiFi.localIP().toString() : String("Ожидание DHCP")).label("IP домашней сети");
       break;
     }
     case 1: {  // Диагностика — scanner + log
@@ -225,30 +247,7 @@ void uiBuild(gh::Builder& b) {
       b.Switch_("grid_charge", &settings.invGridCharge).label("Заряд от сети").disabled(true);
       break;
     }
-    case 3: {  // Wi-Fi — first-time network provisioning
-      refreshWifiStatus();
-      b.Text_("wifi_help", "Подключите Deye Hub к домашней сети 2.4 GHz. Точка DEYEHUB останется доступна во время подключения и включится снова при потере сети.").rows(3);
-      b.Button_("wifi_scan").label("Сканировать сети").attach([](){
-        scanWifiNetworks();
-        hub.sendRefresh();
-      });
-      b.Select_("wifi_network", &cfg).text(wifiScanOptions).label("Найденные сети").attach([](gh::Build& bb){
-        const int index = bb.value.toInt();
-        if (index >= 0 && index < wifiScanCount) {
-          cfg.set("wifi_ssid", wifiScanSsid[index]);
-          settings.wifiSsid = wifiScanSsid[index];
-          hub.sendUpdate("wifi_ssid");
-        }
-      });
-      b.Input_("wifi_ssid", &cfg).label("Имя сети (SSID)").maxLen(32);
-      b.Pass_("wifi_pass", &cfg).label("Пароль Wi-Fi").maxLen(64);
-      b.Button_("wifi_connect").label("Сохранить и подключиться").attach([](){ applyWifiConfig(); });
-      b.Display_("wifi_status", wifiStatusText).label("Состояние Wi-Fi").rows(3);
-      b.Display_("wifi_ap_ip", WiFi.softAPIP().toString()).label("IP точки настройки");
-      b.Display_("wifi_sta_ip", WiFi.isConnected() ? WiFi.localIP().toString() : String("Ожидание DHCP")).label("IP домашней сети");
-      break;
-    }
-    case 4: {  // Подключение — cloud + QR + import/export
+    case 3: {  // Подключение — cloud + QR + import/export
       b.Switch_("mqtt_en", &cfg).label("Облачный клиент");
       b.Select_("cloud_preset", &cfg).text("Свой сервер;EMQX Cloud;HiveMQ Cloud;Flespi;Публичный").attach([](gh::Build& bb){
         applyCloudPreset(bb.value.toInt());
@@ -270,14 +269,14 @@ void uiBuild(gh::Builder& b) {
       b.Button_("cfg_import").label("Импорт настроек");
       break;
     }
-    case 5: {  // Серверы — system status + OTA
+    case 4: {  // Серверы — system status + OTA
       b.Display_("fw", DEYE_HUB_VERSION).label("Прошивка");
       b.Display_("heap", String(ESP.getFreeHeap())).label("Heap");
       b.Display_("rssi", String(WiFi.RSSI())).label("RSSI");
       b.Log_("syslog", &sysLog).label("Журнал").rows(8);
       break;
     }
-    case 6: {  // Безопасность — PIN + единственный read_only
+    case 5: {  // Безопасность — PIN + единственный read_only
       b.Pass_("hub_pin", &cfg).label("PIN локального портала");
       b.Switch_("read_only", &cfg).label("Только чтение");  // ← только здесь
       b.Switch_("local_lock", &cfg).label("Локальная блокировка");
