@@ -58,9 +58,13 @@ void NativePortal::handleStatus() {
   else doc["telemetry_age_ms"] = TelemetryCache::ageMs();
   String telemetry = TelemetryCache::get();
   if (telemetry.length()) {
-    JsonObject telemetryObject = doc.createNestedObject("telemetry");
-    DeserializationError err = deserializeJson(telemetryObject, telemetry);
-    if (err) doc["telemetry_error"] = err.c_str();
+    StaticJsonDocument<4096> telemetryDoc;
+    DeserializationError err = deserializeJson(telemetryDoc, telemetry);
+    if (err) {
+      doc["telemetry_error"] = err.c_str();
+    } else {
+      doc["telemetry"] = telemetryDoc.as<JsonVariantConst>();
+    }
   } else {
     doc["telemetry"] = nullptr;
   }
