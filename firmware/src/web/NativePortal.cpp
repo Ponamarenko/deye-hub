@@ -37,7 +37,7 @@ void NativePortal::handleRoot() {
 
 void NativePortal::handleStatus() {
   if (!authenticate()) return;
-  StaticJsonDocument<6144> doc;
+  DynamicJsonDocument doc(8192);
   doc["version"] = DEYE_HUB_VERSION;
   doc["uptime_s"] = millis() / 1000UL;
   JsonObject wifi = doc.createNestedObject("wifi");
@@ -59,7 +59,7 @@ void NativePortal::handleStatus() {
   else doc["telemetry_age_ms"] = TelemetryCache::ageMs();
   String telemetry = TelemetryCache::get();
   if (telemetry.length()) {
-    StaticJsonDocument<4096> telemetryDoc;
+    DynamicJsonDocument telemetryDoc(4096);
     DeserializationError err = deserializeJson(telemetryDoc, telemetry);
     if (err) {
       doc["telemetry_error"] = err.c_str();
@@ -298,7 +298,7 @@ void NativePortal::handleSecurityPin() {
 
 void NativePortal::handleLogs() {
   if (!authenticate()) return;
-  StaticJsonDocument<4096> doc;
+  DynamicJsonDocument doc(4096);
   doc["logs_json"] = RuntimeStats::getLogJson();
   sendJson(200, doc);
 }
