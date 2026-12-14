@@ -9,11 +9,12 @@
 #include <WiFi.h>
 #include <esp_system.h>
 #include <esp_heap_caps.h>
+#include <LittleFS.h>
 
 extern RegisterScanner registerScanner;
 
-NativePortal::NativePortal(SettingsV2& settings, PairsFile& config, FallbackAp& fallback)
-    : settings_(settings), config_(config), fallback_(fallback), server_(80) {}
+NativePortal::NativePortal(SettingsV2& settings, PairsFile& config, FallbackAp& fallback, CloudMqtt& cloud)
+    : settings_(settings), config_(config), fallback_(fallback), cloud_(cloud), server_(80) {}
 
 bool NativePortal::authenticate() {
   if (settings_.pin <= 1000) return true;
@@ -99,7 +100,9 @@ void NativePortal::handleStatus() {
   settings["prefix"] = settings_.prefix;
   settings["client_id"] = settings_.clientId;
   JsonObject cloud = doc.createNestedObject("cloud");
-  cloud["state"] = settings_.mqttEn ? "Настроено; подключение клиента ещё не подключено" : "Выключено";
+  cloud["state"] = cloud_.lastError();
+  cloud["connected"] = cloud_.connected();
+  cloud["ca_uploaded"] = settings_.caUploaded;
   sendJson(200, doc);
 }
 
@@ -238,10 +241,41 @@ void NativePortal::handleCloudConfig() {
   settings_.mqttPass = pass;
   settings_.prefix = prefix;
   settings_.clientId = client;
+  cloud_.requestReconnect();
   StaticJsonDocument<256> doc;
   doc["ok"] = true;
-  doc["message"] = "Настройки Cloud сохранены. Сетевой MQTT-клиент будет подключён отдельным этапом.";
+  doc["message"] = "Настройки сохранены; MQTT-клиент перезапускает соединение.";
   sendJson(200, doc);
+}
+
+void NativePortal::handleCloudCa() {
+  if (!authenticate()) return;
+  String pem = server_.arg("plain");
+  if (pem.length() < 64 || pem.length() > 8192 ||
+      pem.indexOf("-----BEGIN CERTIFICATE-----") < 0 ||
+      pem.indexOf("-----END CERTIFICATE-----") < 0) {
+    StaticJsonDocument<128> err; err["error"] = "invalid_ca_pem"; sendJson(400, err); return;
+  }
+  LittleFS.remove("/ca.tmp");
+  File file = LittleFS.open("/ca.tmp", "w");
+  if (!file) {
+    StaticJsonDocument<128> err; err["error"] = "ca_storage_open_failed"; sendJson(500, err); return;
+  }
+  const size_t written = file.print(pem);
+  file.close();
+  if (written != pem.length()) {
+    LittleFS.remove("/ca.tmp");
+    StaticJsonDocument<128> err; err["error"] = "ca_storage_write_failed"; sendJson(500, err); return;
+  }
+  LittleFS.remove("/ca.pem");
+  if (!LittleFS.rename("/ca.tmp", "/ca.pem")) {
+    LittleFS.remove("/ca.tmp");
+    StaticJsonDocument<128> err; err["error"] = "ca_storage_commit_failed"; sendJson(500, err); return;
+  }
+  settings_.caUploaded = true;
+  config_.set("ca_uploaded", "1");
+  cloud_.requestReconnect();
+  StaticJsonDocument<160> doc; doc["ok"] = true; doc["message"] = "CA сохранён в LittleFS; MQTT переподключается."; sendJson(200, doc);
 }
 
 void NativePortal::handleSecurityPin() {
@@ -292,6 +326,7 @@ void NativePortal::begin() {
   server_.on("/api/wifi/config", HTTP_POST, [this]() { handleWifiConfig(); });
   server_.on("/api/inverter/config", HTTP_POST, [this]() { handleInverterConfig(); });
   server_.on("/api/cloud/config", HTTP_POST, [this]() { handleCloudConfig(); });
+  server_.on("/api/cloud/ca", HTTP_POST, [this]() { handleCloudCa(); });
   server_.on("/api/security/pin", HTTP_POST, [this]() { handleSecurityPin(); });
   server_.on("/api/log", HTTP_GET, [this]() { handleLogs(); });
   server_.onNotFound([this]() { handleNotFound(); });
