@@ -41,6 +41,23 @@ Partition table and flash mode are the same as the old firmware.
 GyverHUB runs over MQTT only: `GH_NO_STREAM`, `GH_NO_WS` and `GH_NO_HTTP` are
 defined, so port 80 stays free for the setup page.
 
+## TLS
+
+Upstream GyverHUB uses a plain `WiFiClient`, so it cannot use TLS. The broker
+(EMQX Cloud Serverless) opens only 8883 (TLS) and 8084 (WebSocket TLS), so plain
+1883 is not possible there.
+
+For this reason the library is a local copy in `firmware/lib/GyverHub` with one
+patch: `src/esp/sync/mqtt.h` uses `WiFiClientSecure` and has a new method
+`mqtt.tls(bool on, const char* ca)`. Details: `firmware/lib/GyverHub/README-deyehub.md`.
+To update the library, replace `src/` with a fresh upstream copy and apply the
+patch again. Do not add the git dependency back to `platformio.ini`.
+
+- `hub_tls` on (default): the board uses TLS on `hub_port` (default 8883).
+- CA: the board reads `/certs/ca.crt` (the same file as the app MQTT link).
+  Without that file the certificate is not checked; the serial log says so.
+- `hub_tls` off: plain MQTT, for a broker that has port 1883.
+
 Tabs:
 
 - **Огляд** — PV, battery SOC, battery, grid, load power, inverter state, alarms.
@@ -56,12 +73,13 @@ Two keys are added to `config.json`:
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `hub_net` | `DeyeHub` | network (prefix) name in GyverHUB |
-| `hub_port` | `1883` | plain MQTT port of the broker |
+| `hub_port` | `8883` | MQTT port of the broker (8883 TLS, 1883 plain) |
+| `hub_tls` | `true` | use TLS for the GyverHUB link |
 
 ## Limits
 
-- GyverHUB has no TLS. Use a broker port that accepts plain MQTT (1883). The old
-  firmware uses 8883 with TLS.
+- The TLS client adds heap use at connect time (about 30-40 KB for the handshake).
+  It is not measured on a board yet.
 - OTA over the web page and the automatic logger search are not moved to this
   entry point.
 - Not tested on a board, a broker or an inverter. The panel, the setup page,

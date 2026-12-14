@@ -392,7 +392,10 @@ static String setupPage() {
   field("muser", "MQTT логін", cfg.mqtt_username);
   field("mpass", "MQTT пароль", cfg.mqtt_password);
   field("hnet", "GyverHUB мережа", cfg.hub_net);
-  field("hport", "GyverHUB MQTT порт (без TLS)", String(cfg.hub_port));
+  field("hport", "GyverHUB MQTT порт", String(cfg.hub_port));
+  html += F("<label><input type='checkbox' name='htls' style='width:auto'");
+  if (cfg.hub_tls) html += F(" checked");
+  html += F("> GyverHUB через TLS (порт 8883)</label>");
   field("poll", "Інтервал опитування, с (5..300)", String(cfg.poll_interval_sec));
   html += F("<label><input type='checkbox' name='ro' style='width:auto'");
   if (cfg.read_only) html += F(" checked");
@@ -414,11 +417,12 @@ static void handleSetupSave() {
   cfg.mqtt_password = setupServer.arg("mpass");
   cfg.hub_net = setupServer.arg("hnet");
   cfg.hub_port = (uint16_t)setupServer.arg("hport").toInt();
+  cfg.hub_tls = setupServer.hasArg("htls");
   cfg.poll_interval_sec = (uint16_t)setupServer.arg("poll").toInt();
   cfg.read_only = setupServer.hasArg("ro");
 
   if (cfg.hub_net.isEmpty()) cfg.hub_net = "DeyeHub";
-  if (cfg.hub_port == 0) cfg.hub_port = 1883;
+  if (cfg.hub_port == 0) cfg.hub_port = cfg.hub_tls ? 8883 : 1883;
   if (cfg.poll_interval_sec < 5) cfg.poll_interval_sec = 5;
   if (cfg.poll_interval_sec > 300) cfg.poll_interval_sec = 300;
 
@@ -486,11 +490,27 @@ static void startServices() {
   hubUser = cfg.mqtt_username;
   hubPass = cfg.mqtt_password;
 
+  // TLS: the local GyverHub copy (lib/GyverHub) can use WiFiClientSecure.
+  // /certs/ca.crt is the same CA as for NetworkManager; without it the
+  // certificate is not checked (GyverHUB follows the mqtt_allow_insecure rule).
+  static String hubCa;
+  hubCa = "";
+  File caFile = LittleFS.open("/certs/ca.crt", "r");
+  if (caFile) {
+    hubCa = caFile.readString();
+    caFile.close();
+  }
+  if (cfg.hub_tls && hubCa.isEmpty() && !cfg.mqtt_allow_insecure) {
+    Serial.println("GyverHUB TLS: no /certs/ca.crt, certificate will not be checked");
+  }
+
   hub = new GyverHub(hubNet, hubName, "f2e7");
   hub->onBuild(buildUI);
   if (!hubHost.isEmpty()) {
+    hub->mqtt.tls(cfg.hub_tls, hubCa.length() ? hubCa.c_str() : nullptr);
     hub->mqtt.config(hubHost.c_str(), cfg.hub_port, hubUser, hubPass);
-    Serial.printf("GyverHUB: %s/%s over %s:%u\n", hubNet, hubName, hubHost.c_str(), cfg.hub_port);
+    Serial.printf("GyverHUB: %s/%s over %s:%u (%s)\n", hubNet, hubName, hubHost.c_str(),
+                  cfg.hub_port, cfg.hub_tls ? (hubCa.length() ? "TLS + CA" : "TLS, no CA check") : "plain");
   } else {
     Serial.println("GyverHUB: no MQTT server, panel waits for setup");
   }

@@ -1,0 +1,19 @@
+{
+  "name": "GyverHub",
+  "version": "1.0-deyehub",
+  "description": "GyverHUB GUI library (AlexGyver), local copy with one patch: TLS on the MQTT link (esp/sync/mqtt.h). See README-deyehub.md.",
+  "keywords": "gui, mqtt, esp32",
+  "authors": [
+    {
+      "name": "AlexGyver",
+      "email": "alex@alexgyver.ru",
+      "maintainer": true
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GyverLibs/GyverHub.git"
+  },
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

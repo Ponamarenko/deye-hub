@@ -131,6 +131,9 @@ Thumbs.db
 # Firmware
 firmware/.pioenvs/
 firmware/.piolibdeps/
+# Local GyverHub copy with the TLS patch (see firmware/GYVERHUB.md)
+!firmware/lib/
+!firmware/lib/**
 firmware/build/
 firmware/dist/
 firmware/*.hex
