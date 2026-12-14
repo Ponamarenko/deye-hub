@@ -50,6 +50,7 @@ static const int WDT_TIMEOUT_SEC = 60;
 uint32_t lastSuccessfulPollMs = 0;
 uint8_t supervisorEscalation = 0;
 uint32_t rebootCount30min = 0;
+volatile bool telemetryDirty = false;
 String supervisorReason;  // legacy extern used by not-yet-deleted old WebServer.cpp
 
 // forward decls from ui_builder.cpp / v2 glue
@@ -130,6 +131,10 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   hub.tick();          // GyverHub: HTTP/WS/MQTT, build(), OTA, PIN
+  if (telemetryDirty) {
+    telemetryDirty = false;
+    hub.sendUpdate("pv;battery;grid;load;soc;grid_l1;grid_l2;grid_l3;serial;status");
+  }
   cfg.tick();          // PairsFile: debounced LittleFS writes
   fallbackAp.loop();
   vTaskDelay(pdMS_TO_TICKS(10));

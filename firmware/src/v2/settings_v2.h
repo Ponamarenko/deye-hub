@@ -52,6 +52,9 @@ struct SettingsV2 {
   // Cached live telemetry for build() (no allocations in the builder)
   float pvW = 0, battW = 0, gridW = 0, loadW = 0;
   float battV = 0, battTempC = 0;
+  float gridL1V = 0, gridL2V = 0, gridL3V = 0;
+  int invMaxChargeA = 0, invMaxDischargeA = 0, invGridChargeA = 0;
+  bool invGridCharge = false;
   int soc = 0;
   bool transportConnected = false;
 };

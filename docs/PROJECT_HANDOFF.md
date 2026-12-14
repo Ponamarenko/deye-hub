@@ -123,6 +123,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 
 ## Work log
 
+### 2026-12-14 — v2 adapter alive + CI fixed
+
+- CI: firmware-build.yml no longer references deleted PortalPage/WebServer/portal_security_regression; replaced with v2 structure validation (6-tab menu, single hub_prefix/read_only, QR widget, configSecure in main, TLS tokens in vendored mqtt.h, legacy files absent). Push trigger now includes v2 branch. tools/test_autoconfig expectation updated to verifying state. Local simulation: host tests, autoconfig test, scan8899 compile, YAML parse — all pass.
+- Telemetry adapter: poller parses telemetry JSON into SettingsV2 cache (pv/battery/soc/grid L1-L3/load/serial), sets telemetryDirty; main loop calls hub.sendUpdate() on loop task. Periodic readSettings (60 s) fills inverter current settings.
+- Cloud tab: preset attach auto-fills host/port/tls_mode; public preset generates random prefix if default; Применить button calls hub.mqtt.configSecure with /ca.pem in mode 2. HubMQTT.configSecure now disconnects before client switch to avoid heap leaks.
+- Diagnostics: scan_prev/next paging via sendUpdate(scan_table), log export dumps gh::Log into a display widget.
+- Inverter tab: find_logger button runs discovery glue task (TCP scan + HTTP identity + V5 serial verify, saves IP/SN/serial to PairsFile+cache); max charge/discharge/grid-charge widgets apply through WriteGuard/DeyeProtocol under transportMutex, blocked by onRequest when read_only.
+- Build: SUCCESS Flash 1,151,717 B (58.6% of 1,966,080 B OTA slot), RAM 90,444 B. Host tests passed. Not validated on hardware; v2 poller publish path is GyverHub-only (no legacy MQTT topics).
+
 ### 2026-12-14 — v2 clean build + legacy removal
 
 - Removed src/v2_skeleton.cpp (.bak) that conflicted with the new main/ui_builder.
