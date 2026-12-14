@@ -1,6 +1,24 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-14 (SG04LP3 read-only profile + block cold cadence; not built)
+Last updated: 2026-12-14 (v2 branch, Stage 1: vendored GyverHub + TLS patch; build+tests green)
+
+## v2.0 architecture (approved 2026-12-14)
+
+- Branch `v2` from main. Clean break: PortalPage.h, /api/*, hand-written JSON status, old `deye/<id>/*` topics and HA Discovery are removed in later stages.
+- Layers: engine (Solarman V5 / DeyeProtocol / scanner / discovery / supervisor, unchanged) -> adapter (cached telemetry, sendUpdate/sendGet, PairsFile) -> GyverHub (UI builder, MQTT/HTTP+WS) -> client (phone/PWA primary).
+- Settings: full migration to PairsFile (LittleFS), bound to widgets; ConfigManager removed later.
+- Cloud: vendored `HubMQTT` patched with `configSecure(host,port,login,pass,mode,clientId)`: mode 0 WiFiClient/TCP, mode 1 WiFiClientSecure setInsecure, mode 2 loadCACert("/ca.pem") from LittleFS; `state()` + `lastError()` decode PubSubClient codes; fixed ClientID from settings. Public-broker preset generates a random prefix; local portal protected by setPIN.
+- QR = devLink() (`id/prefix/ip/http_port`, no password); settings import/export = GyverHub-config-export.json.
+- Partitioning: `min_spiffs.csv` (2 OTA slots 0x1E0000 each, LittleFS 0x20000), littlefs filesystem, PSRAM enabled. NOTE: LittleFS 128 KB is tight for PairsFile + /ca.pem + logs — revisit if needed.
+
+## Stage 1 completed — 2026-12-14
+
+- Vendored GyverHub snapshot (archived repo, commit as of 2026-12-14) into `firmware/lib/GyverHub/src` with library.properties; restructured into `src/`.
+- Patched `lib/GyverHub/src/esp/sync/mqtt.h`: configSecure(), TLS modes 0/1/2, loadCA() using WiFiClientSecure::loadCACert(Stream&,size_t), fixed clientId, state()/lastError() decoding.
+- Added `firmware/src/v2_skeleton.cpp`: GyverHub instance, PairsFile, six-tab build() shell, v2Request() read_only gate and v2Setup/v2Loop (not wired into main.cpp yet — v1 firmware still active).
+- platformio.ini: partitions = min_spiffs.csv, littlefs FS, GyverHub deps (StringUtils, Pairs, GSON, WebSockets).
+- Build `pio run -e esp32-s3-supermini`: SUCCESS, Flash 84.4% (1,660,157 / 1,966,080), RAM 1.6% (132,160 B). Host tests: all passed.
+- Not validated on hardware; v2 runtime not active until later stages wire v2Setup/v2Loop and remove old web/API.
 
 ## Latest firmware work — 2026-12-14: SG04LP3 read-only profile + block cold cadence
 
