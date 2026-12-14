@@ -18,6 +18,7 @@
 #include "diag/RegisterScanner.h"
 #include "diag/RuntimeStats.h"
 #include "web/NativePortal.h"
+#include "network/CloudMqtt.h"
 
 PairsFile cfg(&LittleFS, "/deye_v2.cfg", 3000);
 SettingsV2 settings;
@@ -25,7 +26,8 @@ TransportManager transport(settings);
 DeyeProtocol* deyeProtocol = nullptr;
 extern RegisterScanner registerScanner;
 FallbackAp fallbackAp(settings);
-NativePortal portal(settings, cfg, fallbackAp);
+CloudMqtt cloudMqtt(settings);
+NativePortal portal(settings, cfg, fallbackAp, cloudMqtt);
 
 SemaphoreHandle_t transportMutex = nullptr;
 TaskHandle_t pollerTaskHandle = nullptr;
@@ -90,6 +92,7 @@ void setup() {
   fallbackAp.begin();
   fallbackAp.start();
 
+  cloudMqtt.begin();
   Serial.println("setup[3]: starting native Portal");
   portal.begin();
 
@@ -114,6 +117,7 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   portal.loop();
+  cloudMqtt.loop();
   cfg.tick();
   fallbackAp.loop();
   vTaskDelay(pdMS_TO_TICKS(5));
