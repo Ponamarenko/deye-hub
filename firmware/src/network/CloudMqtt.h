@@ -11,7 +11,7 @@ class CloudMqtt {
   void begin();
   void loop();
   void requestReconnect();
-  bool connected() const;
+  bool connected();
   String lastError() const;
   String deviceId() const;
 
