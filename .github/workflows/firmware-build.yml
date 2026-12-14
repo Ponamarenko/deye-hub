@@ -48,33 +48,31 @@ jobs:
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
-      - name: Validate v2 UI structure
+      - name: Validate native Portal v2 and GyverHub removal
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
-          ui = Path("firmware/src/v2/ui_builder.cpp").read_text(encoding="utf-8")
-          mqtt_h = Path("firmware/lib/GyverHub/src/esp/sync/mqtt.h").read_text(encoding="utf-8")
-          assert 'b.Menu("Обзор;Диагностика;Инвертор;Подключение;Серверы;Безопасность")' in ui
-          assert 'case 0:' in ui and 'b.Title_("wifi_title"' in ui
-          assert ui.index('b.Title_("wifi_title"') < ui.index('case 1: {  // Диагностика')
-          for token in ('b.Button_("wifi_scan")', 'b.Select_("wifi_network"', 'b.Input_("wifi_ssid"', 'b.Pass_("wifi_pass"', 'b.Button_("wifi_connect")'):
-              assert token in ui, token
-          assert ui.count('b.Input_("hub_prefix"') == 1
-          assert ui.count('b.Switch_("read_only"') == 1
-          assert 'b.QR_("devlink_qr"' in ui
-          assert 'hub.mqtt.configSecure' in Path("firmware/src/main.cpp").read_text(encoding="utf-8")
-          for token in ("configSecure", "setInsecure", "loadCACert", "decodeMqttState"):
-              assert token in mqtt_h, token
-          for gone in ("firmware/src/web/PortalPage.h", "firmware/src/web/WebServer.cpp",
-                       "firmware/src/config/ConfigManager.h", "firmware/src/link/LinkAuth.cpp",
-                       "firmware/src/ota/OtaClient.cpp", "firmware/src/net/IngestClient.cpp",
-                       "firmware/src/network/NetworkManager.cpp"):
-              assert not Path(gone).exists(), gone
-          names = re.findall(r'\bb\.\w+?\("([^"]+)"', ui)
-          named = [n for n in names if n]
-          assert len(named) == len(set(named)), "Duplicate named widgets in ui_builder.cpp"
-          print("v2 UI structure, TLS patch and legacy removal verified.")
+          main = Path("firmware/src/main.cpp").read_text(encoding="utf-8")
+          tasks = Path("firmware/src/main_tasks.cpp").read_text(encoding="utf-8")
+          pio = Path("firmware/platformio.ini").read_text(encoding="utf-8")
+          portal = Path("firmware/src/web/NativePortal.cpp").read_text(encoding="utf-8")
+          page = Path("firmware/src/web/PortalPage.h").read_text(encoding="utf-8")
+          assert '#include "web/NativePortal.h"' in main
+          assert "portal.begin();" in main and "portal.loop();" in main and "cloudMqtt.loop();" in main
+          assert "native HTTP server started on port 80" in portal
+          for route in ("/api/status", "/api/wifi/scan", "/api/wifi/config",
+                        "/api/inverter/config", "/api/cloud/config", "/api/cloud/ca", "/api/security/pin"):
+              assert route in portal, route
+          for feature in ("Обзор", "Wi", "Инвертор", "Cloud", "Диагностика", "Безопасность"):
+              assert feature in page, feature
+          for source in (main, tasks, pio, Path("firmware/src/v2/ui_builder.cpp").read_text(),
+                         Path("firmware/src/v2/devlink.cpp").read_text()):
+              assert "GyverHub" not in source and "hub.begin" not in source
+          assert "GH_INCLUDE_PORTAL" not in pio
+          assert "gyverlibs/Pairs" in pio
+          cloud = Path("firmware/src/network/CloudMqtt.cpp").read_text(encoding="utf-8")
+          assert "loadCACert" in cloud and "setInsecure" in cloud and "publish" in cloud
+          print("Native Portal routes and firmware entrypoint verified; GyverHub references removed from active build.")
           PY
       - name: Run auto configuration g++ tests
         run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_autoconfig.cpp -o /tmp/test_autoconfig && /tmp/test_autoconfig
