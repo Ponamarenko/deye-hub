@@ -1,7 +1,7 @@
 # Deye Hub — прошивка ESP32-S3 SuperMini по USB
 
-Файлы релиза: `bootloader.bin`, `partitions.bin`, `firmware.bin`, `SHA256SUMS.txt`.
-Файла `spiffs.bin` в релизе нет: LittleFS создаётся прошивкой при первом запуске.
+Файлы релиза: `firmware.bin`, `SHA256SUMS.txt`, `USB_RECOVERY.zip`.
+Архив `USB_RECOVERY.zip` содержит `bootloader.bin`, `partitions.bin`, `firmware.bin` и внутренний `SHA256SUMS.txt`. Загрузчик в архиве автоматически исправлен на DIO / 40 МГц и проверяется в GitHub Actions. Таблица разделов собирается из существующего `firmware/min_spiffs.csv` без изменения разметки. Файла `spiffs.bin` нет: LittleFS создаётся прошивкой при первом запуске.
 
 ## Таблица разделов
 

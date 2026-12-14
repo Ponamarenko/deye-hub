@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and publish (for example v1.4.3-firmware)"
+        description: "Release tag to build and publish (for example v2.0.6-firmware)"
         required: true
         type: string
 
@@ -41,25 +41,48 @@ jobs:
           test -f "$SDKCONFIG"
           grep -qx 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' "$SDKCONFIG"
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
-      - name: Prepare OTA asset and checksum
+      - name: Prepare OTA and USB recovery assets
         run: |
-          mkdir -p release
-          cp firmware/.pio/build/esp32-s3-supermini/firmware.bin release/firmware.bin
+          set -euo pipefail
+          BUILD_DIR="firmware/.pio/build/esp32-s3-supermini"
+          test -s "$BUILD_DIR/firmware.bin"
+          test -s "$BUILD_DIR/bootloader.bin"
+          test -s "$BUILD_DIR/partitions.bin"
+          test -s "tools/patch_bootloader.py"
+
+          mkdir -p release/usb-recovery
+          cp "$BUILD_DIR/firmware.bin" release/firmware.bin
+          cp "$BUILD_DIR/bootloader.bin" release/usb-recovery/bootloader.bin
+          cp "$BUILD_DIR/partitions.bin" release/usb-recovery/partitions.bin
+          cp "$BUILD_DIR/firmware.bin" release/usb-recovery/firmware.bin
+
+          python tools/patch_bootloader.py release/usb-recovery/bootloader.bin
+
+          python - <<'PY'
+          from pathlib import Path
+          import struct
+
+          boot = Path("release/usb-recovery/bootloader.bin").read_bytes()
+          app = Path("release/usb-recovery/firmware.bin").read_bytes()
+          part = Path("release/usb-recovery/partitions.bin").read_bytes()
+
+          assert boot[0] == 0xE9, "bootloader image magic invalid"
+          assert boot[2] == 0x02, f"bootloader flash mode is not DIO: 0x{boot[2]:02x}"
+          assert (boot[3] & 0x0F) == 0x00, f"bootloader flash frequency is not 40MHz: 0x{boot[3]:02x}"
+          assert app[0] == 0xE9, "application image magic invalid"
+          assert len(app) < 0x1D0000, "application does not fit OTA app slot"
+          assert len(part) > 0, "partition table is empty"
+          print(f"USB recovery validated: bootloader={len(boot)} app={len(app)} partitions={len(part)}")
+          PY
+
+          (
+            cd release/usb-recovery
+            sha256sum bootloader.bin partitions.bin firmware.bin > SHA256SUMS.txt
+            zip -q -r ../USB_RECOVERY.zip bootloader.bin partitions.bin firmware.bin SHA256SUMS.txt
+          )
           cd release
-          sha256sum firmware.bin > SHA256SUMS.txt
-      - name: Sync root firmware.bin to main
-        run: |
-          cp release/firmware.bin firmware.bin
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add firmware.bin
-          if git diff --cached --quiet; then
-            echo "Root firmware.bin is already current."
-          else
-            git commit -m "Sync root firmware.bin for ${RELEASE_TAG}"
-            git push origin HEAD:main
-          fi
-      - name: Publish OTA firmware
+          sha256sum firmware.bin USB_RECOVERY.zip > SHA256SUMS.txt
+      - name: Publish OTA and USB recovery files
         uses: softprops/action-gh-release@v2
         with:
           name: "Deye Hub ${{ env.RELEASE_TAG }}"
@@ -70,3 +93,4 @@ jobs:
           files: |
             release/firmware.bin
             release/SHA256SUMS.txt
+            release/USB_RECOVERY.zip
