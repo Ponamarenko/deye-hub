@@ -247,8 +247,8 @@ void NativePortal::handleSecurityPin() {
     StaticJsonDocument<128> err; err["error"] = "invalid_json"; sendJson(400, err); return;
   }
   String pin = req["pin"] | "";
-  if (pin.length() && (pin.length() < 4 || pin.length() > 10)) {
-    StaticJsonDocument<128> err; err["error"] = "pin_must_be_4_to_10_digits"; sendJson(400, err); return;
+  if (pin.length() && (pin.length() < 4 || pin.length() > 10 || pin.toInt() <= 1000)) {
+    StaticJsonDocument<128> err; err["error"] = "pin_must_be_4_to_10_digits_and_greater_than_1000"; sendJson(400, err); return;
   }
   for (size_t i = 0; i < pin.length(); ++i) if (!isDigit(pin[i])) {
     StaticJsonDocument<128> err; err["error"] = "pin_must_be_numeric"; sendJson(400, err); return;
@@ -260,7 +260,7 @@ void NativePortal::handleSecurityPin() {
 
 void NativePortal::handleLogs() {
   if (!authenticate()) return;
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<4096> doc;
   doc["logs_json"] = RuntimeStats::getLogJson();
   sendJson(200, doc);
 }
