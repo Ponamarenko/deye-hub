@@ -103,9 +103,9 @@ jobs:
           ESPT=$(ls ~/.platformio/packages/tool-esptoolpy*/esptool.py 2>/dev/null | sort | tail -1)
           test -n "$ESPT"
           python3 "$ESPT" --chip esp32s3 merge_bin -o release/firmware-merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 release/bootloader.bin 0x8000 release/partitions.bin 0x10000 release/firmware.bin
-          python3 -c "m=open('release/firmware-merged.bin','rb').read(); f=open('release/firmware.bin','rb').read(); assert m[0x10000:0x10000+len(f)]==f, 'app segment mismatch in merged image'; assert b'setup[1]' in f, 'setup markers missing in firmware.bin'; assert b'2.0.0' in f, 'version string missing'; print('merged/app consistency OK')"
+          python3 -c "m=open('release/firmware-merged.bin','rb').read(); f=open('release/firmware.bin','rb').read(); assert m[0x10000:0x10000+len(f)]==f, 'app segment mismatch in merged image'; assert b'setup[1]' in f, 'setup markers missing in firmware.bin'; assert b'2.0.3' in f, 'version string missing'; print('merged/app consistency OK')"
           (cd release && sha256sum firmware.bin bootloader.bin partitions.bin firmware-merged.bin > SHA256SUMS.txt)
-          NOTES="Automated v2 prerelease from branch v2 (commit ${{ github.sha }}). Not a stable main release. Flash merged image: esptool write-flash 0x0 firmware-merged.bin (dio, 40MHz, 4MB), or separate files at 0x0 bootloader.bin / 0x8000 partitions.bin / 0x10000 firmware.bin. App offset 0x10000 matches min_spiffs.csv."
+          NOTES="Deye Hub v2.0.3 recovery package from branch v2 (commit ${{ github.sha }}). For full recovery after erase_flash, flash firmware-merged.bin at 0x0 with --flash-mode dio --flash-freq 40m --flash-size 4MB. Do NOT flash firmware.bin alone after erase_flash: it is only the application image. Alternative: bootloader.bin at 0x0, partitions.bin at 0x8000, firmware.bin at 0x10000. App offset 0x10000 is the actual min_spiffs.csv layout used by this build; firmware/partitions.csv is not selected by PlatformIO."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/firmware.bin release/bootloader.bin release/partitions.bin release/firmware-merged.bin release/SHA256SUMS.txt --clobber
           else
