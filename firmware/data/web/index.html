@@ -1270,7 +1270,7 @@ async function pollScan() {
     if (d.running && !scanPoll) scanPoll = setInterval(pollScan, 1500);
     if (!d.running && scanPoll) { clearInterval(scanPoll); scanPoll = null; }
     if (!d.running) loadRegReport();
-  } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
+  } catch (e) { setText('scan-progress', 'Ошибка: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна, обновится автоматически' : e.message)); }
 }
 async function startScan() {
   $('scan-start').disabled = true; $('scan-stop').disabled = false;
@@ -1367,7 +1367,7 @@ async function loadDiscover() {
       }).join('') + '</div>';
     }
     setText('disc-status', d.last_error ? 'Последняя ошибка: ' + d.last_error : '');
-  } catch (e) { setText('disc-status', 'Ошибка статуса: ' + e.message); }
+  } catch (e) { setText('disc-status', 'Ошибка статуса: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна (идёт поиск), обновится автоматически' : e.message)); }
 }
 async function applyCandidate(ip, sn) {
   const fd = new URLSearchParams(); fd.set('inverter_ip', ip); fd.set('inverter_sn', sn || '0'); fd.set('full_config', '1');

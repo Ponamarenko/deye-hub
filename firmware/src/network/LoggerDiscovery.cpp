@@ -142,20 +142,20 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
       String ips=autoconfig::formatIPv4(hip).c_str();
       if(std::find(found.begin(),found.end(),ips)==found.end()) hostsX.push_back(hip);
     }
-    const uint32_t budgetX = (extraPort==502) ? 45000 : 30000;
+    const uint32_t budgetX = (extraPort==502) ? 30000 : 20000;
     const uint32_t startX=millis();
     int batchX=6; size_t nextX=0;
     while(nextX<hostsX.size() && millis()-startX<budgetX && !(cancel&&*cancel)) {
-      Pending pending[6]; int n=0;
+      Pending pending[6]; int n=0; bool pressureSeen=false;
       while(n<batchX && nextX<hostsX.size()) {
         const uint32_t hip=hostsX[nextX]; ++nextX;
         int err=0; bool socketFailure=false;
         int fd=startConnect(hip,extraPort,err,socketFailure);
-        if(fd<0){ if(diag&&(socketFailure||pressureError(err)))diag->socketErrors++; if(pressureError(err)) batchX=autoconfig::nextScanBatchAfterPressure(batchX); continue; }
+        if(fd<0){ if(diag&&(socketFailure||pressureError(err)))diag->socketErrors++; if(pressureError(err)){ batchX=autoconfig::nextScanBatchAfterPressure(batchX); pressureSeen=true; } continue; }
         pending[n].fd=fd; pending[n].ip=hip; ++n;
       }
       if(n==0){ esp_task_wdt_reset(); vTaskDelay(1); continue; }
-      const uint32_t batchDeadline=millis()+600;
+      const uint32_t batchDeadline=millis()+500;
       bool done[6]={false,false,false,false,false,false};
       int unresolved=n;
       while(unresolved>0 && millis()<batchDeadline){
@@ -170,7 +170,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
           if(done[i] || !FD_ISSET(pending[i].fd,&writable)) continue;
           int err=0; bool ok=connectOk(pending[i].fd,err);
           done[i]=true; unresolved--;
-          if(ok) {
+          if(ok && found.size()<40) {
             String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
             if(diag){ if(extraPort==502) diag->open502.push_back(ip); else diag->open80.push_back(ip); }
             Serial.printf("AutoConfig stage=tcp_candidate ip=%s port=%u\n",ip.c_str(),(unsigned)extraPort);
@@ -178,7 +178,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
         }
       }
       closeBatch(pending,n);
-      esp_task_wdt_reset();vTaskDelay(1);
+      esp_task_wdt_reset();vTaskDelay(pdMS_TO_TICKS(pressureSeen?200:1));
     }
   }
   if(found.empty() && !(cancel&&*cancel)) {
@@ -314,7 +314,7 @@ String httpGetStatusPage(const String& ip, const String& path, const String& use
   req += "\r\n";
   c.print(req);
   String resp;
-  resp.reserve(4096);
+  resp.reserve(16384);  // one allocation up-front: no realloc churn/fragmentation
   const uint32_t start = millis();
   while (millis() - start < 3000 && resp.length() < 16384) {
     if (c.available() > 0) resp += (char)c.read();
@@ -355,8 +355,10 @@ bool parseQuotedField(const String& body, const char* key, String& out) {
   return out.length() > 0;
 }
 
-bool fetchHttpIdentity(const String& ip, Result& out, const String& user, const String& pass) {
+bool fetchHttpIdentity(const String& ip, Result& out, const String& user, const String& pass, uint32_t budgetMs) {
   out.error = "";
+  const uint32_t started = millis();
+  auto overBudget = [&]() { return millis() - started > budgetMs; };
   struct Cred { String u; String p; };
   std::vector<Cred> creds;
   if (user.length() > 0) creds.push_back({user, pass});
@@ -365,14 +367,16 @@ bool fetchHttpIdentity(const String& ip, Result& out, const String& user, const 
   bool saw401 = false;
   bool saw200 = false;
   for (const char* path : paths) {
+    if (overBudget()) break;
     int status = 0;
     String resp = httpGetStatusPage(ip, path, "", "", status);
-    if (status == 0) resp = httpGetStatusPage(ip, path, "", "", status);  // one retry on transport failure
-    if (status == 401) saw401 = true;
-    if (status != 200) {
+    if (status == 0 && !overBudget()) resp = httpGetStatusPage(ip, path, "", "", status);  // one retry on transport failure
+    if (status == 401) {
+      saw401 = true;
       for (const Cred& cr : creds) {
+        if (overBudget()) break;
         resp = httpGetStatusPage(ip, path, cr.u, cr.p, status);
-        if (status == 0) resp = httpGetStatusPage(ip, path, cr.u, cr.p, status);
+        if (status == 0 && !overBudget()) resp = httpGetStatusPage(ip, path, cr.u, cr.p, status);
         if (status == 200) break;
         if (status == 401) saw401 = true;
       }
@@ -395,7 +399,7 @@ bool fetchHttpIdentity(const String& ip, Result& out, const String& user, const 
     Serial.printf("AutoConfig: http identity ip=%s sn=%u inverter_serial=%s\n", ip.c_str(), (unsigned)sn, out.inverterSerial.c_str());
     return true;
   }
-  out.error = saw401 ? "http_401" : (saw200 ? "bad_sn" : "http_unavailable");
+  out.error = (overBudget() && !saw200) ? "http_timeout" : (saw401 ? "http_401" : (saw200 ? "bad_sn" : "http_unavailable"));
   return false;
 }
 

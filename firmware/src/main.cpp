@@ -695,7 +695,7 @@ String loggerAutoConfigStatusJson(){
   String out;serializeJson(doc,out);return out;
 }
 void autoConfigTask(void* pvParameters){
-  (void)pvParameters;DiscoveryGate::begin(120000);vTaskDelay(pdMS_TO_TICKS(250));
+  (void)pvParameters;DiscoveryGate::begin(300000);vTaskDelay(pdMS_TO_TICKS(250));
   const bool locked=transportMutex&&xSemaphoreTake(transportMutex,pdMS_TO_TICKS(20000))==pdTRUE;
   if(!locked){
     if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
@@ -749,6 +749,7 @@ void autoConfigTask(void* pvParameters){
     xSemaphoreGive(autoConfigMutex);
     bool configured=false;bool verifiedNoChange=false;String lastReason="V5/Modbus identity check failed";
     const uint32_t verifyStartMs=millis();
+    int httpAttempts=0;
     for(const String& ip:candidates){
       if(millis()-verifyStartMs>90000UL){ lastReason="Верификация кандидатов превысила 90 секунд"; break; }
       DiscoveryGate::begin(120000);
@@ -759,10 +760,12 @@ void autoConfigTask(void* pvParameters){
       String httpInverterSerial;
       bool candPort80=false; bool candTcp8899=false; String candTcp;
       for(const auto& d:autoConfigCandidateDiagnostics) if(d.ip==ip){ candPort80=d.port80; candTcp8899=(d.port==8899); candTcp=d.tcp; }
-      if(probeSn==0 || candPort80){
+      const bool wantHttp = (probeSn==0 || candTcp=="tcp80") && httpAttempts<6;
+      if(wantHttp){
+        httpAttempts++;
         LoggerDiscovery::Result hr;
         const Config cfgNow=config.get();
-        if(LoggerDiscovery::fetchHttpIdentity(ip,hr,cfgNow.logger_http_user,cfgNow.logger_http_pass)){
+        if(LoggerDiscovery::fetchHttpIdentity(ip,hr,cfgNow.logger_http_user,cfgNow.logger_http_pass,8000)){
           if(probeSn==0) probeSn=hr.sn;
           httpInverterSerial=hr.inverterSerial;
           for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.mac=hr.mac;d.inverterSerial=hr.inverterSerial;}

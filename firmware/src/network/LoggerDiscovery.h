@@ -47,7 +47,7 @@ Result discover(uint32_t timeoutMs=20000,const String& knownIp=String());
 ProbeResult probe(const String& ip,uint16_t port=8899,uint32_t timeoutMs=400);
 // HTTP identity of the logger itself (/status.html cover_mid/webdata_sn).
 // Fills out.sn/out.inverterSerial; returns true only with a valid numeric SN.
-bool fetchHttpIdentity(const String& ip, Result& out, const String& user=String("admin"), const String& pass=String("admin"));
+bool fetchHttpIdentity(const String& ip, Result& out, const String& user=String("admin"), const String& pass=String("admin"), uint32_t budgetMs=12000);
 // Raw Modbus TCP verification read: FC03 slave 1, registers 3..7 ->
 // inverter serial (ASCII, high byte first, trailing NUL/space trimmed).
 // Short-lived probe connection used only inside the discovery verify loop
