@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: constructor step 2 — Шлюз and Сеть menus (v1.5.0)
+
+- Owner specified the next constructor step: groups «2. ШЛЮЗ (Настройки моста)» (Поиск и адрес логгера; Связь с Deye) and «3. СЕТЬ (Настройки моста)» (Wi-Fi/AP; MQTT) above the existing «4. СИСТЕМА». Sidebar groups are now generic (`toggleGroup('link'|'net'|'sys')`, `.submenu` class); 7 subpages total.
+- Reused the combined-portal (v1-portal) bridge field ids and save flows, adapted to split forms: `loadDeviceConfig` (generic cfg_ fill from `/api/config`, password placeholder from `wifi_password_set`), generic `saveDeviceConfig(event)` posting present fields + `full_config=1` to `/save?format=json` (unchecked `inverter_auto` means false — verified in handleSave), `waitBack()` without the deleted settings loader, `scanWifi()`.
+- New logger-search UI on real endpoints: manual IP/SN + auto-search toggle, `POST /api/discover` (optional `logger_sn`), polling `GET /api/discover/all` (state/result/scanned, candidates `{ip,tcp,v5,error,sn,inverter_serial}`), per-candidate «Применить» saving ip+sn via the same full_config path, cancel via `POST /api/discover/cancel`. Polling runs only while the search page is open (`discoverTimer` in switchTab).
+- Wi-Fi page adds AP card from `GET /api/ap` (`active/ssid/ip/allowed/sta_connected/failures`) + `POST /api/ap/recover` (10-minute window). AP on/off toggles deliberately omitted: handleSave only ever sets `ap_always_on`/`fallback_ap` true when present (`hasArg`→true), so a UI toggle could not turn them off without a backend change.
+- MQTT page restores `loadCloud`/`saveCloudConfig` (`/api/cloud/config`, `/cloud/save` incl. CA PEM/clear flags); topic list now also refreshes from `mqtt_client_id`. No JSON/Raw format setting exists in backend config — omitted rather than faked.
+- CI tabs superset updated (workflow + regression). Version 1.5.0. Status: local build/tests recorded after publishing; hardware validation owner-only.
+
 ## Latest firmware work — 2026-12-15: constructor step 1 repairs — uptime, partition badge, /api/system, live log (v1.4.54)
 
 - Owner hardware report on 1.4.53: uptime stuck at «—», «Плата и память» showed Ошибка/Загрузка…, «Живой лог» empty. Causes found in code: portal read `uptime_sec` while `/status` sends `uptime` (seconds); `/api/system` built pretty JSON in a 3072-byte document (board+storage+partitions overflow → truncated invalid JSON → browser parse error); the log ring buffer was fed only on poller failures (`main.cpp` `Poller fail` was the sole `noteLog` caller besides stats setters), so it was effectively empty.
