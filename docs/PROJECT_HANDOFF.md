@@ -1,6 +1,15 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
+Last updated: 2026-12-15 (fork/esp32-portal: portal UI polish, v1.5.4)
+
+## Latest firmware work — 2026-12-15: portal UI polish — forms, live log, QR, save parsing (v1.5.4)
+
+- Owner hardware screenshots on v1.5.3, root causes fixed: (1) inputs without a `type` attribute (IP/SN/login/SSID/…) rendered white because the CSS selector only matched `input[type=…]` — selector now covers every non-checkbox/radio/file input, plus `color-scheme: dark` and a dark `input[type=file]` rule; (2) save showed `Unexpected token 'O', "OK" is not valid JSON` — `saveDeviceConfig` called `r.json()` unguarded, now all three `/save` callers (forms, config import, apply-candidate) go through a lenient `postSave()` (text body, JSON if parseable, HTTP status decides otherwise).
+- Layout per owner spec: Manual Logger in 2 columns (left IP→SN, right web login→password) and Deye Link in 3 columns (protocol→model | RS-485 speed→Slave ID | poll interval→timeout) via explicit grid placement (single-column stack on mobile); «Холодный блок» and «Масштаб мощности» removed from the form — backend preserves their stored values because `handleSave` only overwrites sent args, and JSON import still accepts the keys. Wi-Fi form is single-column with hints under each field.
+- «Плата и память» card removed entirely (`sys-body`/`sys-state`/`loadSystemInfo` and the `switchTab` call); export/import-config and the `/status` link moved into the OTA card. Backend `/api/system` endpoint kept.
+- Live log: console 240→520 px, pause/resume button, auto-scroll toggle, line counter; ring buffer 64→256 lines (`RuntimeStats`, `uint16_t` head/count); poller heartbeat `noteLog` once per minute (`cycle/dt/blocks/partial/transport`) so the log is useful while healthy, not only on failures.
+- QR: 236 px square box, 208 px QR inside with 14 px white padding and pixelated scaling (was 150 px in a 150 px box with 8 px padding, overflowing the square).
+- Version 1.5.4. Local checks PASS: PlatformIO ESP32-S3 build, host tests (`firmware/test/host/run.sh`), autoconfig g++ test, portal JS syntax + structure/ID-ref checks, `portal_security_regression.py`. GitHub PR #46 CI + release publishing recorded in a follow-up handoff update once checksums are verified. Hardware validation owner-only (OTA from 1.5.3, same partition layout): screenshots of Manual Logger / Deye Link / Wi-Fi / Live Log / QR / Service pages requested.
 
 ## Latest firmware work — 2026-12-15: logger SN from its web page (owner TZ section 2, v1.5.3)
 

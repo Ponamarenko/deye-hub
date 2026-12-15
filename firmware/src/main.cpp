@@ -390,6 +390,7 @@ void pollerTask(void* pvParameters) {
   uint32_t pollCycle = 0;
   uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
+  uint32_t lastHeartbeatMs = 0;
   pollerTaskStarted = true;
   bool identified = false;
   bool pollWasOk = false;  // for one log line on fail->ok transitions
@@ -510,6 +511,11 @@ void pollerTask(void* pvParameters) {
                                    transport.getTransport() ? transport.getTransport()->getLastError() : "");
         RuntimeStats::noteTransportSerial(
             transport.getTransport() ? transport.getTransport()->getSerial() : 0);
+        if (ok && millis() - lastHeartbeatMs >= 60000) {
+          lastHeartbeatMs = millis();
+          String _l = "Poller heartbeat OK cycle=" + String(pollCycle) + " dt=" + String(cycleMs) + "ms blocks=" + String(deyeProtocol->getLastBlocksOk()) + "/" + String(deyeProtocol->getLastBlocksTotal()) + " partial=" + String(deyeProtocol->getLastPartial() ? 1 : 0) + " " + String(transport.getTransportName());
+          RuntimeStats::noteLog(_l.c_str());
+        }
 
         if (ok) {
           // A valid telemetry cycle proves the logger path is healthy; reset

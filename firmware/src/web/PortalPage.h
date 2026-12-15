@@ -13,6 +13,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
 <title>Deye Hub</title>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0f172a; --sidebar: #111827; --card: #1e293b; --card-alt: #162032;
     --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
     --accent-hover: #2563eb; --green: #10b981; --yellow: #f59e0b; --red: #ef4444;
@@ -67,12 +68,17 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   @keyframes dash { to { stroke-dashoffset: -14; } }
   @keyframes dashRev { to { stroke-dashoffset: 14; } }
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .form-grid.cols-1 { grid-template-columns: 1fr; }
+  .form-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .form-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .fg .hint { font-size: .78rem; color: var(--muted); margin-top: 4px; line-height: 1.35; }
   .fg { margin-bottom: 12px; }
   .fg label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; }
-  input[type="text"], input[type="number"], input[type="password"], input[type="time"], select, textarea {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
     width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
     background: var(--bg); color: var(--text); font-size: .9rem; outline: none;
   }
+  input[type="file"] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: .9rem; outline: none; }
   textarea { min-height: 110px; font: 12px Consolas, monospace; resize: vertical; }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .btn { background: var(--accent); color: #fff; border: none; padding: 9px 16px; border-radius: 6px; font-size: .88rem; font-weight: 500; cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px; }
@@ -98,12 +104,13 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
   .f-btn { background: var(--bg); border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: .78rem; }
   .f-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .console { background: #070b14; border: 1px solid var(--border); border-radius: 6px; padding: 10px; height: 240px; overflow-y: auto; font-family: Consolas, monospace; font-size: .8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .console { background: #070b14; border: 1px solid var(--border); border-radius: 6px; padding: 10px; height: 520px; max-height: 72vh; overflow-y: auto; font-family: Consolas, monospace; font-size: .8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   .log-ERR { color: #f87171; } .log-WARN { color: #fbbf24; } .log-INFO { color: #34d399; } .log-OK { color: #38bdf8; }
   .progress-wrap { width: 100%; height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; margin-top: 10px; border: 1px solid var(--border); display: none; }
   .progress-bar { height: 100%; width: 0%; background: var(--green); transition: width .2s; }
   .qr-box { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
-  #qr-canvas { background: #fff; padding: 8px; border-radius: 8px; width: 150px; height: 150px; display: none; }
+  #qr-canvas { background: #fff; padding: 14px; border-radius: 8px; width: 236px; height: 236px; display: none; flex: 0 0 auto; }
+  #qr-canvas img, #qr-canvas canvas { width: 100% !important; height: 100% !important; display: block; image-rendering: pixelated; }
   .topic-list { font-family: Consolas, monospace; font-size: .8rem; color: var(--muted); background: var(--bg); padding: 10px; border-radius: 6px; border: 1px solid var(--border); flex: 1; min-width: 220px; white-space: pre-wrap; }
   .pill { display: inline-block; font-size: .75rem; padding: 4px 9px; border-radius: 99px; background: var(--card-alt); border: 1px solid var(--border); color: var(--muted); }
   .pill.ok { color: var(--green); border-color: #1b5e4a; } .pill.warn { color: var(--yellow); border-color: #6b4e15; } .pill.bad { color: var(--red); border-color: #6b2229; }
@@ -122,6 +129,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     .menu-toggle { display: block; }
     .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 90; }
     .content { padding: 14px; }
+    .form-grid.cols-2, .form-grid.cols-3 { grid-template-columns: 1fr; }
+    .form-grid.cols-2 > .fg, .form-grid.cols-3 > .fg { grid-column: auto !important; grid-row: auto !important; }
   }
 </style>
 </head>
@@ -186,11 +195,11 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <div class="card">
         <div class="card-hdr"><span>Ручной ввод адреса логгера</span></div>
         <form id="formLinkManual" onsubmit="return saveDeviceConfig(event)">
-          <div class="form-grid">
-            <div class="fg"><label>IP адрес логгера</label><input id="cfg_inverter_ip" name="inverter_ip" inputmode="decimal" placeholder="192.168.1.50"></div>
-            <div class="fg"><label>Serial Number логгера</label><input id="cfg_inverter_sn" name="inverter_sn" inputmode="numeric" placeholder="0 = авто"></div>
-            <div class="fg"><label>Логин веб-страницы логгера</label><input id="cfg_logger_http_user" name="logger_http_user" placeholder="admin"></div>
-            <div class="fg"><label>Пароль веб-страницы логгера (пусто = не менять)</label><input id="cfg_logger_http_pass" name="logger_http_pass" type="password" autocomplete="new-password" placeholder="••••••••"></div>
+          <div class="form-grid cols-2">
+            <div class="fg" style="grid-column:1;grid-row:1"><label>IP адрес логгера</label><input id="cfg_inverter_ip" name="inverter_ip" type="text" inputmode="decimal" placeholder="192.168.1.50"></div>
+            <div class="fg" style="grid-column:1;grid-row:2"><label>Serial Number логгера</label><input id="cfg_inverter_sn" name="inverter_sn" type="text" inputmode="numeric" placeholder="0 = авто"></div>
+            <div class="fg" style="grid-column:2;grid-row:1"><label>Логин веб-страницы логгера</label><input id="cfg_logger_http_user" name="logger_http_user" type="text" autocomplete="off" placeholder="admin"></div>
+            <div class="fg" style="grid-column:2;grid-row:2"><label>Пароль веб-страницы логгера (пусто = не менять)</label><input id="cfg_logger_http_pass" name="logger_http_pass" type="password" autocomplete="new-password" placeholder="••••••••"></div>
           </div>
           <div class="row-between">
             <span>Искать логгер автоматически при старте<br><small style="color:var(--muted)">поиск IP и серийных номеров логгера и инвертора в локальной сети</small></span>
@@ -222,14 +231,14 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <form id="formLinkDeye" onsubmit="return saveDeviceConfig(event)">
         <div class="card">
           <div class="card-hdr">Связь с Deye (транспорт)</div>
-          <div class="form-grid">
-            <div class="fg"><label>Протокол подключения</label>
+          <div class="form-grid cols-3">
+            <div class="fg" style="grid-column:1;grid-row:1"><label>Протокол подключения</label>
               <select id="cfg_transport_mode" name="transport_mode">
                 <option value="1">Wi-Fi · Solarman V5 (TCP 8899)</option>
                 <option value="2">RS-485 Modbus RTU (UART)</option>
                 <option value="0">BLE · WiBLE</option>
               </select></div>
-            <div class="fg"><label>Модель инвертора</label><select id="cfg_inverter_model" name="inverter_model">
+            <div class="fg" style="grid-column:1;grid-row:2"><label>Модель инвертора</label><select id="cfg_inverter_model" name="inverter_model">
                   <option value="legacy_map">Старая карта регистров (кандидат)</option>
                   <option value="sg02lp1_family">Семейство SG02LP1 (кандидат)</option>
                   <option value="unknown_model">Не выбрана / только идентификация</option>
@@ -248,14 +257,11 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
                   <option value="sg01hp3_am2">SUN-xxK-SG01HP3-AM2</option>
                   <option value="sg02hp3_am3">SUN-xxK-SG02HP3-AM3</option>
                 </select></div>
-            <div class="fg"><label>Скорость RS-485</label>
+            <div class="fg" style="grid-column:2;grid-row:1"><label>Скорость RS-485</label>
               <select id="cfg_rs485_baud" name="rs485_baud"><option value="9600">9600</option><option value="19200">19200</option><option value="115200">115200</option></select></div>
-            <div class="fg"><label>Modbus Slave ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" value="1"></div>
-            <div class="fg"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
-            <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
-            <div class="fg"><label>Холодный блок (0 = авто)</label><input id="cfg_poll_cold_every" name="poll_cold_every" type="number" min="0" max="100" value="0"></div>
-            <div class="fg"><label>Масштаб мощности</label>
-              <select id="cfg_power_scale" name="power_scale"><option value="0">Авто</option><option value="1">x1</option><option value="10">x10</option></select></div>
+            <div class="fg" style="grid-column:2;grid-row:2"><label>Modbus Slave ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" value="1"></div>
+            <div class="fg" style="grid-column:3;grid-row:1"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
+            <div class="fg" style="grid-column:3;grid-row:2"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
           </div>
           <div class="actions" style="margin-top:14px">
             <button class="btn" type="submit">Сохранить настройки и перезагрузить</button>
@@ -271,16 +277,15 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <form id="formNetWifi" onsubmit="return saveDeviceConfig(event)">
         <div class="card">
           <div class="card-hdr">Сеть Wi-Fi и адресация</div>
-          <div class="form-grid">
-            <div class="fg"><label>Wi-Fi SSID (домашняя сеть)</label><input id="cfg_wifi_ssid" name="wifi_ssid" maxlength="32"></div>
-            <div class="fg"><label>Новый пароль Wi-Fi (пусто = не менять)</label><input id="cfg_wifi_password" name="wifi_password" type="password" autocomplete="new-password" placeholder="••••••••"></div>
-            <div class="fg"><label>Имя устройства</label><input id="cfg_hostname" name="hostname" maxlength="32"></div>
-            <div class="fg"><label>Static IP (пусто = DHCP)</label><input id="cfg_static_ip" name="static_ip" placeholder="192.168.1.50"></div>
-            <div class="fg"><label>Шлюз</label><input id="cfg_gateway" name="gateway" placeholder="192.168.1.1"></div>
-            <div class="fg"><label>Маска подсети</label><input id="cfg_subnet" name="subnet" placeholder="255.255.255.0"></div>
-            <div class="fg"><label>DNS</label><input id="cfg_dns1" name="dns1" placeholder="1.1.1.1"></div>
+          <div class="form-grid cols-1">
+            <div class="fg"><label>Wi-Fi SSID</label><input id="cfg_wifi_ssid" name="wifi_ssid" type="text" maxlength="32"><div class="hint">Имя вашей домашней сети Wi-Fi. Кнопка «Найти сеть» ниже поможет выбрать.</div></div>
+            <div class="fg"><label>Новый пароль Wi-Fi</label><input id="cfg_wifi_password" name="wifi_password" type="password" autocomplete="new-password" placeholder="••••••••"><div class="hint">Оставьте пустым, чтобы сохранить текущий пароль. Пароль в браузер не передаётся.</div></div>
+            <div class="fg"><label>Имя устройства</label><input id="cfg_hostname" name="hostname" type="text" maxlength="32"><div class="hint">Имя платы в локальной сети.</div></div>
+            <div class="fg"><label>Static IP</label><input id="cfg_static_ip" name="static_ip" type="text" placeholder="192.168.1.50"><div class="hint">Пусто = DHCP: адрес выдаст роутер.</div></div>
+            <div class="fg"><label>Шлюз</label><input id="cfg_gateway" name="gateway" type="text" placeholder="192.168.1.1"><div class="hint">Основной шлюз. Обычно это адрес роутера.</div></div>
+            <div class="fg"><label>Маска подсети</label><input id="cfg_subnet" name="subnet" type="text" placeholder="255.255.255.0"><div class="hint">Маска подсети, например 255.255.255.0.</div></div>
+            <div class="fg"><label>DNS</label><input id="cfg_dns1" name="dns1" type="text" placeholder="1.1.1.1"><div class="hint">DNS-сервер, например 1.1.1.1. Пусто — значение роутера.</div></div>
           </div>
-          <div class="notice">Если поля IP пустые, плата возьмёт адрес от роутера. Пароль Wi-Fi в браузер не передаётся: оставьте поле пустым, чтобы сохранить текущий.</div>
           <div class="actions" style="margin-top:14px">
             <button class="btn" type="submit">Сохранить Wi-Fi и перезагрузить</button>
             <button class="btn btn-sec" type="button" id="wifiScanBtn" onclick="scanWifi()">Найти сеть</button>
@@ -344,6 +349,9 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         <div class="card-hdr">
           <span>Живой лог</span>
           <span class="actions">
+            <button class="btn btn-sec btn-sm" id="log-pause-btn" onclick="toggleLogPause(this)">Пауза</button>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)"><input type="checkbox" id="log-autoscroll" checked> Автопрокрутка</label>
+            <span class="pill" id="log-count">—</span>
             <button class="btn btn-sec btn-sm" onclick="loadLog()">Обновить</button>
             <button class="btn btn-sec btn-sm" onclick="clearLogView()">Очистить вид</button>
           </span>
@@ -394,18 +402,13 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
             <button class="btn btn-danger btn-sm" id="ota-switch" onclick="switchSlot()" disabled>Загрузиться с другого раздела</button>
             <button class="btn btn-sec btn-sm" onclick="rebootDevice()">Перезагрузить плату</button>
           </div>
-        </div>
-
-        <div class="card">
-          <div class="card-hdr"><span>Плата и память</span><span class="pill" id="sys-state">—</span></div>
-          <div id="sys-body"><div class="metric-line"><span>Загрузка…</span><b>—</b></div></div>
           <div class="actions" style="margin-top:12px">
-            <button class="btn btn-sec btn-sm" onclick="loadSystemInfo()">Обновить</button>
             <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
-              <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
+            <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
             <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
           </div>
         </div>
+
       </div>
     </div>
   </div>
@@ -430,6 +433,18 @@ async function post(url, body) {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch (_) { j = {message: t}; }
   if (!r.ok) throw Error(j.error || j.message || ('HTTP ' + r.status));
   return j;
+}
+async function postSave(body) {
+  const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: body});
+  const t = await r.text();
+  let d = {};
+  try { d = JSON.parse(t); } catch (_) {
+    if (!r.ok) throw Error(t || ('HTTP ' + r.status));
+    d = {ok: true};
+  }
+  if (!r.ok || d.ok === false) throw Error(d.error || t || ('HTTP ' + r.status));
+  return d;
 }
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -457,7 +472,7 @@ function switchTab(id, btn) {
   if (id === 'link-search') discoverTimer = setInterval(() => { loadDiscover(); }, 3000);
   if (id === 'sys-log') loadLog();
   if (id === 'sys-qr') { refreshCloudStatus(); loadQrTopics(); }
-  if (id === 'sys-service') { loadOta(); loadSystemInfo(); }
+  if (id === 'sys-service') loadOta();
 }
 function openTab(id) {
   const btn = document.querySelector('.nav-btn[data-tab="' + id + '"]');
@@ -517,7 +532,7 @@ async function showQr() {
     const d = await get('/api/cloud/qr-config');
     if (typeof QRCode === 'undefined') throw Error('QRCode не загружен');
     const box = $('qr-canvas'); box.replaceChildren(); box.style.display = 'inline-block';
-    new QRCode(box, {text: JSON.stringify(d), width: 150, height: 150, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M});
+    new QRCode(box, {text: JSON.stringify(d), width: 208, height: 208, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M});
     setText('qrStatus', 'QR-код создан');
   } catch (e) { setText('qrStatus', 'Ошибка QR: ' + e.message); }
   finally { b.disabled = false; }
@@ -526,14 +541,21 @@ function hideQr() { const b = $('qr-canvas'); b.replaceChildren(); b.style.displ
 
 /* ---- система: лог ---- */
 let logFilter = 'ALL';
+let logPaused = false;
 function setLogFilter(f, btn) {
   logFilter = f;
   document.querySelectorAll('.f-btn').forEach(b => b.classList.toggle('active', b.dataset.f === f));
   renderLog();
 }
+function toggleLogPause(btn) {
+  logPaused = !logPaused;
+  if (btn) btn.textContent = logPaused ? 'Продолжить' : 'Пауза';
+  if (!logPaused) loadLog();
+}
 let logLines = [];
 function clearLogView() { lastLogKey = ''; logLines = []; $('log-box').textContent = ''; }
 async function loadLog() {
+  if (logPaused) return;
   try {
     const d = await get('/api/log');
     logLines = Array.isArray(d.lines) ? d.lines : [];
@@ -548,7 +570,7 @@ function renderLog() {
     if (logFilter === 'ERR') return /err|fail|ошиб|timeout/i.test(line);
     return line.toLowerCase().includes(logFilter.toLowerCase());
   });
-  if (!shown.length) { box.innerHTML = '<span style="color:var(--muted)">Сообщений нет</span>'; return; }
+  if (!shown.length) { box.innerHTML = '<span style="color:var(--muted)">Сообщений нет</span>'; setText('log-count', '0 строк'); return; }
   box.innerHTML = shown.map(line => {
     let cls = 'log-INFO';
     if (/err|fail|ошиб/i.test(line)) cls = 'log-ERR';
@@ -557,7 +579,9 @@ function renderLog() {
     else if (/mqtt/i.test(line)) cls = 'log-INFO';
     return '<div class="' + cls + '">' + esc(line) + '</div>';
   }).join('');
-  box.scrollTop = box.scrollHeight;
+  const asEl = $('log-autoscroll');
+  if (!asEl || asEl.checked) box.scrollTop = box.scrollHeight;
+  setText('log-count', shown.length + ' строк');
 }
 
 /* ---- система: OTA ---- */
@@ -602,17 +626,6 @@ function rebootDevice() {
   location.href = '/reboot';
 }
 
-/* ---- система: плата ---- */
-async function loadSystemInfo() {
-  try {
-    const d = await get('/api/system');
-    const rows = [];
-    Object.entries(d.board || {}).forEach(([k, v]) => rows.push([k, v]));
-    Object.entries(d.storage || {}).forEach(([k, v]) => rows.push([k, v]));
-    $('sys-body').innerHTML = rows.map(r => '<div class="metric-line"><span>' + esc(r[0]) + '</span><b>' + esc(r[1] === null || r[1] === '' ? '—' : r[1]) + '</b></div>').join('');
-    setPill('sys-state', 'Данные получены', 'ok');
-  } catch (e) { setPill('sys-state', 'Ошибка', 'bad'); $('sys-body').innerHTML = '<div class="metric-line"><span>Не удалось загрузить /api/system</span><b>' + esc(e.message) + '</b></div>'; }
-}
 async function exportConfig() {
   try {
     const c = await get('/api/config');
@@ -633,10 +646,7 @@ async function importConfig(input) {
     const fd = new URLSearchParams();
     Object.entries(data).forEach(([k, v]) => { if (v !== null && v !== undefined && String(v) !== '') fd.set(k, String(v)); });
     fd.set('full_config', '1');
-    const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: fd.toString()});
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) throw Error(d.error || ('HTTP ' + r.status));
+    await postSave(fd.toString());
     toast('Конфиг восстановлен, плата перезагружается…');
     setTimeout(() => { fetch('/reboot', {credentials: 'same-origin'}).catch(() => {}); }, 800);
   } catch (e) { toast('Ошибка восстановления: ' + e.message); }
@@ -673,8 +683,6 @@ async function loadDeviceConfig() {
     set('cfg_rs485_baud', c.rs485_baud);
     set('cfg_poll_interval_sec', c.poll_interval_sec);
     set('cfg_transport_timeout_ms', c.transport_timeout_ms);
-    set('cfg_poll_cold_every', c.poll_cold_every);
-    set('cfg_power_scale', c.power_scale);
     const autoEl = $('cfg_inverter_auto'); if (autoEl) autoEl.checked = !!c.inverter_auto;
     const pw = $('cfg_wifi_password');
     if (pw) pw.placeholder = c.wifi_password_set ? '•••••••• (сохранён)' : '••••••••';
@@ -701,7 +709,7 @@ async function saveDeviceConfig(ev) {
   if (btn) btn.disabled = true;
   setStatus('Сохранение…');
   const fd = new FormData();
-  const pick = ['wifi_ssid', 'hostname', 'static_ip', 'gateway', 'subnet', 'dns1', 'transport_mode', 'inverter_model', 'inverter_ip', 'inverter_sn', 'logger_http_user', 'modbus_slave_id', 'rs485_baud', 'poll_interval_sec', 'transport_timeout_ms', 'poll_cold_every', 'power_scale'];
+  const pick = ['wifi_ssid', 'hostname', 'static_ip', 'gateway', 'subnet', 'dns1', 'transport_mode', 'inverter_model', 'inverter_ip', 'inverter_sn', 'logger_http_user', 'modbus_slave_id', 'rs485_baud', 'poll_interval_sec', 'transport_timeout_ms'];
   pick.forEach(k => { const e = form.elements.namedItem(k); if (e) fd.set(k, e.value); });
   const autoEl = form.elements.namedItem('inverter_auto');
   if (autoEl && autoEl.checked) fd.set('inverter_auto', '1');
@@ -711,10 +719,7 @@ async function saveDeviceConfig(ev) {
   if (lpwEl && lpwEl.value) fd.set('logger_http_pass', lpwEl.value);
   fd.set('full_config', '1');
   try {
-    const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: new URLSearchParams(fd).toString()});
-    const d = await r.json();
-    if (!r.ok || !d.ok) throw Error(d.error || ('HTTP ' + r.status));
+    await postSave(new URLSearchParams(fd).toString());
     setStatus('Сохранено. Плата перезагружается…');
     waitBack();
   } catch (e) { setStatus('Ошибка сохранения: ' + e.message); if (btn) btn.disabled = false; }
@@ -777,10 +782,7 @@ async function applyCandidate(ip, sn) {
   const fd = new URLSearchParams();
   fd.set('inverter_ip', ip); fd.set('inverter_sn', sn || '0'); fd.set('full_config', '1');
   try {
-    const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: fd.toString()});
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) throw Error(d.error || ('HTTP ' + r.status));
+    await postSave(fd.toString());
     toast('Логгер применён: ' + ip + ', плата перезагружается…');
     const ipEl = $('cfg_inverter_ip'), snEl = $('cfg_inverter_sn');
     if (ipEl) ipEl.value = ip;
