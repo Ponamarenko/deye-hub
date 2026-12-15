@@ -22,6 +22,9 @@ assert 'newCfg.read_only = server.hasArg("full_config") ? true : server.hasArg("
 assert 'if (!server.hasArg("full_config")) newCfg.local_lock = server.hasArg("local_lock");' in save_route
 
 # Constructor step 1: only the System menu (log / QR / service) exists.
+html = (FIRMWARE / "data/web/index.html").read_text(encoding="utf-8")
+assert html.count("</html>") == 1 and html.rstrip().endswith("</html>")
+assert html.index("async function importConfig") < html.rindex("</script>")
 for tab in ("sys-log", "sys-qr", "sys-service"):
     assert 'id="tab-' + tab + '"' in portal
 assert "Разблокировать запись" not in portal

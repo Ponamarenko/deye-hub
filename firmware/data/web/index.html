@@ -435,22 +435,6 @@ async function exportConfig() {
   } catch (e) { toast('Ошибка: ' + e.message); }
 }
 
-/* ---- запуск ---- */
-document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-if (location.hash === '#sys-qr') openTab('sys-qr');
-else if (location.hash === '#sys-service') openTab('sys-service');
-else openTab('sys-log');
-refreshAll();
-refreshCloudStatus();
-setInterval(refreshAll, 10000);
-setInterval(refreshCloudStatus, 8000);
-setInterval(() => { if ($('tab-sys-log').classList.contains('active')) loadLog(); }, 3000);
-
-</script>
-</body>
-</html>
-
 async function importConfig(input) {
   const f = input.files && input.files[0];
   if (!f) return;
@@ -468,3 +452,19 @@ async function importConfig(input) {
   } catch (e) { toast('Ошибка восстановления: ' + e.message); }
   input.value = '';
 }
+
+/* ---- запуск ---- */
+document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+if (location.hash === '#sys-qr') openTab('sys-qr');
+else if (location.hash === '#sys-service') openTab('sys-service');
+else openTab('sys-log');
+refreshAll();
+refreshCloudStatus();
+setInterval(refreshAll, 10000);
+setInterval(refreshCloudStatus, 8000);
+setInterval(() => { if ($('tab-sys-log').classList.contains('active')) loadLog(); }, 3000);
+
+</script>
+</body>
+</html>
