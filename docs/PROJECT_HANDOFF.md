@@ -1,6 +1,15 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: search stability — bounded HTTP identity, gate covers whole sweep, v1.5.10)
+Last updated: 2026-12-15 (fork/esp32-portal: compact candidates, verify survivability + WDT on search task, v1.5.11)
+
+## Latest firmware work — 2026-12-15: candidates too stretched; board loses network during verification (v1.5.11)
+
+- Owner report on 1.5.10: candidates render very stretched out; during verification the board drops off the network entirely (ping/web gone until manual power-cycle), so serials never display. Fixes are UI-compaction plus verify-loop survivability; no discovery semantics changed.
+- Portal: candidate cards (IP block, meta grid, full-width buttons) replaced with one compact row per candidate — IP, protocol pill, `SN логг.: … · SN инв.: … · MAC: …`, inline truncated error, small Apply/Web buttons right-aligned.
+- Board no longer candidates itself: the :80 sweep found the board's own web server (own STA IP) and put it in the verify list. Own IP is now filtered out of the candidate list in `autoConfigTask` (after UDP merge).
+- Verify loop hardening: extra-port candidates capped (total list 12, 8899 sweep priority preserved), 150 ms breather + `esp_task_wdt_reset()` per candidate, free-heap printed per candidate (`stage=v5_verify … free_heap=…`), HTTP identity skipped when `ESP.getFreeHeap()<=25000`. `httpGetStatusPage` reads in 512-byte chunks instead of byte-at-a-time String appends.
+- `autoConfigTask` stack 8192→16384 and subscribed to the task watchdog (`esp_task_wdt_add(NULL)` after the mutex is taken, `esp_task_wdt_delete(NULL)` before the final `vTaskDelete`): a genuinely stuck verify now reboots the board within ~60 s instead of hanging until a manual power-cycle. Longest legitimate segment between resets (HTTP budget 8 s + V5 rounds 15 s + FC03 ~4 s, sweeps reset internally) stays well under the 60 s WDT.
+- Version 1.5.11. Local PASS: ESP32-S3 build, host tests, portal JS/structure, regression. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: full search — compact candidate rows, serials appearing during verification, board responsive throughout; if it still drops off the network, screenshot + note whether it self-reboots (WDT) within a minute.
 
 ## Latest firmware work — 2026-12-15: board hung during logger search — bounded HTTP identity + gate covers whole sweep (v1.5.10)
 

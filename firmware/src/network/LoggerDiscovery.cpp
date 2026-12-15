@@ -170,7 +170,7 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
           if(done[i] || !FD_ISSET(pending[i].fd,&writable)) continue;
           int err=0; bool ok=connectOk(pending[i].fd,err);
           done[i]=true; unresolved--;
-          if(ok && found.size()<40) {
+          if(ok && found.size()<12) {
             String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
             if(diag){ if(extraPort==502) diag->open502.push_back(ip); else diag->open80.push_back(ip); }
             Serial.printf("AutoConfig stage=tcp_candidate ip=%s port=%u\n",ip.c_str(),(unsigned)extraPort);
@@ -316,8 +316,15 @@ String httpGetStatusPage(const String& ip, const String& path, const String& use
   String resp;
   resp.reserve(16384);  // one allocation up-front: no realloc churn/fragmentation
   const uint32_t start = millis();
+  char chunk[512];
   while (millis() - start < 3000 && resp.length() < 16384) {
-    if (c.available() > 0) resp += (char)c.read();
+    int avail = c.available();
+    if (avail > 0) {
+      int want = avail > (int)sizeof(chunk) ? (int)sizeof(chunk) : avail;
+      int got = c.read((uint8_t*)chunk, want);
+      if (got > 0) resp.concat(chunk, (unsigned)got);
+      else if (!c.connected()) break;
+    }
     else if (!c.connected()) break;
     else vTaskDelay(pdMS_TO_TICKS(10));
   }

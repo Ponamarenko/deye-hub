@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
 #include <ArduinoOTA.h>
+#include <algorithm>
 #include <Preferences.h>
 
 #include "config/ConfigManager.h"
@@ -664,7 +665,7 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
     xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
-  if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",8192,nullptr,1,
+  if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",16384,nullptr,1,
       &autoConfigTaskHandle,1)!=pdPASS){
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
     autoConfigLastError="Не удалось запустить задачу поиска";
@@ -704,6 +705,7 @@ void autoConfigTask(void* pvParameters){
     if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
     DiscoveryGate::end();vTaskDelete(nullptr);return;
   }
+  esp_task_wdt_add(NULL);  // a stuck search reboots the board instead of hanging it forever
   const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
   const Config initialConfig=config.get();
   const String savedIp=initialConfig.inverter_ip;
@@ -728,6 +730,7 @@ void autoConfigTask(void* pvParameters){
     bool dup=false; for(const String& c:candidates) if(c==u.ip) dup=true;
     if(!dup) candidates.insert(candidates.begin(),u.ip);
   }
+  { const String ownIp=local.toString(); candidates.erase(std::remove(candidates.begin(),candidates.end(),ownIp),candidates.end()); }
   for(const auto& ip:candidates){
     AutoConfigCandidateDiag d; d.ip=ip;
     bool tcp8899=false;
@@ -754,13 +757,15 @@ void autoConfigTask(void* pvParameters){
       if(millis()-verifyStartMs>90000UL){ lastReason="Верификация кандидатов превысила 90 секунд"; break; }
       DiscoveryGate::begin(120000);
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
-      Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
+      esp_task_wdt_reset();
+      vTaskDelay(pdMS_TO_TICKS(150));
+      Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u free_heap=%u\n",ip.c_str(),(unsigned)loggerSn,(unsigned)ESP.getFreeHeap());
       uint32_t probeSn=loggerSn;
       if(probeSn==0){for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip&&d.sn)probeSn=d.sn;}
       String httpInverterSerial;
       bool candPort80=false; bool candTcp8899=false; String candTcp;
       for(const auto& d:autoConfigCandidateDiagnostics) if(d.ip==ip){ candPort80=d.port80; candTcp8899=(d.port==8899); candTcp=d.tcp; }
-      const bool wantHttp = (probeSn==0 || candTcp=="tcp80") && httpAttempts<6;
+      const bool wantHttp = (probeSn==0 || candTcp=="tcp80") && httpAttempts<6 && ESP.getFreeHeap()>25000;
       if(wantHttp){
         httpAttempts++;
         LoggerDiscovery::Result hr;
@@ -860,7 +865,7 @@ void autoConfigTask(void* pvParameters){
   if(autoConfigCancelRequested||autoConfigOtaBusy)autoConfigScanDiag.result="cancelled";
   autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;
   if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
-  xSemaphoreGive(transportMutex);DiscoveryGate::end();vTaskDelete(nullptr);
+  xSemaphoreGive(transportMutex);DiscoveryGate::end();esp_task_wdt_delete(NULL);vTaskDelete(nullptr);
 }
 
 // ============================================================================

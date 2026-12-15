@@ -1357,20 +1357,19 @@ async function loadDiscover() {
     if (!list.length) {
       $('disc-results').innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><b>Кандидаты не найдены</b><span>' + esc(d.last_error || 'Нажмите «Искать логгер». Поиск идёт по всей подсети и может занять пару минут.') + '</span></div>';
     } else {
-      $('disc-results').innerHTML = '<div class="cand-list">' + list.map(c => {
+      $('disc-results').innerHTML = '<div class="cand-list" style="gap:6px">' + list.map(c => {
         const proto = protoText(c);
         const pillCls = (c.v5 === 'ok' || c.v5 === 'raw502_ok') ? 'ok' : 'warn';
-        const snWarn = (cfgSn && c.sn && String(c.sn) !== cfgSn) ? '<br><small style="color:var(--warn)">⚠ в конфиге: ' + esc(cfgSn) + '</small>' : '';
-        return '<div class="cand">' +
-          '<div class="cand-top"><b class="cand-ip">' + esc(c.ip) + '</b><span class="pill ' + pillCls + '">' + esc(proto) + '</span></div>' +
-          '<div class="cand-meta">' +
-            '<div><span>SN логгера</span><b>' + (c.sn ? esc(String(c.sn)) + snWarn : '—') + '</b></div>' +
-            '<div><span>SN инвертора</span><b>' + esc(c.inverter_serial || '—') + '</b></div>' +
-            '<div><span>MAC</span><b>' + esc(c.mac || '—') + '</b></div>' +
-          '</div>' +
-          (c.port80 ? '<a class="btn btn-sec cand-apply" href="http://' + esc(c.ip) + ':80/" target="_blank" rel="noopener">Открыть веб-страницу</a>' : '') +
-          '<button class="btn btn-sec cand-apply" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' +
-        '</div>';
+        const snWarn = (cfgSn && c.sn && String(c.sn) !== cfgSn) ? ' ⚠ конфиг: ' + esc(cfgSn) : '';
+        const err = c.error ? ' <span style="color:var(--bad)" title="' + esc(c.error) + '">' + esc(c.error.length > 42 ? c.error.slice(0, 42) + '…' : c.error) + '</span>' : '';
+        return '<div class="cand" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px">' +
+          '<b class="cand-ip" style="font-size:.92rem">' + esc(c.ip) + '</b>' +
+          '<span class="pill ' + pillCls + '">' + esc(proto) + '</span>' +
+          '<span style="font-size:.78rem;color:var(--dim)">SN логг.: <b style="color:var(--text)">' + (c.sn ? esc(String(c.sn)) + snWarn : '—') + '</b> · SN инв.: <b style="color:var(--text)">' + esc(c.inverter_serial || '—') + '</b> · MAC: ' + esc(c.mac || '—') + err + '</span>' +
+          '<span style="margin-left:auto;display:flex;gap:6px">' +
+          (c.port80 ? '<a class="btn btn-sec btn-sm" href="http://' + esc(c.ip) + ':80/" target="_blank" rel="noopener">Веб-страница</a>' : '') +
+          '<button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' +
+          '</span></div>';
       }).join('') + '</div>';
     }
     setText('disc-status', d.last_error ? 'Последняя ошибка: ' + d.last_error : '');
