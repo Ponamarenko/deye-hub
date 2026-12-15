@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: constructor step 1 — only the System menu (v1.4.52)
+
+- Owner decided to rebuild the portal constructor-style from the bottom: remove all menu items, start with a single group «4. СИСТЕМА (Диагностика)» with three subitems (Живой лог / QR-конфиг / Обслуживание); Raw Modbus deliberately excluded. Sections will be added back one by one.
+- Sidebar is now one expandable group (`toggleSysGroup`, subitems `sys-log`/`sys-qr`/`sys-service` via the existing `switchTab` mechanism). Overview/Inverter/Bridge sections and their JS (settings/cloud forms, diagnostics scan, history, security unlock) were removed from the page (63,749 → 30,642 B HTML); the QR card was moved out of the bridge tab into `sys-qr` (topics now derived from `/status` device_id in `loadQrTopics()`; `updateTopics`/cloud-save code deleted).
+- Обслуживание gains JSON restore (`importConfig`): posts an exported `/api/config` JSON back through the existing `/save?format=json` full_config path; passwords are absent from exports and are not overwritten. OTA card (upload, slot switch, reboot) and board/memory + export card kept as-is.
+- CI portal checks updated to the constructor contract (`.github/workflows/firmware-build.yml` + `portal_security_regression.py`; backend iterator/re-lock asserts unchanged). Version bumped to 1.4.52.
+- Status: local build, host tests, autoconfig test, portal JS/structure checks pass (merge commit). Release recorded after publishing. Hardware validation owner-only.
+
 ## Latest firmware work — 2026-12-15: combined portal (fork/esp32-portal + v1-portal)
 
 - A parallel agent branch `v1-portal` (`41119b8` portal, `81026f4` markup aligned to the original portal regression checks, `dc6a3cf` CI branch trigger, `4bf6e10` AutoConfigPolicy test fix; CI run 49467193646 green) built the same mockup visual but fully wired to v1 functionality: settings save (`/save?format=json`, full_config), security unlock, register-scanner diagnostics, cloud/QR, OTA status/switch, history chart. Per owner instruction the efforts are combined on `fork/esp32-portal`:

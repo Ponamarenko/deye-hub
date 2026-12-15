@@ -60,7 +60,7 @@ jobs:
           Path("/tmp/deye-hub-portal.js").write_text(match.group(1), encoding="utf-8")
           PY
           node --check /tmp/deye-hub-portal.js
-      - name: Verify single Portal configuration path
+      - name: Verify ESP32 Portal (constructor) structure
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -74,7 +74,8 @@ jobs:
           assert "CONTROL_HTML" not in web + header
           assert "handleConfig()" not in web + header
           assert 'href="/config"' not in portal
-          assert 'name="full_config"' in portal and "/save?format=json" in portal
+          assert "/api/log" in portal and "/api/cloud/qr-config" in portal and "/save?format=json" in portal
+          assert "4. СИСТЕМА (Диагностика)" in portal and "startDemo" not in portal
           assert 'd["wifi_password"]' not in web
           assert "Deye Hub Wi-Fi Setup" in web
           assert "<iframe" not in portal and "otaFrame" not in portal and "cloudFrame" not in portal
@@ -88,12 +89,13 @@ jobs:
           assert 'name="read_only"' not in portal
           ids = re.findall(r'\bid="([^"]+)"', portal)
           assert len(ids) == len(set(ids)), "Duplicate Portal element IDs"
-          pages = set(re.findall(r'id="page-([^"]+)"', portal))
-          targets = set(re.findall(r'data-page="([^"]+)"', portal))
-          assert targets <= pages, "Navigation target without a Portal page"
+          tabs = set(re.findall(r'id="tab-([^"]+)"', portal))
+          assert {"sys-log", "sys-qr", "sys-service"} <= tabs, "System submenu pages missing"
+          targets = set(re.findall(r"switchTab\('([^']+)'", portal))
+          assert targets and targets <= tabs, "Navigation target without a Portal page"
           refs = set(re.findall(r"\$\('([^']+)'\)", portal))
           assert refs <= set(ids), "Portal JavaScript references a missing element ID"
-          print("Unified Portal routes, IDs, OTA/Cloud APIs and captive provisioning verified.")
+          print("ESP32 Portal (constructor) routes, IDs, System submenu and APIs verified.")
           PY
       - name: Verify Portal security and partition iterator regressions
         run: python firmware/test/portal_security_regression.py
