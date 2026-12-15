@@ -181,7 +181,7 @@ void WebServerManager::begin(bool provisioningMode) {
   });
   server.on("/api/system", HTTP_GET, [this]() {
     if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-    DynamicJsonDocument d(3072);
+    DynamicJsonDocument d(8192);  // pretty output of board+storage+partitions overflows 3072
     JsonObject b=d.createNestedObject("board");
     b["chip_model"]=ESP.getChipModel(); b["chip_revision"]=ESP.getChipRevision();
     b["cpu_mhz"]=ESP.getCpuFreqMHz(); b["cores"]=ESP.getChipCores();
@@ -210,7 +210,7 @@ void WebServerManager::begin(bool provisioningMode) {
     // esp_partition_next() invalidates the previous iterator and leaves it NULL
     // after the final entry; release the original handle to avoid leaking it.
     esp_partition_iterator_release(originalIterator);
-    String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
+    String out; serializeJson(d,out); server.sendHeader("Cache-Control","no-store");
     server.send(200,"application/json; charset=utf-8",out);
   });
 

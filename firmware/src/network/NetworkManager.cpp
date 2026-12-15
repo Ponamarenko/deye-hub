@@ -21,15 +21,19 @@ void NetworkManager::begin() {
     switch (event) {
       case SYSTEM_EVENT_STA_CONNECTED:
         RuntimeStats::noteWifiReconnect("sta_connected");
+        RuntimeStats::noteLog("WiFi: sta_connected");
         break;
       case SYSTEM_EVENT_STA_DISCONNECTED:
         RuntimeStats::noteWifiDisconnect("sta_disconnected");
+        RuntimeStats::noteLog("WiFi: sta_disconnected");
         break;
       case SYSTEM_EVENT_STA_AUTHMODE_CHANGE:
         RuntimeStats::noteWifiDisconnect("authmode_change");
+        RuntimeStats::noteLog("WiFi: authmode_change");
         break;
       case SYSTEM_EVENT_STA_LOST_IP:
         RuntimeStats::noteWifiDisconnect("lost_ip");
+        RuntimeStats::noteLog("WiFi: lost_ip");
         break;
       case SYSTEM_EVENT_STA_GOT_IP:
         // IP received, connection is healthy
@@ -280,6 +284,7 @@ void NetworkManager::connectMQTT() {
   if (connected) {
     mqttConnected = true;
     Serial.println("MQTT connected");
+    RuntimeStats::noteLog("MQTT connected");
     
     // Subscribe to command topics
     String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
@@ -293,6 +298,7 @@ void NetworkManager::connectMQTT() {
   } else {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
+    { String _l = "MQTT connect failed rc=" + String(mqttClient.state()); RuntimeStats::noteLog(_l.c_str()); }
   }
 }
 

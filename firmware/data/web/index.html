@@ -151,6 +151,7 @@
       <div class="badge"><span class="dot" id="dot-deye"></span>Deye: <b id="st-deye">—</b></div>
       <div class="badge"><span class="dot" id="dot-wifi"></span>Wi-Fi: <b id="st-wifi">—</b></div>
       <div class="badge"><span class="dot" id="dot-mqtt"></span>MQTT: <b id="st-mqtt">—</b></div>
+      <span class="badge">Раздел: <b id="st-part">—</b></span>
       <span class="badge" id="st-uptime">—</span>
       <button class="icon-btn" title="Обновить" onclick="refreshAll(true)">↻</button>
     </div>
@@ -303,7 +304,9 @@ async function refreshAll(manual) {
     setText('st-deye', s.transport_connected ? (s.transport_name || 'OK') : 'нет');
     $('dot-wifi').className = 'dot ' + (s.wifi_connected ? 'ok' : '');
     setText('st-wifi', s.wifi_connected ? ((s.rssi === undefined || s.rssi === null) ? '—' : s.rssi + ' dBm') : 'нет');
-    setText('st-uptime', 'Аптайм ' + (s.uptime_sec === undefined ? '—' : Math.floor(s.uptime_sec / 60) + ' мин'));
+    { const up = Number(s.uptime);
+      setText('st-uptime', isFinite(up) ? 'Аптайм ' + (up >= 3600 ? Math.floor(up / 3600) + ' ч ' + Math.floor((up % 3600) / 60) + ' мин' : Math.floor(up / 60) + ' мин') : 'Аптайм —'); }
+    setText('st-part', ((s.partition_name || '') + (s.partition ? ' (' + s.partition + ')' : '')).trim() || '—');
   } catch (e) {
     setText('st-deye', '—');
     setText('st-wifi', '—');
@@ -421,7 +424,7 @@ async function loadSystemInfo() {
     Object.entries(d.storage || {}).forEach(([k, v]) => rows.push([k, v]));
     $('sys-body').innerHTML = rows.map(r => '<div class="metric-line"><span>' + esc(r[0]) + '</span><b>' + esc(r[1] === null || r[1] === '' ? '—' : r[1]) + '</b></div>').join('');
     setPill('sys-state', 'Данные получены', 'ok');
-  } catch (e) { setPill('sys-state', 'Ошибка', 'bad'); }
+  } catch (e) { setPill('sys-state', 'Ошибка', 'bad'); $('sys-body').innerHTML = '<div class="metric-line"><span>Не удалось загрузить /api/system</span><b>' + esc(e.message) + '</b></div>'; }
 }
 async function exportConfig() {
   try {

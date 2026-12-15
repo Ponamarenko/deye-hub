@@ -392,6 +392,7 @@ void pollerTask(void* pvParameters) {
   uint32_t lastDiscoveryAttempt = 0;
   pollerTaskStarted = true;
   bool identified = false;
+  bool pollWasOk = false;  // for one log line on fail->ok transitions
   uint32_t pollIntervalMs = config.getPollIntervalSec() * 1000;
   uint8_t reconnectAttempt = 0;
   
@@ -415,6 +416,7 @@ void pollerTask(void* pvParameters) {
         RuntimeStats::setTransport(false, transport.getTransportName(),
                                    "paused for logger search");
         Serial.println("Poller: paused for logger search");
+        RuntimeStats::noteLog("Poller: paused for logger search");
       }
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
@@ -464,6 +466,7 @@ void pollerTask(void* pvParameters) {
       Serial.println("Poller: initializing transport...");
       if (!transport.initialize()) {
         Serial.printf("Poller: transport init failed: %s\n", transport.getLastError());
+        { String _l = "Transport init failed: " + String(transport.getLastError()); RuntimeStats::noteLog(_l.c_str()); }
         vTaskDelay(pdMS_TO_TICKS(5000));
         continue;
       }
@@ -516,6 +519,8 @@ void pollerTask(void* pvParameters) {
           if (autoConfigMutex) xSemaphoreGive(autoConfigMutex);
           lastSuccessfulPollMs = millis();
           supervisorEscalation = 0;
+          if (!pollWasOk) { RuntimeStats::noteLog("Poller: telemetry OK, link healthy"); }
+          pollWasOk = true;
 
           // Print compact JSON to Serial
           String telemetryStr;
@@ -563,6 +568,7 @@ void pollerTask(void* pvParameters) {
           const char* pollError = deyeProtocol->getLastError();
           Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
           { String _l = "Poller fail: " + String(pollError); RuntimeStats::noteLog(_l.c_str()); }
+          pollWasOk = false;
           if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
             Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
             startLoggerAutoConfig(false);
@@ -586,6 +592,7 @@ void pollerTask(void* pvParameters) {
             autoConfigPolicy.noteConnectionResult(true);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             identified = false; // Re-identify on new connection
+            { String _l = "Transport reconnected: " + String(transport.getTransportName()); RuntimeStats::noteLog(_l.c_str()); }
             deyeProtocol->setTransport(transport.getTransport());
           } else {
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
@@ -778,6 +785,7 @@ void autoConfigTask(void* pvParameters){
       const bool applied=transport.setInverterIP(ip);
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
       RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
+      { String _l = "AutoConfig: logger verified " + ip + " SN=" + String(effectiveSn); RuntimeStats::noteLog(_l.c_str()); }
       Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
           ip.c_str(),(unsigned)effectiveSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);

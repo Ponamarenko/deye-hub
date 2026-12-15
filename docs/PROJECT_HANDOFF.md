@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: constructor step 1 repairs — uptime, partition badge, /api/system, live log (v1.4.54)
+
+- Owner hardware report on 1.4.53: uptime stuck at «—», «Плата и память» showed Ошибка/Загрузка…, «Живой лог» empty. Causes found in code: portal read `uptime_sec` while `/status` sends `uptime` (seconds); `/api/system` built pretty JSON in a 3072-byte document (board+storage+partitions overflow → truncated invalid JSON → browser parse error); the log ring buffer was fed only on poller failures (`main.cpp` `Poller fail` was the sole `noteLog` caller besides stats setters), so it was effectively empty.
+- Fixes: `/api/system` doc 8192 + compact `serializeJson`; `noteLog` wired to poller fail→ok transition, transport init failure/reconnect, discovery pause, AutoConfig verified, Wi-Fi sta events, MQTT connect/fail (`main.cpp`, `NetworkManager.cpp`); portal uptime uses `s.uptime` with ч/мин formatting; new topbar badge «Раздел: Основной (app0)/Аварийный (app1)» from `/status` `partition_name`/`partition`; `loadSystemInfo` catch now writes the error into `sys-body` instead of leaving «Загрузка…». Version 1.4.54.
+- Status: release recorded below after publishing. Hardware recheck owner-only.
+
 ## Latest firmware work — 2026-12-15: constructor step 1 — only the System menu (v1.4.52)
 
 - Owner decided to rebuild the portal constructor-style from the bottom: remove all menu items, start with a single group «4. СИСТЕМА (Диагностика)» with three subitems (Живой лог / QR-конфиг / Обслуживание); Raw Modbus deliberately excluded. Sections will be added back one by one.
