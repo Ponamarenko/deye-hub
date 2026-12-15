@@ -42,5 +42,5 @@ Result discover(uint32_t timeoutMs=20000,const String& knownIp=String());
 ProbeResult probe(const String& ip,uint16_t port=8899,uint32_t timeoutMs=400);
 // HTTP identity of the logger itself (/status.html cover_mid/webdata_sn).
 // Fills out.sn/out.inverterSerial; returns true only with a valid numeric SN.
-bool fetchHttpIdentity(const String& ip, Result& out);
+bool fetchHttpIdentity(const String& ip, Result& out, const String& user=String("admin"), const String& pass=String("admin"));
 } // namespace LoggerDiscovery

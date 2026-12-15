@@ -189,6 +189,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="form-grid">
             <div class="fg"><label>IP адрес логгера</label><input id="cfg_inverter_ip" name="inverter_ip" inputmode="decimal" placeholder="192.168.1.50"></div>
             <div class="fg"><label>Serial Number логгера</label><input id="cfg_inverter_sn" name="inverter_sn" inputmode="numeric" placeholder="0 = авто"></div>
+            <div class="fg"><label>Логин веб-страницы логгера</label><input id="cfg_logger_http_user" name="logger_http_user" placeholder="admin"></div>
+            <div class="fg"><label>Пароль веб-страницы логгера (пусто = не менять)</label><input id="cfg_logger_http_pass" name="logger_http_pass" type="password" autocomplete="new-password" placeholder="••••••••"></div>
           </div>
           <div class="row-between">
             <span>Искать логгер автоматически при старте<br><small style="color:var(--muted)">поиск IP и серийных номеров логгера и инвертора в локальной сети</small></span>
@@ -664,6 +666,9 @@ async function loadDeviceConfig() {
     set('cfg_inverter_model', c.inverter_model);
     set('cfg_inverter_ip', c.inverter_ip);
     set('cfg_inverter_sn', c.inverter_sn ? String(c.inverter_sn) : '');
+    set('cfg_logger_http_user', c.logger_http_user);
+    const lpw = $('cfg_logger_http_pass');
+    if (lpw) lpw.placeholder = c.logger_http_pass_set ? '•••••••• (сохранён)' : '••••••••';
     set('cfg_modbus_slave_id', c.modbus_slave_id);
     set('cfg_rs485_baud', c.rs485_baud);
     set('cfg_poll_interval_sec', c.poll_interval_sec);
@@ -696,12 +701,14 @@ async function saveDeviceConfig(ev) {
   if (btn) btn.disabled = true;
   setStatus('Сохранение…');
   const fd = new FormData();
-  const pick = ['wifi_ssid', 'hostname', 'static_ip', 'gateway', 'subnet', 'dns1', 'transport_mode', 'inverter_model', 'inverter_ip', 'inverter_sn', 'modbus_slave_id', 'rs485_baud', 'poll_interval_sec', 'transport_timeout_ms', 'poll_cold_every', 'power_scale'];
+  const pick = ['wifi_ssid', 'hostname', 'static_ip', 'gateway', 'subnet', 'dns1', 'transport_mode', 'inverter_model', 'inverter_ip', 'inverter_sn', 'logger_http_user', 'modbus_slave_id', 'rs485_baud', 'poll_interval_sec', 'transport_timeout_ms', 'poll_cold_every', 'power_scale'];
   pick.forEach(k => { const e = form.elements.namedItem(k); if (e) fd.set(k, e.value); });
   const autoEl = form.elements.namedItem('inverter_auto');
   if (autoEl && autoEl.checked) fd.set('inverter_auto', '1');
   const pwEl = form.elements.namedItem('wifi_password');
   if (pwEl && pwEl.value) fd.set('wifi_password', pwEl.value);
+  const lpwEl = form.elements.namedItem('logger_http_pass');
+  if (lpwEl && lpwEl.value) fd.set('logger_http_pass', lpwEl.value);
   fd.set('full_config', '1');
   try {
     const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',

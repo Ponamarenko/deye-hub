@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: logger SN from its web page (owner TZ section 2, v1.5.3)
+
+- Owner screenshot (v1.5.2): candidate `192.168.25.14` found via TCP sweep but SN/MAC/inverter-serial columns empty during «Верификация». Root cause per the updated TZ: this LSW5's web UI password is not the factory `admin/admin` (401), and with no configured SN the V5 verification cannot pass — HTTP identity was the missing link.
+- Implemented the TZ web-page section: new persisted config fields `logger_http_user`/`logger_http_pass` (default `admin`/`admin`; password never exposed — `/api/config` returns only `logger_http_pass_set`, export-safe because export uses `/api/config`, never written to `/api/log`); portal fields on Шлюз→Поиск form (saved via the same full_config path, empty password = keep).
+- `fetchHttpIdentity` reworked: tries open page, then saved pair, then `admin/admin` (base64 Basic built per attempt, 3 s timeout, one retry on transport failure); parses JS-quoted `cover_mid`/`webdata_sn`/`cover_sta_mac`/`cover_ver` (with the old `>digits<` fallback for `cover_mid`), trims spaces/NULs; failures return `http_401`/`http_unavailable`/`bad_sn` and the verify loop logs an owner-actionable hint (no credentials) to `/api/log`.
+- Verify loop now fills candidate diag `sn`/`mac`/`inverterSerial` immediately after HTTP identity succeeds, so the table shows them during verification, not only after V5 completes.
+- Version 1.5.3. Status: release recorded after publishing; hardware check owner-only — enter the LSW5 web login/password once in the search form, then search.
+
 ## Latest firmware work — 2026-12-15: UDP logger discovery aligned to owner TZ (v1.5.2)
 
 - Owner supplied a detailed TZ (2026-12-15) for UDP Solarman discovery. Applied on top of v1.5.1: strict reply validation (`parseUdpReply`: CR/LF trim, IPv4 via `IPAddress::fromString`, MAC exactly 12 hex, SN digits-only ≤10 chars fitting uint32, reject reasons counted in `UdpStats` and logged to `/api/log` as `sent/replies/rejected/last=`), 3 sends 300 ms apart to subnet broadcast AND unicast to the saved logger IP, dedupe by MAC.

@@ -573,6 +573,8 @@ void WebServerManager::handleSave() {
       }
       newCfg.inverter_sn = v;
     }
+    if (server.hasArg("logger_http_user")) newCfg.logger_http_user = server.arg("logger_http_user");
+    if (server.hasArg("logger_http_pass") && server.arg("logger_http_pass").length() > 0) newCfg.logger_http_pass = server.arg("logger_http_pass");
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
@@ -762,6 +764,8 @@ void WebServerManager::handleApiConfig() {
   d["inverter_ip"] = c.inverter_ip;
   d["inverter_auto"] = c.inverter_auto;
   d["inverter_sn"] = c.inverter_sn;
+  d["logger_http_user"] = c.logger_http_user;
+  d["logger_http_pass_set"] = !c.logger_http_pass.isEmpty();  // password value is never exposed
   d["modbus_slave_id"] = c.modbus_slave_id;
   d["rs485_baud"] = c.rs485_baud;
   d["ble_mac"] = c.ble_mac;

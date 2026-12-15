@@ -317,6 +317,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["inverter_auto"] = cfg.inverter_auto;
   // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
   doc["inverter_sn"] = String(cfg.inverter_sn);
+  doc["logger_http_user"] = cfg.logger_http_user;
+  doc["logger_http_pass"] = cfg.logger_http_pass;
   // --- Конец исправления ---
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
@@ -411,6 +413,8 @@ Config ConfigManager::get() const {
   } else {
     cfg.inverter_sn = 0;
   }
+  cfg.logger_http_user = config["logger_http_user"] | "admin";
+  cfg.logger_http_pass = config["logger_http_pass"] | "admin";
   // --- Конец исправления ---
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;

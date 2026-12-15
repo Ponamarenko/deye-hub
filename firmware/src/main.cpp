@@ -746,9 +746,14 @@ void autoConfigTask(void* pvParameters){
       String httpInverterSerial;
       if(probeSn==0){
         LoggerDiscovery::Result hr;
-        if(LoggerDiscovery::fetchHttpIdentity(ip,hr)){
+        const Config cfgNow=config.get();
+        if(LoggerDiscovery::fetchHttpIdentity(ip,hr,cfgNow.logger_http_user,cfgNow.logger_http_pass)){
           probeSn=hr.sn; httpInverterSerial=hr.inverterSerial;
-          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.inverterSerial=hr.inverterSerial;}
+          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.mac=hr.mac;d.inverterSerial=hr.inverterSerial;}
+        }else if(hr.error=="http_401"){
+          { String _l="AutoConfig: logger web auth failed ip="+ip+" (введите логин/пароль логгера или SN вручную)"; RuntimeStats::noteLog(_l.c_str()); }
+        }else{
+          { String _l="AutoConfig: logger web page unavailable ip="+ip+" ("+hr.error+") (введите SN вручную)"; RuntimeStats::noteLog(_l.c_str()); }
         }
       }
       SolarmanV5Transport candidate(ip,probeSn,config.getModbusSlaveId());

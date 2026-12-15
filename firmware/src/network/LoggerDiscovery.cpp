@@ -184,13 +184,27 @@ ProbeResult probe(const String& ip,uint16_t port,uint32_t timeoutMs) {
 }
 
 namespace {
-String httpGetStatusPage(const String& ip, const String& path, bool withAuth, int& statusOut) {
+String httpGetStatusPage(const String& ip, const String& path, const String& user, const String& pass, int& statusOut) {
   statusOut = 0;
   WiFiClient c;
   c.setTimeout(3);
   if (!c.connect(ip.c_str(), 80)) return String();
   String req = "GET " + path + " HTTP/1.1\r\nHost: " + ip + "\r\nConnection: close\r\n";
-  if (withAuth) req += "Authorization: Basic YWRtaW46YWRtaW4=\r\n";  // factory LSW5 web login, sent only after a 401 challenge
+  if (user.length() > 0) {
+    const String cred = user + ":" + pass;
+    static const char* b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    String enc;
+    for (size_t i = 0; i < cred.length(); i += 3) {
+      const uint8_t a = static_cast<uint8_t>(cred[i]);
+      const uint8_t b = (i + 1 < cred.length()) ? static_cast<uint8_t>(cred[i + 1]) : 0;
+      const uint8_t c = (i + 2 < cred.length()) ? static_cast<uint8_t>(cred[i + 2]) : 0;
+      enc += b64[a >> 2];
+      enc += b64[((a & 3) << 4) | (b >> 4)];
+      enc += (i + 1 < cred.length()) ? b64[(b & 15) << 2 | (c >> 6)] : '=';
+      enc += (i + 2 < cred.length()) ? b64[c & 63] : '=';
+    }
+    req += "Authorization: Basic " + enc + "\r\n";
+  }
   req += "\r\n";
   c.print(req);
   String resp;
@@ -220,25 +234,62 @@ bool parseNumericField(const String& body, const char* key, String& out) {
 }
 }  // namespace
 
-bool fetchHttpIdentity(const String& ip, Result& out) {
+bool parseQuotedField(const String& body, const char* key, String& out) {
+  const int i = body.indexOf(key);
+  if (i < 0) return false;
+  const int q1 = body.indexOf('"', i);
+  if (q1 < 0 || q1 - i > 64) return false;
+  const int q2 = body.indexOf('"', q1 + 1);
+  if (q2 < 0) return false;
+  String v = body.substring(q1 + 1, q2);
+  String cleaned;
+  for (size_t k = 0; k < v.length(); k++) if (v[k] != '\0') cleaned += v[k];
+  cleaned.trim();
+  out = cleaned;
+  return out.length() > 0;
+}
+
+bool fetchHttpIdentity(const String& ip, Result& out, const String& user, const String& pass) {
+  out.error = "";
+  struct Cred { String u; String p; };
+  std::vector<Cred> creds;
+  if (user.length() > 0) creds.push_back({user, pass});
+  if (!(user == "admin" && pass == "admin")) creds.push_back({"admin", "admin"});
   const char* paths[] = {"/status.html", "/index_cn.html", "/"};
+  bool saw401 = false;
+  bool saw200 = false;
   for (const char* path : paths) {
     int status = 0;
-    String resp = httpGetStatusPage(ip, path, false, status);
-    if (status == 401 && resp.indexOf("Basic") >= 0)
-      resp = httpGetStatusPage(ip, path, true, status);
+    String resp = httpGetStatusPage(ip, path, "", "", status);
+    if (status == 0) resp = httpGetStatusPage(ip, path, "", "", status);  // one retry on transport failure
+    if (status == 401) saw401 = true;
+    if (status != 200) {
+      for (const Cred& cr : creds) {
+        resp = httpGetStatusPage(ip, path, cr.u, cr.p, status);
+        if (status == 0) resp = httpGetStatusPage(ip, path, cr.u, cr.p, status);
+        if (status == 200) break;
+        if (status == 401) saw401 = true;
+      }
+    }
     if (status != 200) continue;
-    String mid, wsn;
-    if (!parseNumericField(resp, "cover_mid", mid)) continue;
+    saw200 = true;
+    String mid;
+    if (!parseQuotedField(resp, "cover_mid", mid) && !parseNumericField(resp, "cover_mid", mid)) continue;
     uint32_t sn = 0;
     if (!autoconfig::validLoggerSn(std::string(mid.c_str()), sn)) continue;
     out.ip = ip;
     out.sn = sn;
-    out.inverterSerial = parseNumericField(resp, "webdata_sn", wsn) ? wsn : String("");
-    out.version = "";
+    String wsn;
+    out.inverterSerial = parseQuotedField(resp, "webdata_sn", wsn) ? wsn
+                       : (parseNumericField(resp, "webdata_sn", wsn) ? wsn : String(""));
+    String mac;
+    out.mac = parseQuotedField(resp, "cover_sta_mac", mac) ? mac : String("");
+    String ver;
+    out.version = parseQuotedField(resp, "cover_ver", ver) ? ver : String("");
     Serial.printf("AutoConfig: http identity ip=%s sn=%u inverter_serial=%s\n", ip.c_str(), (unsigned)sn, out.inverterSerial.c_str());
     return true;
   }
+  out.error = saw401 ? "http_401" : (saw200 ? "bad_sn" : "http_unavailable");
   return false;
 }
 

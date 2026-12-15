@@ -22,6 +22,8 @@ struct Config {
   uint8_t protocol_version = 0;          // 0 = old (Solarman V5 / Modbus), 1 = new (WiBLE BLE)
   String inverter_ip;                    // for Solarman V5
   uint32_t inverter_sn = 0;              // Logger serial for Solarman V5 header
+  String logger_http_user = "admin";     // logger web UI login (status.html identity probe)
+  String logger_http_pass = "admin";     // logger web UI password; never exposed via /api/config
   bool inverter_auto = true;              // Allow verified automatic logger IP replacement
   uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
   uint16_t rs485_baud = 9600;            // RS-485 baud rate
