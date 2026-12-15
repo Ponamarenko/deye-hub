@@ -8,7 +8,7 @@ Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, 
 - Implemented the TZ web-page section: new persisted config fields `logger_http_user`/`logger_http_pass` (default `admin`/`admin`; password never exposed — `/api/config` returns only `logger_http_pass_set`, export-safe because export uses `/api/config`, never written to `/api/log`); portal fields on Шлюз→Поиск form (saved via the same full_config path, empty password = keep).
 - `fetchHttpIdentity` reworked: tries open page, then saved pair, then `admin/admin` (base64 Basic built per attempt, 3 s timeout, one retry on transport failure); parses JS-quoted `cover_mid`/`webdata_sn`/`cover_sta_mac`/`cover_ver` (with the old `>digits<` fallback for `cover_mid`), trims spaces/NULs; failures return `http_401`/`http_unavailable`/`bad_sn` and the verify loop logs an owner-actionable hint (no credentials) to `/api/log`.
 - Verify loop now fills candidate diag `sn`/`mac`/`inverterSerial` immediately after HTTP identity succeeds, so the table shows them during verification, not only after V5 completes.
-- Version 1.5.3. Status: release recorded after publishing; hardware check owner-only — enter the LSW5 web login/password once in the search form, then search.
+- Version 1.5.3. PR #46 CI green (runs 49509442586/49509432399); release `v1.5.3-firmware` published from tag `ffb71e5` (run 49509806964, checksum-verified): `firmware.bin` 1,622,400 B, SHA-256 `bb5fd3c6253b5352d0555037e77a25be57a8c55794bb05000d8adf79180cd022`, + `USB_RECOVERY.zip`. Hardware check owner-only — enter the LSW5 web login/password once in the search form, then search.
 
 ## Latest firmware work — 2026-12-15: UDP logger discovery aligned to owner TZ (v1.5.2)
 
