@@ -50,16 +50,16 @@ jobs:
           sha256sum firmware.bin > SHA256SUMS.txt
       - name: Sync root firmware.bin to main
         run: |
-          cp release/firmware.bin firmware.bin
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout origin/main
+          cp release/firmware.bin firmware.bin
           git add firmware.bin
           if git diff --cached --quiet; then
             echo "Root firmware.bin is already current."
           else
             git commit -m "Sync root firmware.bin for ${RELEASE_TAG}"
-            git fetch origin main
-            git rebase origin/main
             git push origin HEAD:main
           fi
       - name: Publish OTA firmware
