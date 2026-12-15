@@ -135,10 +135,23 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
   .fg { margin-bottom: 12px; min-width: 0; }
   .fg label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 5px; }
-  input[type="text"], input[type="number"], input[type="password"], input[type="time"], input[type="file"], select, textarea {
+  input, select, textarea {
     width: 100%; padding: 9px 11px; border-radius: var(--r-sm); border: 1px solid var(--line);
-    background: rgba(6,10,18,.75); color: var(--text); font: inherit; font-size: .88rem; outline: none; transition: border-color .15s, box-shadow .15s;
+    background: rgba(6,10,18,.75); color: var(--text); font: inherit; font-size: .88rem; outline: none;
+    transition: border-color .15s, box-shadow .15s; -webkit-appearance: none; appearance: none;
   }
+  input[type="checkbox"] { width: auto; padding: 0; appearance: auto; -webkit-appearance: auto; }
+  input[type="file"] { padding: 7px 9px; font-size: .82rem; }
+  input[type="file"]::file-selector-button {
+    margin-right: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-size: .8rem; cursor: pointer;
+  }
+  select {
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+    background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 30px;
+  }
+  input::placeholder, textarea::placeholder { color: #55637a; }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,140,255,.16); }
   textarea { min-height: 104px; font: 12px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
   .input-row { display: flex; gap: 8px; align-items: stretch; }
@@ -1010,8 +1023,12 @@ async function applyManual() {
   try {
     const d = await post('/api/transport/apply', {ip: ip, sn: sn});
     const p = d.probe || {};
-    setText('apply-status', 'Сохранено. Порт 8899: ' + (p.ok ? 'отвечает за ' + p.ms + ' мс' : 'нет ответа (' + (p.errno || 'ошибка') + ')'));
-    if (confirm('Адрес сохранён. Перезагрузить плату, чтобы применить?')) { location.href = '/reboot'; return; }
+    if (!p.ok) {
+      setText('apply-status', 'Сохранено, но порт 8899 не ответил (' + (p.errno || 'ошибка') + '). Проверьте адрес и питание логгера.');
+      return;
+    }
+    setText('apply-status', 'Сохранено, логгер отвечает за ' + p.ms + ' мс.');
+    if (confirm('Адрес сохранён и логгер отвечает. Перезагрузить плату, чтобы применить?')) { location.href = '/reboot'; return; }
   } catch (e) { setText('apply-status', 'Ошибка: ' + e.message); }
   finally { btn.disabled = false; }
 }
