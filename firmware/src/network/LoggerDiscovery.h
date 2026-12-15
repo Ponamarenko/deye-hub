@@ -19,15 +19,18 @@ struct ProbeResult { bool ok=false; int err=0; uint32_t ms=0; };
 struct ScanDiagnostics {
   String subnet;
   std::vector<String> openPorts;
+  std::vector<String> open502;  // hosts with Modbus TCP 502 open (8899 closed)
   size_t scanned=0,total=0;
   int batchSize=4;
   uint32_t socketErrors=0,durationMs=0;
   String result="idle";
 };
 
-// TCP/8899 sweep plus an optional UDP/48899 broadcast probe (Solarman
-// WIFIKIT). The probe only adds candidates; every candidate is still
-// verified through the shared transport before anything is applied.
+// TCP sweep: 8899 (Solarman data port) first, then 502 (Modbus TCP) on
+// hosts where 8899 stayed closed, plus an optional UDP/48899 broadcast
+// probe (Solarman WIFIKIT). An open port is NOT proof of an inverter:
+// 8899 candidates are verified through the shared transport (V5), 502
+// candidates by a raw FC03 read (verifyRawModbusTcp) before applying.
 // The caller supplies STA IP/mask/gateway; scan is exactly the local /24.
 std::vector<String> scanTcpCandidates(const String& localIp,const String& subnetMask,
                                       const String& gateway,volatile bool* cancel=nullptr,
@@ -43,4 +46,9 @@ ProbeResult probe(const String& ip,uint16_t port=8899,uint32_t timeoutMs=400);
 // HTTP identity of the logger itself (/status.html cover_mid/webdata_sn).
 // Fills out.sn/out.inverterSerial; returns true only with a valid numeric SN.
 bool fetchHttpIdentity(const String& ip, Result& out, const String& user=String("admin"), const String& pass=String("admin"));
+// Raw Modbus TCP verification read: FC03 slave 1, registers 3..7 ->
+// inverter serial (ASCII, high byte first, trailing NUL/space trimmed).
+// Short-lived probe connection used only inside the discovery verify loop
+// (poller paused by DiscoveryGate, transportMutex held by the caller).
+bool verifyRawModbusTcp(const String& ip, uint16_t port, String& serialOut, String& errorOut);
 } // namespace LoggerDiscovery

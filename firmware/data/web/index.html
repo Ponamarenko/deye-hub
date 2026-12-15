@@ -485,7 +485,7 @@
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>Поиск логгера в сети</span>
           <span class="pill" id="disc-state">—</span>
         </div>
-        <div class="notice">Сканирует локальную подсеть (TCP 8899, идентификация логгера и инвертора через Solarman V5/Modbus). Проверенного кандидата можно применить одной кнопкой — плата сохранит его адрес и серийник и перезагрузится.</div>
+        <div class="notice">Сканирует локальную подсеть (TCP 8899 и 502; идентификация логгера и инвертора через Solarman V5/Modbus и проверочное чтение FC03 — открытый порт сам по себе не считается подтверждением). Проверенного кандидата можно применить одной кнопкой — плата сохранит его адрес и серийник и перезагрузится.</div>
         <div class="actions form-actions">
           <button class="btn" id="disc-start" onclick="startDiscover()">Искать логгер</button>
           <button class="btn btn-sec" id="disc-cancel" onclick="cancelDiscover()" disabled>Остановить</button>
@@ -1319,7 +1319,8 @@ async function cancelDiscover() {
   catch (e) { toast('Ошибка остановки: ' + e.message, 'err'); }
 }
 function protoText(c) {
-  const port = c.tcp === 'udp48899' ? 'UDP 48899' : 'TCP 8899';
+  if (c.v5 === 'raw502_ok') return 'Modbus TCP 502 · FC03 OK';
+  const port = c.tcp === 'udp48899' ? 'UDP 48899' : 'TCP ' + (c.port || 8899);
   if (c.v5 === 'ok') return port + ' · Solarman V5';
   if (c.v5 && c.v5 !== 'not_tried') return port + ' · V5 ' + c.v5;
   return port;
@@ -1346,7 +1347,7 @@ async function loadDiscover() {
     } else {
       $('disc-results').innerHTML = '<div class="cand-list">' + list.map(c => {
         const proto = protoText(c);
-        const pillCls = c.v5 === 'ok' ? 'ok' : 'warn';
+        const pillCls = (c.v5 === 'ok' || c.v5 === 'raw502_ok') ? 'ok' : 'warn';
         const snWarn = (cfgSn && c.sn && String(c.sn) !== cfgSn) ? '<br><small style="color:var(--warn)">⚠ в конфиге: ' + esc(cfgSn) + '</small>' : '';
         return '<div class="cand">' +
           '<div class="cand-top"><b class="cand-ip">' + esc(c.ip) + '</b><span class="pill ' + pillCls + '">' + esc(proto) + '</span></div>' +

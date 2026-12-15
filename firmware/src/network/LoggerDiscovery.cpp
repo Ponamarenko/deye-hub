@@ -3,6 +3,7 @@
 #include "../../include/LoggerDiscoveryPolicy.h"
 #include "../../include/LoggerIdentity.h"
 #include "../transport/SolarmanV5Transport.h"
+#include "../diag/RegisterDecode.h"
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <lwip/sockets.h>
@@ -132,6 +133,53 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     if(diag)diag->batchSize=batch;
     esp_task_wdt_reset();vTaskDelay(1);
   }
+  // Second port: Modbus TCP 502 on hosts where 8899 stayed closed. An open
+  // 502 is only a candidate hint — the FC03 verification read decides later
+  // (an open port alone is not proof of an inverter).
+  {
+    std::vector<uint32_t> hosts502;
+    for(uint32_t hip: hosts) {
+      String ips=autoconfig::formatIPv4(hip).c_str();
+      if(std::find(found.begin(),found.end(),ips)==found.end()) hosts502.push_back(hip);
+    }
+    const uint32_t start502=millis();
+    int batch502=6; size_t next502=0;
+    while(next502<hosts502.size() && millis()-start502<45000 && !(cancel&&*cancel)) {
+      Pending pending[6]; int n=0;
+      while(n<batch502 && next502<hosts502.size()) {
+        const uint32_t hip=hosts502[next502]; ++next502;
+        int err=0; bool socketFailure=false;
+        int fd=startConnect(hip,502,err,socketFailure);
+        if(fd<0){ if(diag&&(socketFailure||pressureError(err)))diag->socketErrors++; if(pressureError(err)) batch502=autoconfig::nextScanBatchAfterPressure(batch502); continue; }
+        pending[n].fd=fd; pending[n].ip=hip; ++n;
+      }
+      if(n==0){ esp_task_wdt_reset(); vTaskDelay(1); continue; }
+      const uint32_t batchDeadline=millis()+600;
+      bool done[6]={false,false,false,false,false,false};
+      int unresolved=n;
+      while(unresolved>0 && millis()<batchDeadline){
+        fd_set writable; FD_ZERO(&writable); int maxFd=-1;
+        for(int i=0;i<n;i++) if(!done[i]){FD_SET(pending[i].fd,&writable);maxFd=std::max(maxFd,pending[i].fd);}
+        if(maxFd<0) break;
+        uint32_t remain=batchDeadline-millis();
+        timeval tv{};tv.tv_sec=remain/1000;tv.tv_usec=(remain%1000)*1000;
+        int ready=lwip_select(maxFd+1,nullptr,&writable,nullptr,&tv);
+        if(ready<=0) break;
+        for(int i=0;i<n;i++){
+          if(done[i] || !FD_ISSET(pending[i].fd,&writable)) continue;
+          int err=0; bool ok=connectOk(pending[i].fd,err);
+          done[i]=true; unresolved--;
+          if(ok) {
+            String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
+            if(diag)diag->open502.push_back(ip);
+            Serial.printf("AutoConfig stage=tcp502_candidate ip=%s\n",ip.c_str());
+          }
+        }
+      }
+      closeBatch(pending,n);
+      esp_task_wdt_reset();vTaskDelay(1);
+    }
+  }
   if(found.empty() && !(cancel&&*cancel)) {
     Serial.printf("AutoConfig stage=scan_retry timeout_ms=1800 hosts=%u\n",(unsigned)hosts.size());
     const uint32_t retryStart=millis();
@@ -181,6 +229,63 @@ ProbeResult probe(const String& ip,uint16_t port,uint32_t timeoutMs) {
   fd_set set;FD_ZERO(&set);FD_SET(fd,&set);timeval tv{};tv.tv_sec=timeoutMs/1000;tv.tv_usec=(timeoutMs%1000)*1000;
   int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);r.ok=ready>0&&connectOk(fd,err);r.err=r.ok?0:(ready==0?ETIMEDOUT:(err?err:EHOSTUNREACH));
   lwip_close(fd);r.ms=millis()-start;return r;
+}
+
+bool verifyRawModbusTcp(const String& ip, uint16_t port, String& serialOut, String& errorOut) {
+  serialOut=""; errorOut="";
+  uint32_t addr=0;
+  if(!parseIp(ip,addr)){ errorOut="bad ip"; return false; }
+  int err=0; bool socketFailure=false;
+  int fd=startConnect(addr,port,err,socketFailure);
+  if(fd<0){ errorOut="connect failed errno="+String(err); return false; }
+  bool ok=false;
+  do {
+    fd_set set; FD_ZERO(&set); FD_SET(fd,&set);
+    timeval tv{}; tv.tv_sec=1; tv.tv_usec=500000;
+    int ready=lwip_select(fd+1,nullptr,&set,nullptr,&tv);
+    if(ready<=0 || !connectOk(fd,err)){ errorOut="connect timeout/no route"; break; }
+    timeval rto{}; rto.tv_sec=1; rto.tv_usec=500000;
+    lwip_setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&rto,sizeof(rto));
+    lwip_setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&rto,sizeof(rto));
+    // Modbus TCP request: FC03, slave/unit 1, registers 3..7 (inverter serial).
+    const uint8_t req[12]={0x00,0x01, 0x00,0x00, 0x00,0x06, 0x01, 0x03, 0x00,0x03, 0x00,0x05};
+    int sent=0;
+    while(sent<12){ int w=lwip_send(fd,req+sent,12-sent,0); if(w<=0){ errorOut="send failed"; break; } sent+=w; }
+    if(sent<12) break;
+    auto readExact=[&](uint8_t* buf,size_t want)->bool{
+      size_t got=0;
+      while(got<want){ int r=lwip_recv(fd,buf+got,want-got,0); if(r<=0) return false; got+=(size_t)r; }
+      return true;
+    };
+    uint8_t head[9]={0};
+    if(!readExact(head,sizeof(head))){ errorOut="response timeout (header)"; break; }
+    const uint16_t txn=((uint16_t)head[0]<<8)|head[1];
+    const uint16_t proto=((uint16_t)head[2]<<8)|head[3];
+    const uint16_t len=((uint16_t)head[4]<<8)|head[5];
+    if(txn!=1 || proto!=0){ errorOut="bad MBAP header"; break; }
+    if(head[7]==0x83){
+      uint8_t code=0; readExact(&code,1);
+      errorOut="Modbus exception "+String(code); break;
+    }
+    if(head[7]!=0x03 || head[8]!=10 || len!=13){ errorOut="unexpected FC03 response"; break; }
+    uint8_t data[10]={0};
+    if(!readExact(data,sizeof(data))){ errorOut="response timeout (data)"; break; }
+    uint16_t regs[5]={0};
+    for(int i=0;i<5;i++) regs[i]=((uint16_t)data[2*i]<<8)|data[2*i+1];
+    char buf[32]={0};
+    RegisterDecode::asciiU16(regs,5,buf,sizeof(buf));
+    // Plausible factory serial: >=4 printable chars, no padding interior.
+    String serial=buf; serial.trim();
+    bool plausible=serial.length()>=4;
+    for(size_t i=0; plausible && i<serial.length(); i++){
+      const char c=serial[i];
+      plausible = (c>='0'&&c<='9') || (c>='A'&&c<='Z') || (c>='a'&&c<='z');
+    }
+    if(!plausible){ errorOut="implausible serial '"+serial+"'"; break; }
+    serialOut=serial; ok=true;
+  } while(false);
+  lwip_close(fd);
+  return ok;
 }
 
 namespace {

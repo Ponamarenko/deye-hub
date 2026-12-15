@@ -28,7 +28,7 @@ inline bool validTcpStatus(const std::string& s) {
 }
 inline bool validV5Status(const std::string& s) {
   return s=="ok" || s=="timeout" || s=="bad_frame" || s=="bad_sn" ||
-         s=="bad_crc" || s=="not_tried";
+         s=="bad_crc" || s=="not_tried" || s=="raw502_ok";
 }
 inline bool validDiscoveryResult(const std::string& s) {
   return s=="found" || s=="not_found" || s=="need_sn" || s=="cancelled";

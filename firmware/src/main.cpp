@@ -82,7 +82,7 @@ static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
 static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
-struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; String mac; };
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; String mac; uint16_t port=8899; bool port502=false; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
@@ -682,7 +682,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
-    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;o["mac"]=item.mac;
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["port"]=item.port;o["port502"]=item.port502;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;o["mac"]=item.mac;
     ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
@@ -730,6 +730,11 @@ void autoConfigTask(void* pvParameters){
   }
   for(const auto& ip:candidates){
     AutoConfigCandidateDiag d; d.ip=ip;
+    bool tcp8899=false;
+    for(const auto& o8:autoConfigScanDiag.openPorts) if(o8==ip) tcp8899=true;
+    for(const auto& o5:autoConfigScanDiag.open502) if(o5==ip) d.port502=true;
+    d.port=tcp8899?8899:(d.port502?502:8899);
+    if(!tcp8899 && d.port502) d.tcp="tcp502";
     for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; d.mac=u.mac; }
     autoConfigCandidateDiagnostics.push_back(d);
   }
@@ -772,33 +777,43 @@ void autoConfigTask(void* pvParameters){
         v5ok=candidate.readHoldingRegisters(0x0003,5,sregs,5);
       }
       if(v5ok) for(int i=0;i<5;i++) regs[3+i]=sregs[i];
-      if(!v5ok){
-        lastReason=candidate.getLastError();
-        for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
-          if(probeSn) d.sn=probeSn;
-          d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
-               ((lastReason.indexOf("CRC")>=0)?"bad_crc":
-               ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
-          d.error=lastReason;
+      uint32_t effectiveSn=0; String inverterSerial; bool verified=false;
+      if(v5ok){
+        for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
+        effectiveSn=candidate.getSerial();
+        inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
+        if(inverterSerial.isEmpty()) inverterSerial=httpInverterSerial;
+        verified = effectiveSn!=0 && (probeSn==0 || effectiveSn==probeSn) && !inverterSerial.isEmpty();
+        if(!verified) lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";
+        for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
+        if(!verified){
+          Serial.printf("AutoConfig: candidate %s rejected: %s learned_sn=%u inverter_serial=%s\n",ip.c_str(),lastReason.c_str(),(unsigned)effectiveSn,inverterSerial.c_str());
+          continue;
         }
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
-      }
-      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="ok";d.error="";}
-      autoconfig::CandidateCheck identity;
-      identity.ip=std::string(ip.c_str());
-      identity.loggerSn=candidate.getSerial();
-      identity.tcpOpen=true;
-      identity.v5FrameValid=true;
-      identity.modbusCrcValid=true;
-      String inverterSerial=autoconfig::inverterSerialFromRegisters(regs).c_str();
-      if(inverterSerial.isEmpty()) inverterSerial=httpInverterSerial;
-      const uint32_t effectiveSn=candidate.getSerial();
-      const bool snOk = effectiveSn!=0 && (probeSn==0 || effectiveSn==probeSn);
-      for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=effectiveSn;d.inverterSerial=inverterSerial;}
-      if(!snOk || inverterSerial.isEmpty()){
-        lastReason="V5 identity failed (logger SN mismatch or no inverter serial)";
-        Serial.printf("AutoConfig: candidate %s rejected: %s learned_sn=%u inverter_serial=%s",ip.c_str(),lastReason.c_str(),(unsigned)effectiveSn,inverterSerial.c_str());
-        continue;
+      }else{
+        lastReason=candidate.getLastError();
+        bool port502=false;
+        for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip) port502=d.port502;
+        String rawSerial, rawError;
+        const bool rawOk = port502 && LoggerDiscovery::verifyRawModbusTcp(ip,502,rawSerial,rawError);
+        if(rawOk){
+          // Open port alone proves nothing: FC03 regs 3..7 answered with a
+          // plausible inverter serial, so the candidate is verified.
+          verified=true; effectiveSn=probeSn;
+          inverterSerial=rawSerial.isEmpty()?httpInverterSerial:rawSerial;
+          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.v5="raw502_ok";d.error="";d.inverterSerial=inverterSerial;if(probeSn)d.sn=probeSn;}
+          { String _l="AutoConfig: FC03/502 verified "+ip+" inverter_sn="+inverterSerial; RuntimeStats::noteLog(_l.c_str()); }
+          Serial.printf("AutoConfig: candidate %s verified via FC03/502 inverter_serial=%s\n",ip.c_str(),inverterSerial.c_str());
+        }else{
+          for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
+            if(probeSn) d.sn=probeSn;
+            d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
+                 ((lastReason.indexOf("CRC")>=0)?"bad_crc":
+                 ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
+            d.error=port502 ? (lastReason+"; FC03/502: "+rawError) : lastReason;
+          }
+          Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;
+        }
       }
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         autoConfigScanDiag.result="found";
