@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - fork/esp32-portal
+      - v1-portal
       - "firmware/**"
       - "feature/**"
     paths:
@@ -75,7 +76,7 @@ jobs:
           assert "handleConfig()" not in web + header
           assert 'href="/config"' not in portal
           assert "/api/log" in portal and "/api/cloud/qr-config" in portal and "/save?format=json" in portal
-          assert "4. СИСТЕМА (Диагностика)" in portal and "startDemo" not in portal
+          assert "4. Система" in portal and "startDemo" not in portal
           assert 'd["wifi_password"]' not in web
           assert "Deye Hub Wi-Fi Setup" in web
           assert "<iframe" not in portal and "otaFrame" not in portal and "cloudFrame" not in portal
