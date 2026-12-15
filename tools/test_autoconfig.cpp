@@ -45,7 +45,7 @@ static void candidateTests(){
 static void policyTests(){
   AutoConfigPolicy p;
   assert(p.start(1000,true,false,false,true,3576343262u));
-  p.candidatesFound(2,0); assert(p.state==State::need_sn);
+  p.candidatesFound(2,0); assert(p.state==State::verifying);  // v1.4.48: SN may be learned during verification
   AutoConfigPolicy f;
   assert(!f.noteConnectionResult(false));
   assert(!f.noteConnectionResult(false));
@@ -69,7 +69,7 @@ static void policyTests(){
   assert(!disabled.start(5000,true,false,true,true,123));
   assert(!disabled.start(600001,true,true,true,true,123));
   assert(!disabled.start(600001,false,false,true,true,123));
-  std::cout<<"policy: 3 failures, need_sn, retry 1/2/5/10 min, auto=false, cooldown, Wi-Fi/OTA guards PASS\n";
+  std::cout<<"policy: 3 failures, verifying (SN learned later), retry 1/2/5/10 min, auto=false, cooldown, Wi-Fi/OTA guards PASS\n";
 }
 
 static void adaptiveDiscoveryTests(){
