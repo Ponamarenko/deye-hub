@@ -8,7 +8,7 @@ Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, 
 - SN mismatch: `autoConfigTask` logs `SN mismatch config=.. udp=.. (config SN unchanged)` to the web log ring; portal table flags the row («⚠ в конфиге: …») comparing candidate SN with the manual SN field. Config SN is never auto-changed (apply is by button only).
 - Diagnostics gained `mac`; status JSON exposes it; portal table columns now IP | Порт | Протокол (UDP+V5 / только UDP / Solarman V5 / TCP 8899 · V5 …) | MAC | DNS | SN | серийник | Применить. DNS stays «—» (no hostname source in either scan path).
 - NOT adopted from the TZ: raw-Modbus fallback for UDP candidates — transport restricts raw fallback to the configured IP; with the UDP-learned SN the existing V5 verification is the intended path and write protections are untouched. Inverter serial reading (regs 3–7 ASCII) already existed in the verify loop and is unchanged.
-- Version 1.5.2. Status: release recorded after publishing; TZ acceptance tests 1–7 are hardware checks for the owner (logger at `192.168.25.14` historically silent on UDP/48899, so test 1 may still pass via TCP sweep; UDP path verified only in code).
+- Version 1.5.2. PR #46 CI green (runs 49484053302/49484046147); release `v1.5.2-firmware` published from tag `1c3c537` (run 49484381772, checksum-verified): `firmware.bin` 1,617,792 B, SHA-256 `10e6233f0d5ac8fa38148cd962f2105b24befe64201e6ac1195919fa47482b0e`, + `USB_RECOVERY.zip`. TZ acceptance tests 1–7 remain hardware checks for the owner (logger at `192.168.25.14` historically silent on UDP/48899, so test 1 may still pass via TCP sweep; UDP path verified only in code).
 
 ## Latest firmware work — 2026-12-15: logger search table + UDP/48899 probe (v1.5.1)
 
