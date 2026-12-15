@@ -133,24 +133,25 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
     if(diag)diag->batchSize=batch;
     esp_task_wdt_reset();vTaskDelay(1);
   }
-  // Second port: Modbus TCP 502 on hosts where 8899 stayed closed. An open
-  // 502 is only a candidate hint — the FC03 verification read decides later
-  // (an open port alone is not proof of an inverter).
-  {
-    std::vector<uint32_t> hosts502;
+  // Further ports: 502 (Modbus TCP), then 80 (logger web page) on hosts
+  // where earlier ports stayed closed. An open port is only a candidate
+  // hint — verification (V5 / raw FC03 / HTTP identity) decides later.
+  for (uint16_t extraPort : {(uint16_t)502, (uint16_t)80}) {
+    std::vector<uint32_t> hostsX;
     for(uint32_t hip: hosts) {
       String ips=autoconfig::formatIPv4(hip).c_str();
-      if(std::find(found.begin(),found.end(),ips)==found.end()) hosts502.push_back(hip);
+      if(std::find(found.begin(),found.end(),ips)==found.end()) hostsX.push_back(hip);
     }
-    const uint32_t start502=millis();
-    int batch502=6; size_t next502=0;
-    while(next502<hosts502.size() && millis()-start502<45000 && !(cancel&&*cancel)) {
+    const uint32_t budgetX = (extraPort==502) ? 45000 : 30000;
+    const uint32_t startX=millis();
+    int batchX=6; size_t nextX=0;
+    while(nextX<hostsX.size() && millis()-startX<budgetX && !(cancel&&*cancel)) {
       Pending pending[6]; int n=0;
-      while(n<batch502 && next502<hosts502.size()) {
-        const uint32_t hip=hosts502[next502]; ++next502;
+      while(n<batchX && nextX<hostsX.size()) {
+        const uint32_t hip=hostsX[nextX]; ++nextX;
         int err=0; bool socketFailure=false;
-        int fd=startConnect(hip,502,err,socketFailure);
-        if(fd<0){ if(diag&&(socketFailure||pressureError(err)))diag->socketErrors++; if(pressureError(err)) batch502=autoconfig::nextScanBatchAfterPressure(batch502); continue; }
+        int fd=startConnect(hip,extraPort,err,socketFailure);
+        if(fd<0){ if(diag&&(socketFailure||pressureError(err)))diag->socketErrors++; if(pressureError(err)) batchX=autoconfig::nextScanBatchAfterPressure(batchX); continue; }
         pending[n].fd=fd; pending[n].ip=hip; ++n;
       }
       if(n==0){ esp_task_wdt_reset(); vTaskDelay(1); continue; }
@@ -171,8 +172,8 @@ std::vector<String> scanTcpCandidates(const String& localIp,const String& subnet
           done[i]=true; unresolved--;
           if(ok) {
             String ip=autoconfig::formatIPv4(pending[i].ip).c_str(); found.push_back(ip);
-            if(diag)diag->open502.push_back(ip);
-            Serial.printf("AutoConfig stage=tcp502_candidate ip=%s\n",ip.c_str());
+            if(diag){ if(extraPort==502) diag->open502.push_back(ip); else diag->open80.push_back(ip); }
+            Serial.printf("AutoConfig stage=tcp_candidate ip=%s port=%u\n",ip.c_str(),(unsigned)extraPort);
           }
         }
       }

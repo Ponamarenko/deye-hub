@@ -19,18 +19,20 @@ struct ProbeResult { bool ok=false; int err=0; uint32_t ms=0; };
 struct ScanDiagnostics {
   String subnet;
   std::vector<String> openPorts;
-  std::vector<String> open502;  // hosts with Modbus TCP 502 open (8899 closed)
+  std::vector<String> open502;
+  std::vector<String> open80;   // hosts with the logger web page (TCP 80) open  // hosts with Modbus TCP 502 open (8899 closed)
   size_t scanned=0,total=0;
   int batchSize=4;
   uint32_t socketErrors=0,durationMs=0;
   String result="idle";
 };
 
-// TCP sweep: 8899 (Solarman data port) first, then 502 (Modbus TCP) on
-// hosts where 8899 stayed closed, plus an optional UDP/48899 broadcast
-// probe (Solarman WIFIKIT). An open port is NOT proof of an inverter:
-// 8899 candidates are verified through the shared transport (V5), 502
-// candidates by a raw FC03 read (verifyRawModbusTcp) before applying.
+// TCP sweep: 8899 (Solarman data port) first, then 502 (Modbus TCP) and
+// 80 (logger web page) on hosts where earlier ports stayed closed, plus
+// an optional UDP/48899 broadcast probe (Solarman WIFIKIT). An open port
+// is NOT proof of an inverter: 8899 candidates are verified through the
+// shared transport (V5), 502 candidates by a raw FC03 read
+// (verifyRawModbusTcp), 80-only candidates by HTTP identity (SN/MAC).
 // The caller supplies STA IP/mask/gateway; scan is exactly the local /24.
 std::vector<String> scanTcpCandidates(const String& localIp,const String& subnetMask,
                                       const String& gateway,volatile bool* cancel=nullptr,

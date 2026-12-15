@@ -82,7 +82,7 @@ static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
 static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
-struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; String mac; uint16_t port=8899; bool port502=false; };
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; String mac; uint16_t port=8899; bool port502=false; bool port80=false; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
@@ -682,7 +682,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
-    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["port"]=item.port;o["port502"]=item.port502;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;o["mac"]=item.mac;
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["port"]=item.port;o["port502"]=item.port502;o["port80"]=item.port80;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;o["mac"]=item.mac;
     ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
@@ -733,8 +733,10 @@ void autoConfigTask(void* pvParameters){
     bool tcp8899=false;
     for(const auto& o8:autoConfigScanDiag.openPorts) if(o8==ip) tcp8899=true;
     for(const auto& o5:autoConfigScanDiag.open502) if(o5==ip) d.port502=true;
-    d.port=tcp8899?8899:(d.port502?502:8899);
+    for(const auto& o8:autoConfigScanDiag.open80) if(o8==ip) d.port80=true;
+    d.port=tcp8899?8899:(d.port502?502:(d.port80?80:8899));
     if(!tcp8899 && d.port502) d.tcp="tcp502";
+    else if(!tcp8899 && !d.port502 && d.port80) d.tcp="tcp80";
     for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; d.mac=u.mac; }
     autoConfigCandidateDiagnostics.push_back(d);
   }
@@ -755,11 +757,14 @@ void autoConfigTask(void* pvParameters){
       uint32_t probeSn=loggerSn;
       if(probeSn==0){for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip&&d.sn)probeSn=d.sn;}
       String httpInverterSerial;
-      if(probeSn==0){
+      bool candPort80=false; bool candTcp8899=false; String candTcp;
+      for(const auto& d:autoConfigCandidateDiagnostics) if(d.ip==ip){ candPort80=d.port80; candTcp8899=(d.port==8899); candTcp=d.tcp; }
+      if(probeSn==0 || candPort80){
         LoggerDiscovery::Result hr;
         const Config cfgNow=config.get();
         if(LoggerDiscovery::fetchHttpIdentity(ip,hr,cfgNow.logger_http_user,cfgNow.logger_http_pass)){
-          probeSn=hr.sn; httpInverterSerial=hr.inverterSerial;
+          if(probeSn==0) probeSn=hr.sn;
+          httpInverterSerial=hr.inverterSerial;
           for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){d.sn=hr.sn;d.mac=hr.mac;d.inverterSerial=hr.inverterSerial;}
         }else if(hr.error=="http_401"){
           { String _l="AutoConfig: logger web auth failed ip="+ip+" (введите логин/пароль логгера или SN вручную)"; RuntimeStats::noteLog(_l.c_str()); }
@@ -772,7 +777,8 @@ void autoConfigTask(void* pvParameters){
       uint16_t regs[8]={0};
       uint16_t sregs[5]={0};
       bool v5ok=false;
-      for(int round=0;round<3&&!v5ok;round++){
+      const bool tryV5 = candTcp8899 || candTcp=="udp48899";
+      if(tryV5) for(int round=0;round<3&&!v5ok;round++){
         if(millis()-verifyStartMs>90000UL) break;
         v5ok=candidate.readHoldingRegisters(0x0003,5,sregs,5);
       }
@@ -791,7 +797,7 @@ void autoConfigTask(void* pvParameters){
           continue;
         }
       }else{
-        lastReason=candidate.getLastError();
+        lastReason = tryV5 ? candidate.getLastError() : String("TCP 8899 закрыт");
         bool port502=false;
         for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip) port502=d.port502;
         String rawSerial, rawError;
@@ -807,9 +813,9 @@ void autoConfigTask(void* pvParameters){
         }else{
           for(auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip){
             if(probeSn) d.sn=probeSn;
-            d.v5=(lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
+            d.v5=!tryV5 ? "not_tried" : ((lastReason.indexOf("Serial mismatch")>=0)?"bad_sn":
                  ((lastReason.indexOf("CRC")>=0)?"bad_crc":
-                 ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame"));
+                 ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame")));
             d.error=port502 ? (lastReason+"; FC03/502: "+rawError) : lastReason;
           }
           Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;

@@ -351,7 +351,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <span class="chev">&#9662;</span>
     </button>
     <div class="submenu" id="submenu-net">
-      <button class="nav-btn nav-sub" data-tab="net-wifi" onclick="switchTab('net-wifi', this)">Wi-Fi и AP</button>
+      <button class="nav-btn nav-sub" data-tab="net-wifi" onclick="switchTab('net-wifi', this)">Wi-Fi и адресация</button>
+      <button class="nav-btn nav-sub" data-tab="net-ap" onclick="switchTab('net-ap', this)">Аварийная точка (AP)</button>
       <button class="nav-btn nav-sub" data-tab="net-mqtt" onclick="switchTab('net-mqtt', this)">MQTT</button>
     </div>
     <button class="nav-btn nav-group-btn" id="nav-sys-group" onclick="toggleGroup('sys')">
@@ -453,6 +454,9 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="metric-line"><span>Транспорт</span><b id="ov-transport">—</b></div>
           <div class="metric-line"><span>IP платы</span><b id="ov-ip">—</b></div>
           <div class="metric-line"><span>Возраст данных</span><b id="ov-age">—</b></div>
+          <div class="metric-line"><span>PV за день</span><b id="ov-pv-day">—</b></div>
+          <div class="metric-line"><span>Импорт из сети за день</span><b id="ov-grid-day">—</b></div>
+          <div class="metric-line"><span>Нагрузка за день</span><b id="ov-load-day">—</b></div>
           <div class="actions form-actions" style="margin-top:12px">
             <button class="btn btn-sec btn-sm" onclick="openTab('link-search')">Найти логгер</button>
             <button class="btn btn-sec btn-sm" onclick="openTab('sys-log')">Живой лог</button>
@@ -492,7 +496,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>Поиск логгера в сети</span>
           <span class="pill" id="disc-state">—</span>
         </div>
-        <div class="notice">Сканирует локальную подсеть (TCP 8899 и 502; идентификация логгера и инвертора через Solarman V5/Modbus и проверочное чтение FC03 — открытый порт сам по себе не считается подтверждением). Проверенного кандидата можно применить одной кнопкой — плата сохранит его адрес и серийник и перезагрузится.</div>
+        <div class="notice">Сканирует локальную подсеть (TCP 8899, 502 и 80 — веб-страница логгера; идентификация через Solarman V5/Modbus, проверочное чтение FC03 и веб-страницу логгера — открытый порт сам по себе не считается подтверждением). Проверенного кандидата можно применить одной кнопкой — плата сохранит его адрес и серийник и перезагрузится.</div>
         <div class="actions form-actions">
           <button class="btn" id="disc-start" onclick="startDiscover()">Искать логгер</button>
           <button class="btn btn-sec" id="disc-cancel" onclick="cancelDiscover()" disabled>Остановить</button>
@@ -626,7 +630,11 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         </div>
       </form>
 
-      <div class="card" style="margin-top:14px">
+          </div>
+
+    <!-- net-ap -->
+    <div id="tab-net-ap" class="tab">
+<div class="card">
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3h-1a4 4 0 0 0-4 4v0"/></svg></span>Аварийная точка доступа (AP)</span>
           <span class="pill" id="ap-state">—</span>
@@ -733,6 +741,11 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <button class="btn btn-sec" type="button" onclick="hideQr()">Скрыть QR</button>
             </div>
             <div class="status-line" id="qrStatus"></div>
+            <div class="actions" style="margin-top:14px">
+              <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
+              <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
+              <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
+            </div>
           </div>
         </div>
       </div>
@@ -758,23 +771,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
             <button class="btn btn-danger btn-sm" id="ota-switch" onclick="switchSlot()" disabled>Загрузиться с другого раздела</button>
             <button class="btn btn-sec btn-sm" onclick="rebootDevice()">Перезагрузить плату</button>
           </div>
-          <div class="actions" style="margin-top:12px">
-            <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
-            <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
-            <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
-          </div>
         </div>
 
-        <div class="card">
-          <div class="card-hdr">
-            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>Плата и память</span>
-            <span class="pill" id="sys-state">—</span>
-          </div>
-          <div id="sys-body"><div class="skel skel-line" style="width:70%"></div><div class="skel skel-line" style="width:55%"></div><div class="skel skel-line" style="width:80%"></div></div>
-          <div class="actions" style="margin-top:12px">
-            <button class="btn btn-sec btn-sm" onclick="loadSystemInfo()">Обновить</button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -821,7 +819,7 @@ const $ = id => document.getElementById(id);
 let statusData = null, otaData = null, cloudSt = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
 let activeTab = 'overview', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
 const formBaselines = {};
-const sectionTabs = { overview: ['overview'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
+const sectionTabs = { overview: ['overview'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
 const sectionDefault = { overview: 'overview', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
 const sectionOf = {};
 Object.keys(sectionTabs).forEach(sec => sectionTabs[sec].forEach(t => sectionOf[t] = sec));
@@ -836,7 +834,8 @@ const tabTitles = {
   'link-search': ['Шлюз · Логгер', 'Поиск и адрес логгера'],
   'link-deye': ['Шлюз · Связь с Deye', 'Транспорт и опрос'],
   'link-registers': ['Шлюз · Регистры', 'Сканер регистров инвертора'],
-  'net-wifi': ['Сеть · Wi-Fi и AP', 'Домашняя сеть и AP'],
+  'net-wifi': ['Сеть · Wi-Fi и адресация', 'Домашняя сеть и IP-адресация'],
+  'net-ap': ['Сеть · Аварийная AP', 'Точка доступа при потере сети'],
   'net-mqtt': ['Сеть · MQTT', 'Брокер и TLS'],
   'sys-log': ['Система · Живой лог', 'Лог работы платы'],
   'sys-qr': ['Система · QR-конфиг', 'Топики и QR'],
@@ -908,7 +907,8 @@ function switchTab(id, btn) {
   if (id === 'link-search') { loadDeviceConfig(); loadDiscover(); }
   if (id === 'link-deye') loadDeviceConfig();
   if (id === 'link-registers') pollScan();
-  if (id === 'net-wifi') { loadDeviceConfig(); loadApStatus(); }
+  if (id === 'net-wifi') loadDeviceConfig();
+  if (id === 'net-ap') loadApStatus();
   if (id === 'net-mqtt') loadCloud();
   if (discoverTimer) { clearInterval(discoverTimer); discoverTimer = null; }
   if (scanPoll) { clearInterval(scanPoll); scanPoll = null; }
@@ -985,19 +985,19 @@ async function refreshOverview() {
     setText('svg-gen', 'Генератор ' + fmtW(f.generator_power));
     setText('svg-inv', f.inverter_status || (s.transport_connected ? 'Связь есть' : 'Нет связи'));
     setText('svg-inv2', s.transport_name || '—');
-    const lp = $('line-pv'); if (lp) lp.setAttribute('class', 'link' + (pv > 20 ? ' on' : ''));
-    const ll = $('line-load'); if (ll) ll.setAttribute('class', 'link' + (load > 20 ? ' on' : ''));
-    const lg = $('line-grid'); if (lg) lg.setAttribute('class', 'link' + (Math.abs(grid) > 20 ? (grid < 0 ? ' rev' : ' on') : ''));
-    const lb = $('line-bat'); if (lb) lb.setAttribute('class', 'link' + (Math.abs(bat) > 20 ? (bat < 0 ? ' rev' : ' on') : ''));
-    const lgen = $('line-gen'); if (lgen) lgen.setAttribute('class', 'link' + (Number(f.generator_power) > 20 ? ' on' : ''));
+    const lp = $('line-pv'); if (lp) lp.setAttribute('class', 'link' + ((isFinite(pv) && pv > 0) ? ' on' : ''));
+    const ll = $('line-load'); if (ll) ll.setAttribute('class', 'link' + ((isFinite(load) && load > 0) ? ' on' : ''));
+    const lg = $('line-grid'); if (lg) lg.setAttribute('class', 'link' + ((isFinite(grid) && grid !== 0) ? (grid < 0 ? ' rev' : ' on') : ''));
+    const lb = $('line-bat'); if (lb) lb.setAttribute('class', 'link' + ((isFinite(bat) && bat !== 0) ? (bat < 0 ? ' rev' : ' on') : ''));
+    const lgen = $('line-gen'); if (lgen) lgen.setAttribute('class', 'link' + ((isFinite(Number(f.generator_power)) && Number(f.generator_power) > 0) ? ' on' : ''));
     setText('m-pv-w', fmtW(f.pv_power));
-    setText('m-pv-sub', 'PV1 ' + fmtV(f.pv1_voltage) + ' · PV2 ' + fmtV(f.pv2_voltage) + ' · PV3 ' + fmtV(f.pv3_voltage));
+    setText('m-pv-sub', 'PV1 ' + fmtV(f.pv1_voltage) + ' · PV2 ' + fmtV(f.pv2_voltage) + ' · PV3 ' + fmtV(f.pv3_voltage) + (num(f.pv_energy_today, 2) === '—' ? '' : ' · за день ' + num(f.pv_energy_today, 2) + ' кВт·ч'));
     setText('m-bat-soc', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : ' %'));
-    setText('m-bat-sub', fmtV(f.battery_voltage) + ' · ' + num(f.battery_current, 1) + (num(f.battery_current, 1) === '—' ? '' : ' А') + ' · ' + (f.battery_state || '—'));
+    setText('m-bat-sub', fmtV(f.battery_voltage) + ' · ' + num(f.battery_current, 1) + (num(f.battery_current, 1) === '—' ? '' : ' А') + (num(f.battery_temperature, 1) === '—' ? '' : ' · ' + num(f.battery_temperature, 1) + ' °C') + ' · ' + (f.battery_state || '—'));
     setText('m-grid-w', fmtW(f.grid_power));
-    setText('m-grid-sub', fmtV(f.grid_voltage) + ' · ' + num(f.grid_frequency, 2) + (num(f.grid_frequency, 2) === '—' ? '' : ' Гц') + ' · ' + (f.grid_connected === true ? 'сеть есть' : f.grid_connected === false ? 'сети нет' : '—'));
+    setText('m-grid-sub', fmtV(f.grid_voltage) + ' · ' + num(f.grid_frequency, 2) + (num(f.grid_frequency, 2) === '—' ? '' : ' Гц') + ' · ' + (f.grid_connected === true ? 'сеть есть' : f.grid_connected === false ? 'сети нет' : '—') + (num(f.grid_energy_today, 2) === '—' ? '' : ' · импорт ' + num(f.grid_energy_today, 2) + ' кВт·ч'));
     setText('m-load-w', fmtW(f.load_power));
-    setText('m-load-sub', fmtV(f.load_voltage) + ' · ' + (f.inverter_status || '—'));
+    setText('m-load-sub', fmtV(f.load_voltage) + ' · ' + (f.inverter_status || '—') + (num(f.load_energy_today, 2) === '—' ? '' : ' · за день ' + num(f.load_energy_today, 2) + ' кВт·ч'));
     setText('ov-state', f.inverter_status || '—');
     setText('ov-serial', f.serial_number || s.inverter_serial || '—');
     setText('ov-logger', s.logger_sn ? String(s.logger_sn) : '—');
@@ -1005,6 +1005,10 @@ async function refreshOverview() {
     setText('ov-transport', (s.transport_name || '—') + (s.transport_connected ? ' · подключён' : ' · нет связи'));
     setText('ov-ip', s.ip || '—');
     setText('ov-age', (l.age_ms === -1 || l.age_ms < 0) ? 'Нет данных' : (Math.round(l.age_ms / 1000) + ' сек'));
+    const fmtKwh = v => (num(v, 2) === '—' ? '—' : num(v, 2) + ' кВт·ч');
+    setText('ov-pv-day', fmtKwh(f.pv_energy_today));
+    setText('ov-grid-day', fmtKwh(f.grid_energy_today));
+    setText('ov-load-day', fmtKwh(f.load_energy_today));
     setPill('fresh-state', l.stale ? 'Данные устарели' : 'Данные свежие', l.stale ? 'warn' : 'ok');
     setPill('ov-fresh', l.stale ? 'Устарели' : 'Свежие', l.stale ? 'warn' : 'ok');
     drawHistory(h);
@@ -1326,6 +1330,7 @@ async function cancelDiscover() {
   catch (e) { toast('Ошибка остановки: ' + e.message, 'err'); }
 }
 function protoText(c) {
+  if (c.tcp === 'tcp80') return 'Веб-интерфейс · TCP 80';
   if (c.v5 === 'raw502_ok') return 'Modbus TCP 502 · FC03 OK';
   const port = c.tcp === 'udp48899' ? 'UDP 48899' : 'TCP ' + (c.port || 8899);
   if (c.v5 === 'ok') return port + ' · Solarman V5';
@@ -1363,6 +1368,7 @@ async function loadDiscover() {
             '<div><span>SN инвертора</span><b>' + esc(c.inverter_serial || '—') + '</b></div>' +
             '<div><span>MAC</span><b>' + esc(c.mac || '—') + '</b></div>' +
           '</div>' +
+          (c.port80 ? '<a class="btn btn-sec cand-apply" href="http://' + esc(c.ip) + ':80/" target="_blank" rel="noopener">Открыть веб-страницу</a>' : '') +
           '<button class="btn btn-sec cand-apply" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' +
         '</div>';
       }).join('') + '</div>';
@@ -1565,18 +1571,6 @@ async function switchSlot() {
 function rebootDevice() {
   askConfirm('Перезагрузка', 'Перезагрузить плату Deye Hub?').then(ok => { if (ok) location.href = '/reboot'; });
 }
-async function loadSystemInfo() {
-  const body = $('sys-body');
-  if (body) body.innerHTML = '<div class="skel skel-line" style="width:70%"></div><div class="skel skel-line" style="width:55%"></div>';
-  try {
-    const d = await get('/api/system');
-    const rows = [];
-    Object.entries(d.board || {}).forEach(([k, v]) => rows.push([k, v]));
-    Object.entries(d.storage || {}).forEach(([k, v]) => rows.push([k, v]));
-    body.innerHTML = rows.map(r => '<div class="metric-line"><span>' + esc(r[0]) + '</span><b>' + esc(r[1] === null || r[1] === '' ? '—' : r[1]) + '</b></div>').join('');
-    setPill('sys-state', 'Данные получены', 'ok');
-  } catch (e) { setPill('sys-state', 'Ошибка', 'bad'); body.innerHTML = '<div class="metric-line"><span>Не удалось загрузить /api/system</span><b>' + esc(e.message) + '</b></div>'; }
-}
 async function exportConfig() {
   try {
     const c = await get('/api/config');
@@ -1622,6 +1616,7 @@ else if (location.hash === '#link-search') openTab('link-search');
 else if (location.hash === '#link-deye') openTab('link-deye');
 else if (location.hash === '#link-registers') openTab('link-registers');
 else if (location.hash === '#net-wifi') openTab('net-wifi');
+else if (location.hash === '#net-ap') openTab('net-ap');
 else if (location.hash === '#net-mqtt') openTab('net-mqtt');
 else if (location.hash === '#sys-qr') openTab('sys-qr');
 else if (location.hash === '#sys-service') openTab('sys-service');
