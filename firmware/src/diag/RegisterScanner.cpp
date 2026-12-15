@@ -150,12 +150,12 @@ void RegisterScanner::begin(IModbusTransport* t) {
   transport = t;
 }
 
-void RegisterScanner::start() {
-  if (state.running) return;
+bool RegisterScanner::start() {
+  if (state.running) return true;
   if (state.results) { free(state.results); state.results = nullptr; }
   state.results = (RegScanResult*)ps_malloc(sizeof(RegScanResult) * 256);
   if (!state.results) state.results = (RegScanResult*)malloc(sizeof(RegScanResult) * 256);
-  if (!state.results) { Serial.println("RegisterScanner: no memory for results"); return; }
+  if (!state.results) { Serial.println("RegisterScanner: no memory for results"); return false; }
   memset(state.results, 0, sizeof(RegScanResult) * 256);
   state.running = true;
   state.stopRequested = false;
@@ -170,6 +170,8 @@ void RegisterScanner::start() {
   state.successCount = 0;
   state.failCount = 0;
   Serial.printf("RegisterScanner: started (%u registers)\n", (unsigned)state.totalRegisters);
+  RuntimeStats::noteLog("RegisterScanner: started");
+  return true;
 }
 
 void RegisterScanner::startVerify() {

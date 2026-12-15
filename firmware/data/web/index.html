@@ -800,7 +800,13 @@ async function pollScan() {
 async function startScan() {
   $('scan-start').disabled = true; $('scan-stop').disabled = false;
   try { await post('/api/diagnostic/scan/start'); pollScan(); }
-  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); pollScan(); }
+  catch (e) {
+    // Keep the reason visible: polling here would overwrite it with 0/0.
+    setText('scan-progress', 'Ошибка старта: ' + e.message);
+    setPill('scan-state', 'Ошибка старта', 'bad');
+    toast('Скан не запустился: ' + e.message);
+    $('scan-start').disabled = false; $('scan-stop').disabled = true;
+  }
 }
 async function stopScan() {
   try { await post('/api/diagnostic/scan/stop'); setText('scan-progress', 'Остановка…'); } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
@@ -808,7 +814,10 @@ async function stopScan() {
 }
 async function verifyScan() {
   try { await post('/api/diagnostic/scan/verify'); pollScan(); }
-  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
+  catch (e) {
+    setText('scan-progress', 'Ошибка: ' + e.message);
+    toast('Проверка не запустилась: ' + e.message);
+  }
 }
 async function loadRegReport() {
   const box = $('scan-report'); if (!box) return;
@@ -819,7 +828,7 @@ async function loadRegReport() {
       return '<div class="metric-line"><span>' + esc(c.profile) + ' — якоря ' + esc(c.anchors_ok) + '/' + esc(c.anchors_total) + '</span><b>' + ev + '</b></div>';
     }).join('');
     box.innerHTML = (rows || '<div class="metric-line"><span>Нет данных</span><b>—</b></div>') +
-      '<div class="metric-sub" style="margin-top:6px">Fw ' + esc(d.fw_version || '—') + ' · RSSI ' + esc(d.rssi !== undefined ? d.rssi : '—') + ' dBm · сканировано ' + esc(d.scanned || 0) + ', успешно ' + esc(d.success || 0) + (d.note ? ' · ' + esc(d.note) : '') + '</div>';
+      '<div class="metric-sub" style="margin-top:6px">Fw ' + esc(d.fw_version || '—') + ' · RSSI ' + esc(d.rssi !== undefined ? d.rssi : '—') + ' dBm · heap ' + esc(d.heap_internal !== undefined ? d.heap_internal : '—') + ' B · сканировано ' + esc(d.scanned || 0) + ', успешно ' + esc(d.success || 0) + (d.note ? ' · ' + esc(d.note) : '') + '</div>';
   } catch (e) { box.innerHTML = '<div class="metric-line"><span>Ошибка отчёта</span><b>' + esc(e.message) + '</b></div>'; }
 }
 

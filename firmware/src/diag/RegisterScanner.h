@@ -46,7 +46,7 @@ public:
   RegisterScanner() = default;
   
   void begin(IModbusTransport* transport);
-  void start();
+  bool start();  // false = no memory for the PSRAM results buffer
   void startVerify();
   void stop();
   void loop();

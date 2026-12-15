@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: register scanner page restored, v1.5.5)
+Last updated: 2026-12-15 (fork/esp32-portal: scanner start-gate errors fixed, v1.5.6)
+
+## Latest firmware work — 2026-12-15: scanner would not start — swallowed start errors + heap gate (v1.5.6)
+
+- Owner screenshot on 1.5.5 (RSSI −78 dBm, transport connected, uptime 1 min): Registers page stuck at «0/0 Готово», scan never starts, no reason shown. Owner noted mid-builds a few days ago verified and showed results (1.4.45 scanner verify/report era; handler identical there — start gates date to v1.4.44 `3ce0383`, not a backend regression).
+- Root cause in the restored UI: `startScan()` catch called `pollScan()`, which immediately overwrote the error text with `0/0 (0%)…` — any gate rejection (transport 409 / RSSI 503 / heap 503) looked like a dead button. Old v1.4.51 UI did not poll in catch.
+- Fix: frontend keeps the error visible (+ toast, pill «Ошибка старта», buttons resynced) for both start and verify; backend start/verify rejections now return measured values and `noteLog` them (`RegisterScanner start rejected: transport not connected` / `Wi-Fi RSSI N dBm` / `internal heap N B`), successful start logs `RegisterScanner: started`. Heap floor 30000→10000 B (results buffer is PSRAM `ps_malloc`; internal heap only carries Strings/JSON). `RegisterScanner::start()` now returns bool — OOM is an honest 503 instead of `started:true` with a dead scanner; verify checks `isRunning()` likewise. Report card now shows `heap_internal`. Details: addendum in `docs/stages/register-read-restore.md`.
+- Version 1.5.6. Local PASS: ESP32-S3 build, host tests, portal JS/structure, regression. PR #46 CI + release recorded in a follow-up handoff update after checksum verification. Hardware check owner-only: press start; if rejected, screenshot the page error + the `RegisterScanner start rejected` line (with RSSI/heap numbers) from the live log.
 
 ## Latest firmware work — 2026-12-15: register scanner page restored under «2. ШЛЮЗ · Регистры» (v1.5.5)
 

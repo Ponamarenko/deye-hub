@@ -1609,23 +1609,35 @@ void WebServerManager::handleApiDiagnosticScanStart() {
   extern IModbusTransport* getCurrentTransport();
   
   IModbusTransport* transport = getCurrentTransport();
+  // Start gates are reported back (values included) and logged: a rejected
+  // start must never look like "nothing happened" in the portal.
   if (!transport || !transport->isConnected()) {
-    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    RuntimeStats::noteLog("RegisterScanner start rejected: transport not connected");
+    server.send(409, "application/json", "{\"error\":\"Транспорт не подключён — дождитесь связи с инвертором и повторите\",\"transport_connected\":false}");
     return;
   }
-  
-  if (WiFi.RSSI() < -85) {
-    server.send(503, "application/json", "{\"error\":\"Wi-Fi signal too weak for scan (RSSI < -85)\"}");
+  const int rssi = WiFi.RSSI();
+  if (rssi < -85) {
+    { String _l = "RegisterScanner start rejected: Wi-Fi RSSI " + String(rssi) + " dBm (< -85)"; RuntimeStats::noteLog(_l.c_str()); }
+    server.send(503, "application/json", "{\"error\":\"Wi-Fi сигнал слишком слабый для сканирования (RSSI " + String(rssi) + " dBm)\",\"rssi\":" + String(rssi) + "}");
     return;
   }
-  if (ESP.getFreeHeap() < 30000) {
-    server.send(503, "application/json", "{\"error\":\"Low internal heap for scan\"}");
+  // Results buffer lives in PSRAM (ps_malloc in start()); internal heap only
+  // carries result Strings and JSON docs, so the floor is a critical-low
+  // guard, not the old 30 KB pre-check that blocked scans on healthy boards.
+  const uint32_t freeHeap = ESP.getFreeHeap();
+  if (freeHeap < 10000) {
+    { String _l = "RegisterScanner start rejected: internal heap " + String(freeHeap) + " B (< 10000)"; RuntimeStats::noteLog(_l.c_str()); }
+    server.send(503, "application/json", "{\"error\":\"Мало внутренней памяти для сканирования (heap " + String(freeHeap) + ")\",\"free_heap\":" + String(freeHeap) + "}");
     return;
   }
   registerScanner.begin(transport);
-  registerScanner.start();
-  
-  server.send(200, "application/json", "{\"started\":true}");
+  if (!registerScanner.start()) {
+    RuntimeStats::noteLog("RegisterScanner start rejected: no memory for results buffer");
+    server.send(503, "application/json", "{\"error\":\"Нет памяти под результаты сканирования\",\"free_heap\":" + String(freeHeap) + "}");
+    return;
+  }
+  server.send(200, "application/json", "{\"started\":true,\"free_heap\":" + String(freeHeap) + ",\"rssi\":" + String(rssi) + "}");
 }
 
 void WebServerManager::handleApiDiagnosticScanStop() {
@@ -1731,6 +1743,11 @@ void WebServerManager::handleApiDiagnosticScanVerify() {
   }
   registerScanner.begin(transport);
   registerScanner.startVerify();
+  if (!registerScanner.isRunning()) {
+    RuntimeStats::noteLog("RegisterScanner verify rejected: scan not running (no memory?)");
+    server.send(503, "application/json", "{\"error\":\"Не удалось запустить проверку: нет памяти под результаты\"}");
+    return;
+  }
   server.send(200, "application/json", "{\"verify_started\":true}");
 }
 
