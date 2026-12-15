@@ -701,6 +701,11 @@ void autoConfigTask(void* pvParameters){
   const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
   const Config initialConfig=config.get();
   const String savedIp=initialConfig.inverter_ip;
+  std::vector<LoggerDiscovery::Result> udpFound=LoggerDiscovery::discoverUdp(2500);
+  for(const auto& u:udpFound){
+    Serial.printf("AutoConfig: UDP/48899 found %s SN=%u\n",u.ip.c_str(),(unsigned)u.sn);
+    { String _l="AutoConfig: UDP/48899 found "+u.ip+" SN="+String(u.sn); RuntimeStats::noteLog(_l.c_str()); }
+  }
   std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
       local.toString(),mask.toString(),WiFi.gatewayIP().toString(),&autoConfigCancelRequested,savedIp,&autoConfigScanDiag);
   const uint32_t configuredSn=config.getInverterSN();
@@ -708,7 +713,15 @@ void autoConfigTask(void* pvParameters){
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   autoConfigCandidates=candidates;
   autoConfigCandidateDiagnostics.clear();
-  for(const auto& ip:candidates){AutoConfigCandidateDiag d;d.ip=ip;autoConfigCandidateDiagnostics.push_back(d);}
+  for(const auto& u:udpFound){
+    bool dup=false; for(const String& c:candidates) if(c==u.ip) dup=true;
+    if(!dup) candidates.insert(candidates.begin(),u.ip);
+  }
+  for(const auto& ip:candidates){
+    AutoConfigCandidateDiag d; d.ip=ip;
+    for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; }
+    autoConfigCandidateDiagnostics.push_back(d);
+  }
   if(autoConfigCancelRequested||autoConfigOtaBusy){
     autoConfigLastError="Поиск отменён (OTA или запрос отмены)";autoConfigPolicy.failed();
   }else if(candidates.empty()){
@@ -724,6 +737,7 @@ void autoConfigTask(void* pvParameters){
       if(autoConfigCancelRequested||autoConfigOtaBusy)break;
       Serial.printf("AutoConfig stage=v5_verify ip=%s sn=%u\n",ip.c_str(),(unsigned)loggerSn);
       uint32_t probeSn=loggerSn;
+      if(probeSn==0){for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip&&d.sn)probeSn=d.sn;}
       String httpInverterSerial;
       if(probeSn==0){
         LoggerDiscovery::Result hr;

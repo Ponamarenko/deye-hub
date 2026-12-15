@@ -4,6 +4,7 @@
 #include "../../include/LoggerIdentity.h"
 #include "../transport/SolarmanV5Transport.h"
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <lwip/sockets.h>
 #include <esp_task_wdt.h>
 #include <errno.h>
@@ -240,5 +241,54 @@ bool fetchHttpIdentity(const String& ip, Result& out) {
   }
   return false;
 }
+
+std::vector<Result> discoverUdp(uint16_t timeoutMs) {
+  std::vector<Result> out;
+  WiFiUDP udp;
+  if (!udp.begin(48899)) return out;
+  IPAddress broadcast = WiFi.localIP();
+  const IPAddress mask = WiFi.subnetMask();
+  for (int i = 0; i < 4; i++) broadcast[i] = static_cast<uint8_t>(broadcast[i] | static_cast<uint8_t>(~mask[i]));
+  const char* msg = "WIFIKIT-214028-READ";
+  for (int k = 0; k < 2; k++) {
+    udp.beginPacket(broadcast, 48899);
+    udp.write(reinterpret_cast<const uint8_t*>(msg), strlen(msg));
+    udp.endPacket();
+    delay(100);
+  }
+  const uint32_t start = millis();
+  char buf[160];
+  while (millis() - start < timeoutMs) {
+    const int len = udp.parsePacket();
+    if (len > 0) {
+      const int n = udp.read(buf, sizeof(buf) - 1);
+      if (n > 0) {
+        buf[n] = '\0';
+        const String resp = String(buf);
+        if (!resp.startsWith("WIFIKIT-214028-READ")) {
+          const int c1 = resp.indexOf(',');
+          const int c2 = (c1 > 0) ? resp.indexOf(',', c1 + 1) : -1;
+          if (c1 > 0 && c2 > c1) {
+            Result r;
+            r.found = true;
+            r.source = "udp48899";
+            r.ip = resp.substring(0, c1);
+            r.mac = resp.substring(c1 + 1, c2);
+            String snStr = resp.substring(c2 + 1);
+            snStr.trim();
+            r.sn = static_cast<uint32_t>(strtoul(snStr.c_str(), nullptr, 10));
+            bool dup = false;
+            for (const Result& e : out) if (e.ip == r.ip) dup = true;
+            if (!dup && r.ip.length() > 0) out.push_back(r);
+          }
+        }
+      }
+    }
+    delay(10);
+  }
+  udp.stop();
+  return out;
+}
+
 
 } // namespace LoggerDiscovery

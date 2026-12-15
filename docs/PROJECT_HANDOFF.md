@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: logger search table + UDP/48899 probe (v1.5.1)
+
+- Owner hardware report: search page showed only «Идёт поиск … 252/252» with no candidate presentation; requested an info table (IP | Порт | Протокол | DNS имя) and a code change «so it finds», pointing at a generic prompt file whose discovery is UDP broadcast 48899 (`WIFIKIT-214028-READ`, reply `IP,MAC,SN`). That file's demo telemetry/endpoints were not adopted (foreign stub code); only the UDP probe idea was taken.
+- Backend: `LoggerDiscovery::discoverUdp()` added (WiFiUDP broadcast ×2, 2.5 s window, csv parse, dedupe); `autoConfigTask` runs it before the TCP sweep, merges UDP IPs to the front of candidates with `tcp="udp48899"` and known SN in diagnostics (web-log line added), and seeds `probeSn` from the UDP SN when no configured/requested SN exists. Verification path unchanged (shared transport V5 read + HTTP identity fallback); header comment updated from «No UDP discovery» accordingly.
+- Portal: candidates now render as a table (IP | Порт 8899/48899 | Протокол from diag tcp/v5 | DNS имя | SN | инвертор SN | Применить); DNS column is honestly «—» (neither TCP sweep nor HTTP identity yields hostnames); state pill shows «Верификация» while candidates are being verified after the sweep completes.
+- Version 1.5.1. Status: release recorded after publishing; hardware validation owner-only (owner's LSW5 historically does not answer UDP/48899 — TCP sweep remains the primary finder, UDP is additive).
+
 ## Latest firmware work — 2026-12-15: constructor step 2 — Шлюз and Сеть menus (v1.5.0)
 
 - Owner specified the next constructor step: groups «2. ШЛЮЗ (Настройки моста)» (Поиск и адрес логгера; Связь с Deye) and «3. СЕТЬ (Настройки моста)» (Wi-Fi/AP; MQTT) above the existing «4. СИСТЕМА». Sidebar groups are now generic (`toggleGroup('link'|'net'|'sys')`, `.submenu` class); 7 subpages total.

@@ -724,22 +724,33 @@ async function loadDiscover() {
   try {
     const d = await get('/api/discover/all');
     const running = !!(d.started_s_ago > 0 || (d.total > 0 && d.scanned < d.total));
-    setPill('disc-state', running ? 'Идёт поиск' : (d.result || d.state || '—'), running ? 'warn' : (d.result === 'found' ? 'ok' : ''));
+    const verifying = running && d.total > 0 && d.scanned >= d.total;
+    setPill('disc-state', running ? (verifying ? 'Верификация' : 'Идёт поиск') : (d.result || d.state || '—'), running ? 'warn' : (d.result === 'found' ? 'ok' : ''));
     setPill('disc-progress', d.total ? (d.scanned + ' / ' + d.total) : '—', '');
     const bs = $('disc-start'), bc = $('disc-cancel');
     if (bs) bs.disabled = running;
     if (bc) bc.disabled = !running;
     const list = Array.isArray(d.candidates) ? d.candidates : [];
+    const protoText = c => {
+      if (c.v5 === 'ok') return 'Solarman V5';
+      const base = c.tcp === 'udp48899' ? 'UDP 48899' : (c.tcp === 'ok' ? 'TCP 8899' : '—');
+      return (c.v5 && c.v5 !== 'not_tried') ? base + ' · V5 ' + c.v5 : base;
+    };
+    const jsq = v => esc(String(v)).replace(/'/g, '');
     if (!list.length) {
       $('disc-results').innerHTML = '<div class="metric-line"><span>Кандидаты</span><b>' + esc(d.last_error || 'не найдены') + '</b></div>';
     } else {
-      $('disc-results').innerHTML = list.map(c =>
-        '<div class="metric-line"><span>' + esc(c.ip) +
-        (c.sn ? ' · SN ' + esc(String(c.sn)) : '') +
-        (c.inverter_serial ? ' · Инвертор ' + esc(c.inverter_serial) : '') +
-        '<br><small style="color:var(--muted)">TCP: ' + esc(c.tcp || '—') + ' · V5: ' + esc(c.v5 || '—') + (c.error ? ' · ' + esc(c.error) : '') + '</small></span>' +
-        '<b><button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(c.ip) + '\',\'' + esc(String(c.sn || '')) + '\')">Применить</button></b></div>'
-      ).join('');
+      $('disc-results').innerHTML = '<div class="tbl-wrap"><table><thead><tr>' +
+        '<th>IP адрес</th><th>Порт</th><th>Протокол</th><th>DNS имя</th><th>SN логгера</th><th>Серийник инвертора</th><th></th>' +
+        '</tr></thead><tbody>' + list.map(c =>
+        '<tr><td>' + esc(c.ip) + '</td>' +
+        '<td>' + (c.tcp === 'udp48899' ? '48899' : '8899') + '</td>' +
+        '<td>' + esc(protoText(c)) + '</td>' +
+        '<td>—</td>' +
+        '<td>' + (c.sn ? esc(String(c.sn)) : '—') + '</td>' +
+        '<td>' + esc(c.inverter_serial || '—') + '</td>' +
+        '<td><button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + jsq(c.ip) + '\',\'' + jsq(c.sn || '') + '\')">Применить</button></td></tr>'
+      ).join('') + '</tbody></table></div>';
     }
     setText('disc-status', d.last_error ? 'Последняя ошибка: ' + d.last_error : '');
   } catch (e) { setText('disc-status', 'Ошибка статуса: ' + e.message); }
