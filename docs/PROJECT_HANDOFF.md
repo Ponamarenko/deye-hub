@@ -9,7 +9,7 @@ Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, 
 - New logger-search UI on real endpoints: manual IP/SN + auto-search toggle, `POST /api/discover` (optional `logger_sn`), polling `GET /api/discover/all` (state/result/scanned, candidates `{ip,tcp,v5,error,sn,inverter_serial}`), per-candidate «Применить» saving ip+sn via the same full_config path, cancel via `POST /api/discover/cancel`. Polling runs only while the search page is open (`discoverTimer` in switchTab).
 - Wi-Fi page adds AP card from `GET /api/ap` (`active/ssid/ip/allowed/sta_connected/failures`) + `POST /api/ap/recover` (10-minute window). AP on/off toggles deliberately omitted: handleSave only ever sets `ap_always_on`/`fallback_ap` true when present (`hasArg`→true), so a UI toggle could not turn them off without a backend change.
 - MQTT page restores `loadCloud`/`saveCloudConfig` (`/api/cloud/config`, `/cloud/save` incl. CA PEM/clear flags); topic list now also refreshes from `mqtt_client_id`. No JSON/Raw format setting exists in backend config — omitted rather than faked.
-- CI tabs superset updated (workflow + regression). Version 1.5.0. Status: local build/tests recorded after publishing; hardware validation owner-only.
+- CI tabs superset updated (workflow + regression). Version 1.5.0. PR #46 CI green (runs 49476728406/49476723256); release `v1.5.0-firmware` published from tag `cce7e18` (run 49477025457, checksum-verified): `firmware.bin` 1,614,000 B, SHA-256 `046c74b666ae10717ce06318c58abbfa4ccc0ce8a5821092306e9ee080fc9453`, + `USB_RECOVERY.zip`. Hardware validation owner-only via OTA from 1.4.54.
 
 ## Latest firmware work — 2026-12-15: constructor step 1 repairs — uptime, partition badge, /api/system, live log (v1.4.54)
 
