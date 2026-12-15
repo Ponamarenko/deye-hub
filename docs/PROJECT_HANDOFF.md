@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: scanner start-gate errors fixed, v1.5.6)
+Last updated: 2026-12-15 (fork/esp32-portal: portal-155 graphics is the new base, registers re-added, v1.5.7)
+
+## Latest firmware work — 2026-12-15: new base = v1.5.5-portal graphics; search re-audited, Registers re-added (v1.5.7)
+
+- Owner decision: `v1.5.5-portal-firmware` (parallel xAnder/Codebuff commit `599dcfd` + notes `2c65aed`, branched from our 1.5.4 `a91334f`, tag-only — no remote branch contains it) becomes the new base graphics. Merged into `fork/esp32-portal` (`3af7fb7`); conflicts in index.html/PortalPage.h/version.h/RELEASE_NOTES.md resolved by taking the portal-graphics page wholesale, regenerating PortalPage.h, version → 1.5.7, workflow auto-merge kept both the `4. Система` title assert (theirs) and the `link-registers` tabs superset (ours).
+- Owner report: logger/inverter search stopped working in `v1.5.6-firmware`. Audit on the new base: discovery frontend chain intact (nav `link-search`, manual form ids, `startDiscover`→POST `/api/discover`, `loadDiscover` polling via switchTab timer, candidate cards, `applyCandidate` via postSave; no missing `$()` refs, no duplicate ids); discovery backend byte-identical to the last hardware-confirmed build (`git diff a91334f -- LoggerDiscovery.*` = 0; WebServer diff vs 1.5.4 is only the scanner ascii/start-gate changes). Hardening applied anyway: progress-bar elements in `loadDiscover` are null-guarded so their absence can never abort candidate rendering, and a successful discover start re-arms the 3 s polling timer if needed. No discovery logic changes — if search still fails on hardware it is environmental (logger single-client/visibility), and the live log + `/api/discover/all` state will show it.
+- Registers re-added on the new graphics (absent in `599dcfd`): nav-sub after «Связь с Deye», `sectionTabs.link` + `tabTitles` entries for mobile subnav, tab page before net-wifi, switchTab poll/clear hooks, `#link-registers` hash, same JS as 1.5.6 (visible start errors, report card with heap). Backend scanner fixes from 1.5.5/1.5.6 were already on this side of the merge (theirs touched portal files only).
+- Version 1.5.7 (note parallel same-number releases `v1.5.5-firmware` vs `v1.5.5-portal-firmware`). Local PASS: ESP32-S3 build, host tests, portal JS/structure (9 tabs), regression. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: logger search on «Логгер» and a register scan on «Регистры», screenshots of both.
 
 ## Latest firmware work — 2026-12-15: scanner would not start — swallowed start errors + heap gate (v1.5.6)
 
