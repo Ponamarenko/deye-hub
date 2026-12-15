@@ -57,6 +57,24 @@ void SolarmanV5Transport::disconnect() {
   connected = false;
 }
 
+void SolarmanV5Transport::drainStaleInput() {
+  // Bounded stale-data flush: the logger may stream junk or the socket may
+  // report bytes that read back as errors; an unbounded
+  // `while (available()) read();` can spin here forever (tight loop, no
+  // yield, no watchdog feed) and wedge the board until a power cycle.
+  uint8_t buf[128];
+  size_t drained = 0;
+  const uint32_t start = millis();
+  while (drained < 2048 && millis() - start < 100) {
+    const int avail = tcpClient.available();
+    if (avail <= 0) break;
+    const int want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
+    const int got = tcpClient.read(buf, want);
+    if (got <= 0) break;
+    drained += (size_t)got;
+  }
+}
+
 bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw) {
   if (!connected || !tcpClient.connected()) { 
     lastError = "Not connected"; 
@@ -68,8 +86,8 @@ bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* re
     return false; 
   }
 
-  // Flush any stale data
-  while (tcpClient.available()) tcpClient.read();
+  // Flush any stale data (bounded: see drainStaleInput)
+  drainStaleInput();
 
   uint8_t frame[256];
   const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
@@ -117,7 +135,7 @@ bool SolarmanV5Transport::sendRawFrame(const uint8_t* mb, size_t mbLen, uint8_t*
     lastError = "Invalid raw Modbus request";
     return false;
   }
-  while (tcpClient.available()) tcpClient.read();
+  drainStaleInput();
   if (tcpClient.write(mb, mbLen) != mbLen) {
     lastError = "TCP raw Modbus write failed";
     connected = tcpClient.connected();
@@ -165,6 +183,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       if (available > 0) {
         const int read = tcpClient.read(dst + got, min((size_t)available, n - got));
         if (read > 0) { got += (size_t)read; totalBytesRead += (size_t)read; }
+        else vTaskDelay(pdMS_TO_TICKS(1));  // never busy-spin on a wedged socket
       } else {
         if (!tcpClient.connected()) return false;
         esp_task_wdt_reset();

@@ -1,6 +1,12 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: compact candidates, verify survivability + WDT on search task, v1.5.11)
+Last updated: 2026-12-15 (fork/esp32-portal: bounded transport stale-drain (inverter-access hang), v1.5.12)
+
+## Latest firmware work — 2026-12-15: board hangs on inverter access — unbounded stale-drain in transport (v1.5.12)
+
+- Owner asks why the board hangs when accessing the inverter and only a physical reboot helps. Code audit of `SolarmanV5Transport`: `readResponse` is properly bounded by a hard per-request deadline (shared `start`/`budgetMs` across all `readN` calls, 5 attempts in `readHoldingRegisters`), but the pre-request stale flush at `sendFrame`/`sendRawFrame` was `while (tcpClient.available()) tcpClient.read();` — no deadline, no byte cap, no yield, no watchdog feed, byte-at-a-time. A logger streaming junk, or a reset socket that keeps reporting `available()>0` while `read()` errors, spins that loop forever at poller/verify priority: lwIP/WiFi processing starves, ping and web die, tasks never progress — recovery requires power-cycle (or WDT where subscribed). Secondary bounded-but-long stalls: 5 attempts × 5 s per register block holding `transportMutex`, and lwIP socket pressure from the three-port sweeps (mitigated in 1.5.10/1.5.11).
+- Fix: new `drainStaleInput()` — chunked 128 B reads, ≤2048 B and ≤100 ms per flush, stops on read error; `readN` yields 1 tick instead of busy-spinning when `read()` returns ≤0 with data supposedly available. No protocol/framing changes; read-only path untouched.
+- Version 1.5.12. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: repeat search + a few minutes of normal polling; if it still wedges, note whether the board self-reboots within ~60 s (WDT) or stays dead, and send the live-log lines after restart — that distinguishes drain-spin (now bounded) from lwIP/driver wedge.
 
 ## Latest firmware work — 2026-12-15: candidates too stretched; board loses network during verification (v1.5.11)
 
