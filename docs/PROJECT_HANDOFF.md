@@ -1,6 +1,6 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-14 (v2 branch, Stage 1: vendored GyverHub + TLS patch; build+tests green)
+Last updated: 2026-12-15 (v2 branch, v2.0.7: single AP owner FallbackAp; release via tag workflow)
 
 ## v2.0 architecture (approved 2026-12-14)
 
@@ -122,6 +122,15 @@ This file is the shared operational handoff for parallel agents. Read it before 
 5. Build a profile-level test matrix: selected model → selected profile → enabled register groups → decoder/scaling → UI fields. Include negative tests for identity-only models and unsupported PV channels.
 
 ## Work log
+
+### 2026-12-15 — v2.0.7: single AP owner (FallbackAp)
+
+- Local `v2` had been accidentally reset to v1.4.49 (`ae0399e`) with one stray edit in an earlier session; restored to `origin/v2` (`a1f52a4`) before editing and discarded the stray edit. Prior release `v2.0.6-firmware` (target `a1f52a4`) was already published with `firmware.bin` (1,204,496 B), `SHA256SUMS.txt`, `USB_RECOVERY.zip`; Actions run 49324755324 (PR #42 build, head `7059bb6`) is green but published nothing (PR event). Root `firmware.bin` was stale (v2.0.2 asset, SHA256 `cf24ec9b...`); re-synced to the v2.0.7 release asset after publishing.
+- Bug fixed: `connectWiFi()` started its own AP (settings `apSSID` default `"DeyeHub-"` / `apPass`) when the STA SSID was empty, and `setup()` then called `fallbackAp.start()`, reconfiguring the AP as `DeyeHub-XXXXXX`/`admin123` — two AP owners and a transient wrong SSID. `connectWiFi()` no longer calls `softAP`; FallbackAp is the single AP owner and `setup()` still calls `fallbackAp.start()` right after `connectWiFi()`, so with an empty SSID the AP (`DeyeHub-XXXXXX`/`admin123`, `192.168.4.1`) starts immediately. Configured-SSID behavior and the unconditional `WiFi.mode(WIFI_AP_STA)` before `hub.begin()` are unchanged.
+- Removed stray `firmware/src/wifi/fix_fix.py` (one-off patch script with absolute path, accidentally committed).
+- Verified from artifacts, not filenames: generated `partitions.bin` has app0 @ `0x10000` size `0x1E0000`, app1 @ `0x1F0000`, spiffs @ `0x3D0000`, coredump @ `0x3F0000` — the `min_spiffs.csv` layout the build embeds (`board_build.partitions = min_spiffs.csv`). The tracked `firmware/partitions.csv` (app0 @ `0x20000`) is NOT what the current build embeds; do not use its offsets for flashing v2 builds. USB recovery offsets: bootloader `0x0`, partitions `0x8000`, firmware `0x10000`.
+- Version bumped 2.0.5 -> 2.0.7 in `firmware/include/version.h` (the `v2.0.6-firmware` tag carried version 2.0.5 inside). Existing tags/releases untouched.
+- Release workflow run, asset sizes and SHA256 are recorded in the follow-up sync commit on this branch. Physical ESP32-S3 validation (AP association, HTTP at `192.168.4.1`, six tabs) remains owner-only and pending.
 
 ### 2026-12-14 — v2.274 release_mismatch investigation (packaging is correct)
 
