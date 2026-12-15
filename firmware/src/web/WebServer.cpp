@@ -371,6 +371,7 @@ void WebServerManager::begin(bool provisioningMode) {
     cancelLoggerAutoConfig(); server.send(202, "application/json; charset=utf-8", "{\"cancelled\":true}");
   });
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
+  server.on("/api/transport/apply", HTTP_POST, [this]() { handleApiTransportApply(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
@@ -1082,6 +1083,67 @@ void WebServerManager::handleApiProbe() {
   serializeJson(doc, out);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
+}
+
+// POST /api/transport/apply — save only the logger address/SN and probe it.
+// The transport is created at boot, so the caller restarts the board to apply.
+void WebServerManager::handleApiTransportApply() {
+  if (!configMode && !captivePortalActive) {
+    if (!authenticate()) {
+      server.requestAuthentication(BASIC_AUTH, "Deye Hub");
+      return;
+    }
+  }
+
+  StaticJsonDocument<256> req;
+  if (deserializeJson(req, server.arg("plain"))) {
+    server.send(400, "application/json; charset=utf-8", R"JSON({"ok":false,"error":"Некорректный JSON"})JSON");
+    return;
+  }
+
+  String ip = req["ip"] | "";
+  ip.trim();
+  String snRaw = req["sn"] | "";
+  snRaw.trim();
+
+  IPAddress parsed;
+  if (ip.isEmpty() || !parsed.fromString(ip)) {
+    server.send(400, "application/json; charset=utf-8", R"JSON({"ok":false,"error":"Укажите IP логгера, например 192.168.1.50"})JSON");
+    return;
+  }
+
+  uint32_t sn = 0;
+  if (!snRaw.isEmpty() && !parseU32(snRaw, sn)) {
+    server.send(400, "application/json; charset=utf-8", R"JSON({"ok":false,"error":"SN: только цифры, от 1 до 4294967295"})JSON");
+    return;
+  }
+
+  Config next = config.get();
+  next.inverter_ip = ip;
+  if (!snRaw.isEmpty()) next.inverter_sn = sn;
+  next.inverter_auto = req["auto"] | false;
+  if (!config.save(next)) {
+    server.send(500, "application/json; charset=utf-8", R"JSON({"ok":false,"error":"Не удалось сохранить конфигурацию"})JSON");
+    return;
+  }
+
+  LoggerDiscovery::ProbeResult r = LoggerDiscovery::probe(ip, 8899, 3000);
+
+  DynamicJsonDocument out(384);
+  out["ok"] = true;
+  out["saved"] = true;
+  out["ip"] = ip;
+  out["sn"] = next.inverter_sn;
+  out["restart_required"] = true;
+  JsonObject probe = out.createNestedObject("probe");
+  probe["ok"] = r.ok;
+  probe["errno"] = r.err;
+  probe["ms"] = r.ms;
+
+  String body;
+  serializeJson(out, body);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", body);
 }
 
 void WebServerManager::handleApiLive() {

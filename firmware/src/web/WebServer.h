@@ -38,6 +38,7 @@ private:
   void handleApiDiscover();
   void handleApiDiscoverAll();
   void handleApiProbe();
+  void handleApiTransportApply();
   void handleApiBleDiscover();
   void handleApiBleScan();
   void handleApiLive();
