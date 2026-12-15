@@ -82,7 +82,7 @@ static bool autoConfigManualRequest = false;
 static uint32_t autoConfigRequestedSn = 0;
 static uint32_t autoConfigStartedAtMs = 0;
 static LoggerDiscovery::ScanDiagnostics autoConfigScanDiag;
-struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; };
+struct AutoConfigCandidateDiag { String ip; String tcp="ok"; String v5="not_tried"; String error; uint32_t sn=0; String inverterSerial; String mac; };
 static std::vector<AutoConfigCandidateDiag> autoConfigCandidateDiagnostics;
 static TaskHandle_t autoConfigTaskHandle = nullptr;
 
@@ -676,7 +676,7 @@ String loggerAutoConfigStatusJson(){
   JsonArray ips=doc.createNestedArray("candidate_ips");
   JsonArray open=doc.createNestedArray("open_ports");
   for(const auto& item:autoConfigCandidateDiagnostics){
-    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;
+    JsonObject o=list.createNestedObject();o["ip"]=item.ip;o["tcp"]=item.tcp;o["v5"]=item.v5;o["error"]=item.error;o["sn"]=item.sn;o["inverter_serial"]=item.inverterSerial;o["mac"]=item.mac;
     ips.add(item.ip);
   }
   if(autoConfigPolicy.hasScanned())doc["last_scan_s_ago"]=(uint32_t)((millis()-autoConfigPolicy.lastScan())/1000);else doc["last_scan_s_ago"]=nullptr;
@@ -701,15 +701,20 @@ void autoConfigTask(void* pvParameters){
   const IPAddress local=WiFi.localIP(),mask=WiFi.subnetMask();
   const Config initialConfig=config.get();
   const String savedIp=initialConfig.inverter_ip;
-  std::vector<LoggerDiscovery::Result> udpFound=LoggerDiscovery::discoverUdp(2500);
+  const uint32_t configuredSn=config.getInverterSN();
+  const uint32_t loggerSn=autoConfigRequestedSn?autoConfigRequestedSn:configuredSn;
+  LoggerDiscovery::UdpStats udpStats;
+  std::vector<LoggerDiscovery::Result> udpFound=LoggerDiscovery::discoverUdp(2500,savedIp,&udpStats);
   for(const auto& u:udpFound){
     Serial.printf("AutoConfig: UDP/48899 found %s SN=%u\n",u.ip.c_str(),(unsigned)u.sn);
     { String _l="AutoConfig: UDP/48899 found "+u.ip+" SN="+String(u.sn); RuntimeStats::noteLog(_l.c_str()); }
+    if(loggerSn!=0 && u.sn!=loggerSn){
+      { String _l="AutoConfig: SN mismatch config="+String(loggerSn)+" udp="+String(u.sn)+" ip="+u.ip+" (config SN unchanged)"; RuntimeStats::noteLog(_l.c_str()); }
+    }
   }
+  { String _l="AutoConfig: UDP probe sent="+String(udpStats.sent)+" replies="+String(udpStats.received)+" rejected="+String(udpStats.rejected)+(udpStats.lastReject.length()?" last="+udpStats.lastReject:String()); RuntimeStats::noteLog(_l.c_str()); }
   std::vector<String> candidates=LoggerDiscovery::scanTcpCandidates(
       local.toString(),mask.toString(),WiFi.gatewayIP().toString(),&autoConfigCancelRequested,savedIp,&autoConfigScanDiag);
-  const uint32_t configuredSn=config.getInverterSN();
-  const uint32_t loggerSn=autoConfigRequestedSn?autoConfigRequestedSn:configuredSn;
   if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
   autoConfigCandidates=candidates;
   autoConfigCandidateDiagnostics.clear();
@@ -719,7 +724,7 @@ void autoConfigTask(void* pvParameters){
   }
   for(const auto& ip:candidates){
     AutoConfigCandidateDiag d; d.ip=ip;
-    for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; }
+    for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; d.mac=u.mac; }
     autoConfigCandidateDiagnostics.push_back(d);
   }
   if(autoConfigCancelRequested||autoConfigOtaBusy){

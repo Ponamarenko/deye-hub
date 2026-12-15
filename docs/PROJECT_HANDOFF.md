@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: UDP logger discovery aligned to owner TZ (v1.5.2)
+
+- Owner supplied a detailed TZ (2026-12-15) for UDP Solarman discovery. Applied on top of v1.5.1: strict reply validation (`parseUdpReply`: CR/LF trim, IPv4 via `IPAddress::fromString`, MAC exactly 12 hex, SN digits-only ≤10 chars fitting uint32, reject reasons counted in `UdpStats` and logged to `/api/log` as `sent/replies/rejected/last=`), 3 sends 300 ms apart to subnet broadcast AND unicast to the saved logger IP, dedupe by MAC.
+- SN mismatch: `autoConfigTask` logs `SN mismatch config=.. udp=.. (config SN unchanged)` to the web log ring; portal table flags the row («⚠ в конфиге: …») comparing candidate SN with the manual SN field. Config SN is never auto-changed (apply is by button only).
+- Diagnostics gained `mac`; status JSON exposes it; portal table columns now IP | Порт | Протокол (UDP+V5 / только UDP / Solarman V5 / TCP 8899 · V5 …) | MAC | DNS | SN | серийник | Применить. DNS stays «—» (no hostname source in either scan path).
+- NOT adopted from the TZ: raw-Modbus fallback for UDP candidates — transport restricts raw fallback to the configured IP; with the UDP-learned SN the existing V5 verification is the intended path and write protections are untouched. Inverter serial reading (regs 3–7 ASCII) already existed in the verify loop and is unchanged.
+- Version 1.5.2. Status: release recorded after publishing; TZ acceptance tests 1–7 are hardware checks for the owner (logger at `192.168.25.14` historically silent on UDP/48899, so test 1 may still pass via TCP sweep; UDP path verified only in code).
+
 ## Latest firmware work — 2026-12-15: logger search table + UDP/48899 probe (v1.5.1)
 
 - Owner hardware report: search page showed only «Идёт поиск … 252/252» with no candidate presentation; requested an info table (IP | Порт | Протокол | DNS имя) and a code change «so it finds», pointing at a generic prompt file whose discovery is UDP broadcast 48899 (`WIFIKIT-214028-READ`, reply `IP,MAC,SN`). That file's demo telemetry/endpoints were not adopted (foreign stub code); only the UDP probe idea was taken.

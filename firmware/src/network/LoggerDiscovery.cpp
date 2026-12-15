@@ -242,21 +242,60 @@ bool fetchHttpIdentity(const String& ip, Result& out) {
   return false;
 }
 
-std::vector<Result> discoverUdp(uint16_t timeoutMs) {
+static bool parseUdpReply(const String& resp, Result& r, String& why) {
+  const int c1 = resp.indexOf(',');
+  const int c2 = (c1 > 0) ? resp.indexOf(',', c1 + 1) : -1;
+  if (c1 <= 0 || c2 <= c1) { why = "bad_format"; return false; }
+  const String ipStr = resp.substring(0, c1);
+  const String macStr = resp.substring(c1 + 1, c2);
+  String snStr = resp.substring(c2 + 1);
+  snStr.trim();
+  IPAddress ip;
+  if (!ip.fromString(ipStr)) { why = "bad_ip"; return false; }
+  if (macStr.length() != 12) { why = "bad_mac"; return false; }
+  for (size_t i = 0; i < macStr.length(); i++) {
+    const char ch = macStr[i];
+    const bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    if (!hex) { why = "bad_mac"; return false; }
+  }
+  if (snStr.isEmpty() || snStr.length() > 10) { why = "bad_sn"; return false; }
+  for (size_t i = 0; i < snStr.length(); i++) if (snStr[i] < '0' || snStr[i] > '9') { why = "bad_sn"; return false; }
+  const uint64_t v = strtoull(snStr.c_str(), nullptr, 10);
+  if (v > 0xFFFFFFFFULL) { why = "bad_sn"; return false; }
+  r.found = true;
+  r.source = "udp48899";
+  r.ip = ip.toString();
+  r.mac = macStr;
+  r.sn = static_cast<uint32_t>(v);
+  return true;
+}
+
+std::vector<Result> discoverUdp(uint16_t timeoutMs, const String& savedIp, UdpStats* stats) {
   std::vector<Result> out;
+  UdpStats localStats;
+  UdpStats& st = stats ? *stats : localStats;
   WiFiUDP udp;
-  if (!udp.begin(48899)) return out;
+  if (!udp.begin(48899)) { st.lastReject = "udp_bind_failed"; return out; }
   IPAddress broadcast = WiFi.localIP();
   const IPAddress mask = WiFi.subnetMask();
   for (int i = 0; i < 4; i++) broadcast[i] = static_cast<uint8_t>(broadcast[i] | static_cast<uint8_t>(~mask[i]));
+  IPAddress savedAddr;
+  const bool haveSaved = savedIp.length() > 0 && savedAddr.fromString(savedIp);
   const char* msg = "WIFIKIT-214028-READ";
-  for (int k = 0; k < 2; k++) {
+  const uint32_t start = millis();
+  for (int k = 0; k < 3; k++) {
     udp.beginPacket(broadcast, 48899);
     udp.write(reinterpret_cast<const uint8_t*>(msg), strlen(msg));
     udp.endPacket();
-    delay(100);
+    st.sent++;
+    if (haveSaved) {
+      udp.beginPacket(savedAddr, 48899);
+      udp.write(reinterpret_cast<const uint8_t*>(msg), strlen(msg));
+      udp.endPacket();
+      st.sent++;
+    }
+    if (k < 2) delay(300);
   }
-  const uint32_t start = millis();
   char buf[160];
   while (millis() - start < timeoutMs) {
     const int len = udp.parsePacket();
@@ -264,24 +303,20 @@ std::vector<Result> discoverUdp(uint16_t timeoutMs) {
       const int n = udp.read(buf, sizeof(buf) - 1);
       if (n > 0) {
         buf[n] = '\0';
-        const String resp = String(buf);
-        if (!resp.startsWith("WIFIKIT-214028-READ")) {
-          const int c1 = resp.indexOf(',');
-          const int c2 = (c1 > 0) ? resp.indexOf(',', c1 + 1) : -1;
-          if (c1 > 0 && c2 > c1) {
-            Result r;
-            r.found = true;
-            r.source = "udp48899";
-            r.ip = resp.substring(0, c1);
-            r.mac = resp.substring(c1 + 1, c2);
-            String snStr = resp.substring(c2 + 1);
-            snStr.trim();
-            r.sn = static_cast<uint32_t>(strtoul(snStr.c_str(), nullptr, 10));
-            bool dup = false;
-            for (const Result& e : out) if (e.ip == r.ip) dup = true;
-            if (!dup && r.ip.length() > 0) out.push_back(r);
-          }
+        String resp = String(buf);
+        int cut = static_cast<int>(resp.length());
+        for (size_t i = 0; i < resp.length(); i++) {
+          if (resp[i] == '\r' || resp[i] == '\n') { cut = static_cast<int>(i); break; }
         }
+        resp = resp.substring(0, cut);
+        if (resp.startsWith("WIFIKIT-214028-READ")) continue;  // own echo
+        st.received++;
+        Result r;
+        String why;
+        if (!parseUdpReply(resp, r, why)) { st.rejected++; st.lastReject = why; continue; }
+        bool dup = false;
+        for (const Result& e : out) if (!r.mac.isEmpty() && e.mac == r.mac) dup = true;
+        if (!dup) out.push_back(r);
       }
     }
     delay(10);

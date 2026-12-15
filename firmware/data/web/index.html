@@ -732,22 +732,26 @@ async function loadDiscover() {
     if (bc) bc.disabled = !running;
     const list = Array.isArray(d.candidates) ? d.candidates : [];
     const protoText = c => {
-      if (c.v5 === 'ok') return 'Solarman V5';
-      const base = c.tcp === 'udp48899' ? 'UDP 48899' : (c.tcp === 'ok' ? 'TCP 8899' : '—');
-      return (c.v5 && c.v5 !== 'not_tried') ? base + ' · V5 ' + c.v5 : base;
+      if (c.v5 === 'ok') return c.tcp === 'udp48899' ? 'UDP+V5' : 'Solarman V5';
+      if (c.tcp === 'udp48899') return (c.v5 && c.v5 !== 'not_tried') ? 'только UDP · V5 ' + c.v5 : 'только UDP';
+      if (c.tcp === 'ok') return (c.v5 && c.v5 !== 'not_tried') ? 'TCP 8899 · V5 ' + c.v5 : 'TCP 8899';
+      return '—';
     };
     const jsq = v => esc(String(v)).replace(/'/g, '');
+    const cfgSnEl = $('cfg_inverter_sn');
+    const cfgSn = cfgSnEl ? cfgSnEl.value.trim() : '';
     if (!list.length) {
       $('disc-results').innerHTML = '<div class="metric-line"><span>Кандидаты</span><b>' + esc(d.last_error || 'не найдены') + '</b></div>';
     } else {
       $('disc-results').innerHTML = '<div class="tbl-wrap"><table><thead><tr>' +
-        '<th>IP адрес</th><th>Порт</th><th>Протокол</th><th>DNS имя</th><th>SN логгера</th><th>Серийник инвертора</th><th></th>' +
+        '<th>IP адрес</th><th>Порт</th><th>Протокол</th><th>MAC</th><th>DNS имя</th><th>SN логгера</th><th>Серийник инвертора</th><th></th>' +
         '</tr></thead><tbody>' + list.map(c =>
         '<tr><td>' + esc(c.ip) + '</td>' +
         '<td>' + (c.tcp === 'udp48899' ? '48899' : '8899') + '</td>' +
         '<td>' + esc(protoText(c)) + '</td>' +
+        '<td>' + esc(c.mac || '—') + '</td>' +
         '<td>—</td>' +
-        '<td>' + (c.sn ? esc(String(c.sn)) : '—') + '</td>' +
+        '<td>' + (c.sn ? esc(String(c.sn)) + (cfgSn && String(c.sn) !== cfgSn ? '<br><small style="color:var(--yellow)">⚠ в конфиге: ' + esc(cfgSn) + '</small>' : '') : '—') + '</td>' +
         '<td>' + esc(c.inverter_serial || '—') + '</td>' +
         '<td><button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + jsq(c.ip) + '\',\'' + jsq(c.sn || '') + '\')">Применить</button></td></tr>'
       ).join('') + '</tbody></table></div>';

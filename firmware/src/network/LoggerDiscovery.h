@@ -32,9 +32,11 @@ struct ScanDiagnostics {
 std::vector<String> scanTcpCandidates(const String& localIp,const String& subnetMask,
                                       const String& gateway,volatile bool* cancel=nullptr,
                                       const String& savedIp=String(), ScanDiagnostics* diag=nullptr);
-// UDP broadcast probe: sends WIFIKIT-214028-READ to the subnet broadcast
-// address (port 48899) and parses "IP,MAC,SN" replies.
-std::vector<Result> discoverUdp(uint16_t timeoutMs=2500);
+struct UdpStats { int sent=0; int received=0; int rejected=0; String lastReject; };
+// UDP probe: WIFIKIT-214028-READ to the subnet broadcast address and
+// unicast to savedIp (port 48899), replies parsed strictly as
+// "IP,MAC,SN" (IPv4, 12 hex MAC, decimal uint32 SN), deduped by MAC.
+std::vector<Result> discoverUdp(uint16_t timeoutMs=2500,const String& savedIp=String(),UdpStats* stats=nullptr);
 std::vector<Result> discoverAll(uint32_t timeoutMs=20000,const String& knownIp=String());
 Result discover(uint32_t timeoutMs=20000,const String& knownIp=String());
 ProbeResult probe(const String& ip,uint16_t port=8899,uint32_t timeoutMs=400);
