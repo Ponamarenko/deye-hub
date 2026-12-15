@@ -13,6 +13,7 @@
 #include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
 #include "../diag/RegisterScanner.h"
+#include "../diag/RegisterDecode.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
@@ -1580,13 +1581,9 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (r.category && r.category[0]) o["category"] = r.category;
       if (r.unstable) o["unstable"] = true;
       if (r.addr == 0x0003) {
-        String ascii;
-        for (uint8_t j = 0; j < r.count && j < 8; j++) {
-          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
-          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
-          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
-        }
-        o["ascii"] = ascii;
+        char asciiBuf[32];
+        RegisterDecode::asciiU16(r.rawValue, r.count, asciiBuf, sizeof(asciiBuf));
+        o["ascii"] = asciiBuf;
       }
     } else {
       o["error"] = r.error;
@@ -1684,13 +1681,9 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       o["status"] = r.success ? "ok" : "fail";
       if (!r.success) o["error"] = r.error;
       if (r.addr == 0x0003 && r.success) {
-        String ascii;
-        for (uint8_t j = 0; j < r.count && j < 8; j++) {
-          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
-          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
-          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
-        }
-        o["ascii"] = ascii;
+        char asciiBuf[32];
+        RegisterDecode::asciiU16(r.rawValue, r.count, asciiBuf, sizeof(asciiBuf));
+        o["ascii"] = asciiBuf;
       }
     }
     String out;

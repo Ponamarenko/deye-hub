@@ -1,4 +1,5 @@
 #include "RegisterScanner.h"
+#include "RegisterDecode.h"
 #include "RuntimeStats.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -248,6 +249,7 @@ void RegisterScanner::loop() {
   if (result.success) { state.successCount++; state.consecutiveTimeouts = 0; }
   else {
     state.failCount++;
+    { String _l = "RegisterScanner fail addr=0x" + String(reg.addr, HEX) + " len=" + String(reg.count) + " err=" + result.error; RuntimeStats::noteLog(_l.c_str()); }
     if (result.error.startsWith("timeout") || result.error.startsWith("link_error")) state.consecutiveTimeouts++;
   }
   state.currentIndex++;
@@ -307,66 +309,36 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
 }
 
 float RegisterScanner::decodeValue(const ExtReg& reg, const uint16_t* raw) {
+  using namespace RegisterDecode;
   if (strcmp(reg.type, "UINT16") == 0) {
-    return raw[0] * reg.scale;
+    return scaleU16(raw[0], reg.scale);
   } else if (strcmp(reg.type, "INT16") == 0) {
-    return (int16_t)raw[0] * reg.scale;
+    return scaleI16(raw[0], reg.scale);
   } else if (strcmp(reg.type, "UINT32") == 0) {
-    uint32_t val;
     if (strcmp(reg.name, "pv_total_kwh") == 0 || strcmp(reg.name, "total_charge_kwh") == 0 ||
         strcmp(reg.name, "total_discharge_kwh") == 0 || strcmp(reg.name, "total_export_kwh") == 0) {
-      val = (static_cast<uint32_t>(raw[1]) << 16) | raw[0];  // low word first (verified vs telemetry)
-    } else {
-      val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+      return u32LoFirst(raw, reg.scale);  // low word first (verified vs telemetry)
     }
-    return val * reg.scale;
+    return u32HiFirst(raw, reg.scale);
   } else if (strcmp(reg.type, "UINT64") == 0) {
-    uint64_t val = (static_cast<uint64_t>(raw[0]) << 48) |
-                   (static_cast<uint64_t>(raw[1]) << 32) |
-                   (static_cast<uint64_t>(raw[2]) << 16) |
-                   raw[3];
-    return static_cast<float>(val) * reg.scale;
+    return u64Be(raw, reg.scale);
   } else if (strcmp(reg.type, "ASCII_U16") == 0) {
     return raw[0];
   } else if (strcmp(reg.type, "BIT") == 0) {
-    return raw[0] & 0x01;
+    return bit0(raw[0]);
   }
   return NAN;
 }
 
 float RegisterScanner::calculateProperValue(const ExtReg& reg, const uint16_t* raw) {
-  // Proper formulas based on register type and known Deye formulas
-  if (strcmp(reg.name, "dc_temp_c") == 0 || 
-      strcmp(reg.name, "ac_temp_c") == 0 || 
+  // Proper formulas based on register type and known Deye formulas.
+  // Temperatures use (raw-1000)*0.1 instead of plain scaling; every other
+  // type decodes exactly like decodeValue (see RegisterDecode.h).
+  if (strcmp(reg.name, "dc_temp_c") == 0 ||
+      strcmp(reg.name, "ac_temp_c") == 0 ||
       strcmp(reg.name, "battery_temp_c") == 0 ||
       strcmp(reg.name, "battery_temp_c_lp3") == 0) {
-    return (raw[0] - 1000.0f) * 0.1f;
+    return RegisterDecode::tempC(raw[0]);
   }
-  
-  if (strcmp(reg.type, "UINT16") == 0) {
-    return raw[0] * reg.scale;
-  } else if (strcmp(reg.type, "INT16") == 0) {
-    return (int16_t)raw[0] * reg.scale;
-  } else if (strcmp(reg.type, "UINT32") == 0) {
-    uint32_t val;
-    if (strcmp(reg.name, "pv_total_kwh") == 0 || strcmp(reg.name, "total_charge_kwh") == 0 ||
-        strcmp(reg.name, "total_discharge_kwh") == 0 || strcmp(reg.name, "total_export_kwh") == 0) {
-      val = (static_cast<uint32_t>(raw[1]) << 16) | raw[0];  // low word first (verified vs telemetry)
-    } else {
-      val = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
-    }
-    return val * reg.scale;
-  } else if (strcmp(reg.type, "UINT64") == 0) {
-    uint64_t val = (static_cast<uint64_t>(raw[0]) << 48) |
-                   (static_cast<uint64_t>(raw[1]) << 32) |
-                   (static_cast<uint64_t>(raw[2]) << 16) |
-                   raw[3];
-    return static_cast<float>(val) * reg.scale;
-  } else if (strcmp(reg.type, "ASCII_U16") == 0) {
-    // Return first char code for display
-    return raw[0];
-  } else if (strcmp(reg.type, "BIT") == 0) {
-    return raw[0] & 0x01;
-  }
-  return NAN;
+  return decodeValue(reg, raw);
 }

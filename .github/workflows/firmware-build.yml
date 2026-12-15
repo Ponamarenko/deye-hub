@@ -90,7 +90,7 @@ jobs:
           ids = re.findall(r'\bid="([^"]+)"', portal)
           assert len(ids) == len(set(ids)), "Duplicate Portal element IDs"
           tabs = set(re.findall(r'id="tab-([^"]+)"', portal))
-          assert {"link-search", "link-deye", "net-wifi", "net-mqtt", "sys-log", "sys-qr", "sys-service"} <= tabs, "Constructor submenu pages missing"
+          assert {"link-search", "link-deye", "link-registers", "net-wifi", "net-mqtt", "sys-log", "sys-qr", "sys-service"} <= tabs, "Constructor submenu pages missing"
           targets = set(re.findall(r"switchTab\('([^']+)'", portal))
           assert targets and targets <= tabs, "Navigation target without a Portal page"
           refs = set(re.findall(r"\$\('([^']+)'\)", portal))

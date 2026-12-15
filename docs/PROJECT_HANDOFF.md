@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: portal UI polish, v1.5.4)
+Last updated: 2026-12-15 (fork/esp32-portal: register scanner page restored, v1.5.5)
+
+## Latest firmware work — 2026-12-15: register scanner page restored under «2. ШЛЮЗ · Регистры» (v1.5.5)
+
+- Owner TZ: restore the inverter register-read block and add a «Регистры» item under «2. ШЛЮЗ · Связь с Deye». History dig (TZ step 1): scanner added in `cdaff17`, full LP1+LP3 map/export in `db387cc`, verify pass + `/api/diagnostic/report` in `19127a7`; UI survived into the combined portal (v1.4.51, `c92342f`) and was cut only from the page in constructor step 1 (`a50b564`, v1.4.52) — backend (`RegisterScanner`, `scannerTask`, `/api/diagnostic/*` routes) stayed live the whole time. TZ deviation: implemented on `fork/esp32-portal` (the Gateway menu exists only there), not a fresh `feature/restore-register-read` branch off `main`; rationale + was/is/restored table in `docs/stages/register-read-restore.md`.
+- Portal: new subpage `link-registers` (nav item after «Связь с Deye», title, `#link-registers` hash, polling cleaned up on tab switch like discover). Adapted from the v1.4.51 UI: start/stop/verify, progress bar + counters, results table newest-first (prefers `calculated` over `scaled` — old UI showed wrong temperatures), text filter + «only errors», CSV/JSON export links, serial ASCII from reg 0x0003, plus an anchors report card from `/api/diagnostic/report` (candidate hint only, profile never auto-switched). CI tabs superset + `portal_security_regression.py` updated with `link-registers`.
+- Backend per TZ: new pure `firmware/src/diag/RegisterDecode.h` (UINT16/INT16 scale+sign, UINT32 lo-first for verified energy counters / hi-first otherwise, UINT64, temp `(raw-1000)*0.1`, BIT, ASCII hi-byte-first with trailing NUL/space trim); `decodeValue/calculateProperValue` refactored onto it with identical outputs; both `/api/diagnostic/scan` and export now build the serial via `asciiU16`. `RegisterScanner::loop()` logs each failed register to `/api/log` (`addr/len/err`) and keeps going (stops only after 5 consecutive timeouts, as before). Requests are 1–5 registers (≤16), 150 ms apart, under the shared `transportMutex` — no second client, FC03 only, no write paths touched. `/api/live` unchanged (no new fields).
+- Version 1.5.5. Local PASS: ESP32-S3 build, host tests incl. new `test_register_decode` (scale/sign/word-order/U64/temp/BIT/ASCII trim), portal JS syntax + structure/ID checks, portal regression. PR #46 CI + release recorded in a follow-up handoff update once checksums are verified. Hardware validation owner-only: open «Регистры», run a scan, screenshot the table (serial 0x0003 + any `RegisterScanner fail` lines in the live log).
 
 ## Latest firmware work — 2026-12-15: portal UI polish — forms, live log, QR, save parsing (v1.5.4)
 

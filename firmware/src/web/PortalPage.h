@@ -148,6 +148,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <div class="submenu" id="submenu-link">
       <button class="nav-btn nav-sub" data-tab="link-search" onclick="switchTab('link-search', this)">Поиск и адрес логгера</button>
       <button class="nav-btn nav-sub" data-tab="link-deye" onclick="switchTab('link-deye', this)">Связь с Deye</button>
+      <button class="nav-btn nav-sub" data-tab="link-registers" onclick="switchTab('link-registers', this)">Регистры</button>
     </div>
     <button class="nav-btn nav-group-btn" id="nav-net-group" onclick="toggleGroup('net')">
       <span style="display:flex;align-items:center;gap:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>3. СЕТЬ (Настройки моста)</span>
@@ -270,6 +271,40 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="status-line" id="linkDeyeStatus"></div>
         </div>
       </form>
+    </div>
+
+    <!-- ============ ШЛЮЗ: РЕГИСТРЫ ============ -->
+    <div id="tab-link-registers" class="tab">
+      <div class="card">
+        <div class="card-hdr"><span>Сканер регистров инвертора</span><span class="pill" id="scan-state">—</span></div>
+        <div class="metric-sub">Только чтение (FC03) по известным диапазонам регистров LP1/LP3 через общий транспорт с поллером. Во время сканирования опрос телеметрии может прерываться. Ошибка одного регистра не останавливает остальные — причина пишется в живой лог.</div>
+        <div class="actions" style="margin:12px 0">
+          <button class="btn" id="scan-start" onclick="startScan()">▶ Начать сканирование</button>
+          <button class="btn btn-danger" id="scan-stop" onclick="stopScan()" disabled>■ Остановить</button>
+          <button class="btn btn-sec" id="scan-verify" onclick="verifyScan()" disabled>✓ Повторная проверка</button>
+          <a class="btn btn-sec" id="scan-csv" href="/api/diagnostic/scan/export?format=csv">⤓ CSV</a>
+          <a class="btn btn-sec" id="scan-json" href="/api/diagnostic/scan/export?format=json">⤓ JSON</a>
+        </div>
+        <div class="metric-sub" id="scan-progress">—</div>
+        <div class="progress-wrap" id="scan-prog-wrap"><div class="progress-bar" id="scan-prog-bar"></div></div>
+        <div class="filter-bar" style="margin-top:12px">
+          <input id="scan-search" type="text" placeholder="Фильтр: имя, адрес или категория" style="max-width:280px" oninput="renderScanTable()">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)"><input type="checkbox" id="scan-only-errors" onchange="renderScanTable()"> Только ошибки</label>
+          <button class="btn btn-sec btn-sm" type="button" onclick="pollScan()">Обновить</button>
+        </div>
+        <div class="tbl-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>Адрес</th><th>Имя</th><th>Категория</th><th>Raw</th><th>Значение</th><th>Ед.</th><th>Статус</th></tr></thead>
+            <tbody id="scan-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <div class="card-hdr"><span>Оценка профиля по якорным регистрам</span><button class="btn btn-sec btn-sm" type="button" onclick="loadRegReport()">Обновить</button></div>
+        <div id="scan-report"><div class="metric-line"><span>Отчёт не загружен</span><b>—</b></div></div>
+        <div class="metric-sub" style="margin-top:8px">Только подсказка по уже прочитанным значениям: профиль автоматически не переключается, запись в инвертор запрещена.</div>
+      </div>
     </div>
 
     <!-- ============ СЕТЬ: WI-FI ============ -->
@@ -457,7 +492,7 @@ function setText(id, txt) { const e = $(id); if (e) e.textContent = txt; }
 function setPill(id, txt, cls) { const e = $(id); if (!e) return; e.textContent = txt; e.className = 'pill ' + (cls || ''); }
 
 /* ---- меню и вкладки ---- */
-const tabTitles = { 'link-search': '2. ШЛЮЗ · Поиск и адрес логгера', 'link-deye': '2. ШЛЮЗ · Связь с Deye', 'net-wifi': '3. СЕТЬ · Wi-Fi и AP', 'net-mqtt': '3. СЕТЬ · MQTT брокер', 'sys-log': '4. СИСТЕМА · Живой лог', 'sys-qr': '4. СИСТЕМА · QR-конфиг', 'sys-service': '4. СИСТЕМА · Обслуживание' };
+const tabTitles = { 'link-search': '2. ШЛЮЗ · Поиск и адрес логгера', 'link-deye': '2. ШЛЮЗ · Связь с Deye', 'link-registers': '2. ШЛЮЗ · Регистры инвертора', 'net-wifi': '3. СЕТЬ · Wi-Fi и AP', 'net-mqtt': '3. СЕТЬ · MQTT брокер', 'sys-log': '4. СИСТЕМА · Живой лог', 'sys-qr': '4. СИСТЕМА · QR-конфиг', 'sys-service': '4. СИСТЕМА · Обслуживание' };
 function switchTab(id, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + id));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
@@ -466,9 +501,11 @@ function switchTab(id, btn) {
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
   if (id === 'link-search') { loadDeviceConfig(); loadDiscover(); }
   if (id === 'link-deye') loadDeviceConfig();
+  if (id === 'link-registers') pollScan();
   if (id === 'net-wifi') { loadDeviceConfig(); loadApStatus(); }
   if (id === 'net-mqtt') loadCloud();
   if (discoverTimer) { clearInterval(discoverTimer); discoverTimer = null; }
+  if (scanPoll) { clearInterval(scanPoll); scanPoll = null; }
   if (id === 'link-search') discoverTimer = setInterval(() => { loadDiscover(); }, 3000);
   if (id === 'sys-log') loadLog();
   if (id === 'sys-qr') { refreshCloudStatus(); loadQrTopics(); }
@@ -725,6 +762,74 @@ async function saveDeviceConfig(ev) {
   } catch (e) { setStatus('Ошибка сохранения: ' + e.message); if (btn) btn.disabled = false; }
 }
 
+/* ---- шлюз: сканер регистров ---- */
+let scanData = null;  // scanPoll is declared with the other UI timers above
+function fmtScanVal(v) { return (typeof v === 'number') ? String(Math.round(v * 100) / 100) : esc(v); }
+function renderScanTable() {
+  const box = $('scan-table'); if (!box) return;
+  const list = (scanData && Array.isArray(scanData.results)) ? scanData.results : [];
+  const qEl = $('scan-search'), q = qEl ? qEl.value.trim().toLowerCase() : '';
+  const onlyErrEl = $('scan-only-errors'), onlyErr = !!(onlyErrEl && onlyErrEl.checked);
+  const rows = list.slice().reverse().filter(r => {
+    if (onlyErr && r.success) return false;
+    if (!q) return true;
+    const hay = (String(r.addr || '') + ' ' + String(r.addr_dec || '') + ' ' + String(r.name || '') + ' ' + String(r.category || '')).toLowerCase();
+    return hay.includes(q);
+  }).map(r => {
+    let val = '—';
+    if (r.addr_dec === 3 && r.ascii) val = '<span title="серийник инвертора (регистры 3–7, ASCII)">' + esc(r.ascii) + '</span>';
+    else if (r.calculated !== undefined) val = fmtScanVal(r.calculated);
+    else if (r.value !== undefined) val = fmtScanVal(r.value);
+    const raw = Array.isArray(r.raw_values) ? r.raw_values.join(' ') : (r.raw !== undefined ? String(r.raw) : '—');
+    const status = r.success ? (r.unstable ? 'нестабильно' : 'OK') : 'ошибка: ' + esc(r.error || '');
+    return '<tr><td>0x' + esc(r.addr) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.category || '') + '</td><td>' + esc(raw) + '</td><td>' + val + '</td><td>' + esc(r.unit || '') + '</td><td>' + status + '</td></tr>';
+  }).join('');
+  box.innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">Результатов пока нет</td></tr>';
+}
+async function pollScan() {
+  try {
+    const d = await get('/api/diagnostic/scan');
+    scanData = d;
+    const pct = d.total_registers ? Math.round(d.current_index * 100 / d.total_registers) : 0;
+    setText('scan-progress', d.verify_pass ? ('Повторная проверка: стабильно ' + d.stable_count + ', нестабильно ' + d.unstable_count) : (d.current_index + ' / ' + d.total_registers + ' (' + pct + '%) · OK ' + d.success_count + ' · ошибок ' + d.fail_count + (d.link_unhealthy ? ' · связь недоступна' : '')));
+    setPill('scan-state', d.running ? 'Идёт сканирование' : (d.verify_pass ? 'Проверка завершена' : 'Готово'), d.running ? 'warn' : (d.link_unhealthy ? 'bad' : 'ok'));
+    const wrap = $('scan-prog-wrap'), bar = $('scan-prog-bar');
+    if (wrap && bar) { wrap.style.display = d.total_registers ? 'block' : 'none'; bar.style.width = pct + '%'; }
+    $('scan-stop').disabled = !d.running;
+    $('scan-start').disabled = d.running;
+    $('scan-verify').disabled = d.running || !d.current_index;
+    renderScanTable();
+    if (d.running && !scanPoll) scanPoll = setInterval(pollScan, 1500);
+    if (!d.running && scanPoll) { clearInterval(scanPoll); scanPoll = null; }
+    if (!d.running) loadRegReport();
+  } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
+}
+async function startScan() {
+  $('scan-start').disabled = true; $('scan-stop').disabled = false;
+  try { await post('/api/diagnostic/scan/start'); pollScan(); }
+  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); pollScan(); }
+}
+async function stopScan() {
+  try { await post('/api/diagnostic/scan/stop'); setText('scan-progress', 'Остановка…'); } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
+  pollScan();
+}
+async function verifyScan() {
+  try { await post('/api/diagnostic/scan/verify'); pollScan(); }
+  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
+}
+async function loadRegReport() {
+  const box = $('scan-report'); if (!box) return;
+  try {
+    const d = await get('/api/diagnostic/report');
+    const rows = (d.candidates || []).map(c => {
+      const ev = (c.evidence || []).map(e => esc(e.reg) + ' ' + (e.value !== undefined ? esc(fmtScanVal(e.value)) : '—') + ' (' + esc(e.status) + ')').join(' · ');
+      return '<div class="metric-line"><span>' + esc(c.profile) + ' — якоря ' + esc(c.anchors_ok) + '/' + esc(c.anchors_total) + '</span><b>' + ev + '</b></div>';
+    }).join('');
+    box.innerHTML = (rows || '<div class="metric-line"><span>Нет данных</span><b>—</b></div>') +
+      '<div class="metric-sub" style="margin-top:6px">Fw ' + esc(d.fw_version || '—') + ' · RSSI ' + esc(d.rssi !== undefined ? d.rssi : '—') + ' dBm · сканировано ' + esc(d.scanned || 0) + ', успешно ' + esc(d.success || 0) + (d.note ? ' · ' + esc(d.note) : '') + '</div>';
+  } catch (e) { box.innerHTML = '<div class="metric-line"><span>Ошибка отчёта</span><b>' + esc(e.message) + '</b></div>'; }
+}
+
 /* ---- шлюз: поиск логгера ---- */
 async function startDiscover() {
   try {
@@ -863,6 +968,7 @@ document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener(
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 if (location.hash === '#link-search') openTab('link-search');
 else if (location.hash === '#link-deye') openTab('link-deye');
+else if (location.hash === '#link-registers') openTab('link-registers');
 else if (location.hash === '#net-wifi') openTab('net-wifi');
 else if (location.hash === '#net-mqtt') openTab('net-mqtt');
 else if (location.hash === '#sys-qr') openTab('sys-qr');
