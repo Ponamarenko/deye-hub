@@ -23,10 +23,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   html, body { height: 100%; }
   body {
     margin: 0; color: var(--text); font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background:
-      radial-gradient(1100px 560px at 12% -12%, #16233d 0%, transparent 62%),
-      radial-gradient(900px 520px at 102% -4%, #1c1740 0%, transparent 58%),
-      var(--bg);
+    background: #0b111c;
     -webkit-font-smoothing: antialiased;
   }
   .app { display: flex; min-height: 100vh; }
@@ -35,8 +32,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .rail {
     width: 252px; flex: 0 0 252px; position: sticky; top: 0; height: 100vh; z-index: 60;
     display: flex; flex-direction: column; gap: 16px; padding: 18px 14px;
-    background: linear-gradient(180deg, rgba(17,24,39,.94), rgba(8,12,20,.96));
-    border-right: 1px solid var(--line); backdrop-filter: blur(14px);
+    background: #0b111c;
+    border-right: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 14px; border-bottom: 1px solid var(--line); }
   .brand-mark {
@@ -67,7 +64,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .topbar {
     position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
     padding: 12px 22px; border-bottom: 1px solid var(--line);
-    background: rgba(9,13,22,.82); backdrop-filter: blur(14px);
+    background: rgba(11,17,28,.94); backdrop-filter: blur(14px);
   }
   .titles { min-width: 0; }
   .titles h1 { margin: 0; font-size: 1.06rem; font-weight: 650; letter-spacing: .01em; }
@@ -95,7 +92,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
 
   /* ---------- cards ---------- */
   .card {
-    background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012));
+    background: #101827;
     border: 1px solid var(--line); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow); min-width: 0;
   }
   .card + .card, .grid + .card, .card + .grid, .grid + .grid { margin-top: 16px; }
@@ -108,10 +105,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 
   .kpi { position: relative; overflow: hidden; }
-  .kpi::after {
-    content: ""; position: absolute; inset: auto -30% -60% auto; width: 150px; height: 150px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(79,140,255,.20), transparent 70%); pointer-events: none;
-  }
   .kpi .k-label { font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
   .kpi .k-val { font-size: 1.72rem; font-weight: 700; letter-spacing: -.01em; margin: 6px 0 3px; }
   .kpi .k-sub { font-size: .78rem; color: var(--muted); }
