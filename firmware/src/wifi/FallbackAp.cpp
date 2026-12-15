@@ -2,7 +2,7 @@
 
 #include <ArduinoJson.h>
 
-FallbackAp::FallbackAp(ConfigManager& config) : config(config) {}
+FallbackAp::FallbackAp(SettingsV2& s) : settings(s) {}
 
 void FallbackAp::begin() {
   const uint32_t chipId = (uint32_t)(ESP.getEfuseMac() & 0xFFFFFF);
@@ -19,7 +19,7 @@ void FallbackAp::begin() {
 void FallbackAp::applySettings() {
   wifi::Settings s;
   // ap_always_on owns the AP through the web server; the fallback stays out.
-  s.enabled = config.getFallbackAp() && !config.getApAlwaysOn();
+  s.enabled = settings.fallbackAp && !settings.apAlwaysOn;
   policy.configure(s);
 }
 
@@ -34,7 +34,7 @@ void FallbackAp::loop() {
   lastTickMs = now;
 
   applySettings();
-  if (config.getApAlwaysOn()) return;  // the AP belongs to the web server now
+  if (settings.apAlwaysOn) return;  // the AP belongs to the web server now
 
   const bool staUp = WiFi.isConnected();
   if (staUp != lastStaUp) {
@@ -88,7 +88,7 @@ String FallbackAp::statusJson() const {
   doc["active"] = active;
   doc["ssid"] = ssid;
   doc["failures"] = policy.failures();
-  doc["allowed"] = config.getFallbackAp();
+  doc["allowed"] = settings.fallbackAp;
   doc["sta_connected"] = WiFi.isConnected();
   if (active) doc["ip"] = WiFi.softAPIP().toString();
 

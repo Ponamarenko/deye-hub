@@ -2,6 +2,14 @@
 
 #include <Arduino.h>
 
+// Moved from ConfigManager.h (deleted in v2): transport selection shared by
+// TransportManager and SettingsV2::transportMode.
+enum TransportMode {
+  TRANSPORT_BLE = 0,
+  TRANSPORT_WIFI_SOLARMAN = 1,
+  TRANSPORT_RS485 = 2
+};
+
 class IModbusTransport {
 public:
   virtual ~IModbusTransport() = default;

@@ -1,3 +1,10 @@
+## v2 Stage 1 (branch v2, not a release) — 2026-12-14
+
+- Vendored GyverHub into firmware/lib/GyverHub and patched HubMQTT for TLS (plain / setInsecure / CA from LittleFS), fixed ClientID and decoded state()/lastError().
+- Added v2 skeleton (GyverHub + PairsFile + six-tab UI shell + read_only gate); v1 firmware remains active.
+- partitions = min_spiffs.csv, littlefs FS, GyverHub dependencies added.
+- Build SUCCESS: Flash 1,660,157 B (84.4%), RAM 132,160 B; host tests all passed. Not flashed / not validated on hardware. No release tag for this stage.
+
 ## Firmware v1.4.49 — HTTP identity for logger discovery (2026-12-13)
 
 - Root cause from owner data: candidate 192.168.25.14 found by TCP, but V5 probe with SN=0 gets 0 bytes back — this LSW5 only answers frames whose header SN matches. SN-learning from reply alone cannot work here.

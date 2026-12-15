@@ -4,12 +4,12 @@
 #include "BleWibleTransport.h"
 #include "SolarmanV5Transport.h"
 #include "Rs485Transport.h"
-#include "../config/ConfigManager.h"
+#include "../v2/settings_v2.h"
 #include <HardwareSerial.h>
 
 class TransportManager {
 private:
-  ConfigManager& config;
+  SettingsV2& settings;
   IModbusTransport* currentTransport = nullptr;
   TransportMode currentMode = TRANSPORT_BLE;
   
@@ -25,7 +25,7 @@ private:
   String lastError;
   
 public:
-  TransportManager(ConfigManager& configManager);
+  TransportManager(SettingsV2& s);
   ~TransportManager();
   
   bool initialize();
