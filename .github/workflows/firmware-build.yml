@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - fork/esp32-portal
       - "firmware/**"
       - "feature/**"
     paths:
@@ -59,7 +60,7 @@ jobs:
           Path("/tmp/deye-hub-portal.js").write_text(match.group(1), encoding="utf-8")
           PY
           node --check /tmp/deye-hub-portal.js
-      - name: Verify ESP32 Portal (fork) structure
+      - name: Verify single Portal configuration path
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -73,8 +74,7 @@ jobs:
           assert "CONTROL_HTML" not in web + header
           assert "handleConfig()" not in web + header
           assert 'href="/config"' not in portal
-          assert "/api/live" in portal and "/api/log" in portal and "/api/cloud/status" in portal
-          assert "Read-only сборка" in portal and "startDemo" not in portal
+          assert 'name="full_config"' in portal and "/save?format=json" in portal
           assert 'd["wifi_password"]' not in web
           assert "Deye Hub Wi-Fi Setup" in web
           assert "<iframe" not in portal and "otaFrame" not in portal and "cloudFrame" not in portal
@@ -88,13 +88,12 @@ jobs:
           assert 'name="read_only"' not in portal
           ids = re.findall(r'\bid="([^"]+)"', portal)
           assert len(ids) == len(set(ids)), "Duplicate Portal element IDs"
-          tabs = set(re.findall(r'id="tab-([^"]+)"', portal))
-          targets = set(re.findall(r"switchTab\('([^']+)'", portal))
-          assert targets and targets <= tabs, "Tab target without a Portal tab"
-          refs = set(re.findall(r"getElementById\('([^']+)'\)", portal))
-          refs.discard("tab-")  # dynamic lookup: getElementById('tab-' + id)
+          pages = set(re.findall(r'id="page-([^"]+)"', portal))
+          targets = set(re.findall(r'data-page="([^"]+)"', portal))
+          assert targets <= pages, "Navigation target without a Portal page"
+          refs = set(re.findall(r"\$\('([^']+)'\)", portal))
           assert refs <= set(ids), "Portal JavaScript references a missing element ID"
-          print("ESP32 Portal (fork) routes, IDs, read-only UI and OTA/Cloud APIs verified.")
+          print("Unified Portal routes, IDs, OTA/Cloud APIs and captive provisioning verified.")
           PY
       - name: Verify Portal security and partition iterator regressions
         run: python firmware/test/portal_security_regression.py

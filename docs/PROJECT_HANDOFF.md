@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
 
+## Latest firmware work — 2026-12-15: combined portal (fork/esp32-portal + v1-portal)
+
+- A parallel agent branch `v1-portal` (`41119b8` portal, `81026f4` markup aligned to the original portal regression checks, `dc6a3cf` CI branch trigger, `4bf6e10` AutoConfigPolicy test fix; CI run 49467193646 green) built the same mockup visual but fully wired to v1 functionality: settings save (`/save?format=json`, full_config), security unlock, register-scanner diagnostics, cloud/QR, OTA status/switch, history chart. Per owner instruction the efforts are combined on `fork/esp32-portal`:
+- Their `PortalPage.h` adopted wholesale as new source `firmware/data/web/index.html` (extracted verbatim, 63,749 B) and re-embedded via `firmware/tools/build_portal.py`; original CI portal checks restored (`.github/workflows/firmware-build.yml` from `v1-portal` with trigger renamed to `fork/esp32-portal`, `firmware/test/portal_security_regression.py` original); AutoConfigPolicy test fix cherry-picked (`4bf6e10`: `candidatesFound(2,0)` now expects `verifying` since v1.4.48 learns SN during verification — this also un-reds main-line CI).
+- My visual-only portal (released as v1.4.50) is superseded by this combined build; version bumped to 1.4.51. The earlier read-only-disabled write controls are replaced by the v1-native gated flows (read_only re-lock on save, PIN unlock, WriteGuard unchanged in backend).
+- Status: local build/tests recorded in the merge commit; PR #46 updated. Physical hardware validation still owner-only.
+
 ## Latest firmware work — 2026-12-15: fork/esp32-portal — new ESP32 portal visual on the v1.4.49 line
 
 - Owner decision (2026-12-15): the GyverHub v2 experiment is abandoned; nothing is taken from it. Fork branch `fork/esp32-portal` bases on `origin/main` (`b346bb4` = v1.4.49 `ae0399e` + SG04LP3 read-only profile). No Gyver* mentions in fork code (grep over `firmware/src`, `firmware/include`, `firmware/data/web`, workflows: clean).

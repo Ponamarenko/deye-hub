@@ -20,12 +20,13 @@ save_start = web.index("void WebServerManager::handleSave")
 save_route = web[save_start:]
 assert 'newCfg.read_only = server.hasArg("full_config") ? true : server.hasArg("read_only");' in save_route
 assert 'if (!server.hasArg("full_config")) newCfg.local_lock = server.hasArg("local_lock");' in save_route
+assert 'name="full_config"' in portal
 
-# The fork portal is read-only: it must not imply verified inverter writes
-# and must not render demo telemetry. Backend re-lock policy stays above.
+# UI wording must describe lock removal, not imply verified inverter writes.
+assert 'id="unlockWrites"' in portal
+assert 'Снять read_only / local_lock' in portal
+assert "Обычное сохранение настроек Portal снова включает read_only." in portal
+assert "профиль, WriteGuard, whitelist, диапазоны и readback остаются отдельными блокировками." in portal
 assert "Разблокировать запись" not in portal
-assert 'name="read_only"' not in portal
-assert "Read-only сборка" in portal
-assert "startDemo" not in portal
 
 print("v1.4.29 security/partition source regressions passed.")
