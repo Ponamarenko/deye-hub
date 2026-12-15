@@ -263,10 +263,10 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="actions" style="margin-top:12px">
             <button class="btn btn-sec btn-sm" id="unlock-ro" onclick="unlockSecurity('read_only')">Снять read_only</button>
             <button class="btn btn-sec btn-sm" id="unlock-ll" onclick="unlockSecurity('local_lock')">Снять local_lock</button>
-            <button class="btn btn-danger btn-sm" id="unlock-all" onclick="unlockSecurity('all')">Снять оба</button>
+            <button class="btn btn-danger btn-sm" id="unlockWrites" onclick="unlockSecurity('all')">Снять read_only / local_lock</button>
           </div>
           <div class="status-line" id="sec-status"></div>
-          <div class="notice">Снятие блокировок не разрешает запись само по себе: профиль, WriteGuard, whitelist, диапазоны и readback проверяются отдельно. После сохранения настроек портала read_only снова включается.</div>
+          <div class="notice">Снятие блокировок не разрешает запись в инвертор: профиль, WriteGuard, whitelist, диапазоны и readback остаются отдельными блокировками. Изменение параметров инвертора опасно. Обычное сохранение настроек Portal снова включает read_only.</div>
         </div>
       </div>
 
@@ -292,6 +292,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <!-- ============ МОСТ ============ -->
     <div id="tab-bridge" class="tab">
       <form id="deviceConfigForm" onsubmit="saveDeviceConfig(event)">
+        <input type="hidden" name="full_config" value="1">
         <div class="grid-2">
           <div class="card">
             <div class="card-hdr">Связь с Deye (транспорт)</div>
@@ -626,7 +627,7 @@ function renderSecurity(s) {
   setPill('write-state', !ro && !ll ? 'Блокираторы сняты' : 'Запись заблокирована', !ro && !ll ? 'warn' : 'bad');
   $('unlock-ro').disabled = !ro;
   $('unlock-ll').disabled = !ll;
-  $('unlock-all').disabled = !ro && !ll;
+  $('unlockWrites').disabled = !ro && !ll;
 }
 async function unlockSecurity(target) {
   if (!confirm('Снять блокировку ' + target + '? Это не разрешает запись в инвертор автоматически.\nИзменение настроек инвертора опасно.')) return;
@@ -939,11 +940,6 @@ async function exportConfig() {
 }
 
 /* ---- запуск ---- */
-function tickClock() {
-  const d = new Date();
-  const s = d.toLocaleTimeString('ru-RU');
-  if ($('clock')) $('clock').textContent = s;
-}
 document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 if (location.hash === '#bridge' || location.hash === '#wifi') openTab('bridge');
@@ -955,7 +951,7 @@ setInterval(refreshAll, 10000);
 setInterval(refreshCloudStatus, 8000);
 setInterval(() => { if ($('tab-system').classList.contains('active')) loadLog(); }, 3000);
 setInterval(() => { if ($('tab-overview').classList.contains('active')) get('/api/history?points=120').then(drawHistory).catch(() => {}); }, 30000);
-setInterval(tickClock, 1000); tickClock();
+
 </script>
 </body>
 </html>
