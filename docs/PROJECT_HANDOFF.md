@@ -1,6 +1,12 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: drop zombie logger socket after silent timeouts, v1.5.13)
+Last updated: 2026-12-15 (fork/esp32-portal: search task creation fallback stacks, v1.5.14)
+
+## Latest firmware work — 2026-12-15: search task would not start — 16K stack allocation failure (v1.5.14)
+
+- Owner report: portal shows `Не удалось запустить задачу поиска...` and the scanner/search stopped starting at all. That string comes only from the `xTaskCreatePinnedToCore(...) != pdPASS` branch in `startLoggerAutoConfig` (main.cpp:671 pre-fix). Likely trigger: 1.5.11 raised the autoConfigTask stack 8192→16384; on the board's fragmented internal heap (after sweeps/HTTP churn and crash-reboot cycles) a contiguous 16K stack allocation fails where 8K used to succeed.
+- Fix: creation retries with stack depths 16384 → 8192 → 6144 (original 8192 was the long-standing working size); on total failure the error text now includes the current free heap (`Не удалось запустить задачу поиска (heap N)`) and the same line goes to `/api/log`, so a recurrence is self-diagnosing from a screenshot.
+- Version 1.5.14. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: press search — task should start; if it still refuses, the error now shows the heap number to report.
 
 ## Latest firmware work — 2026-12-15: poller stuck on a zombie logger socket (0-byte timeouts forever) (v1.5.13)
 

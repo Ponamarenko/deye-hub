@@ -665,10 +665,16 @@ bool startLoggerAutoConfig(bool manual, uint32_t requestSn) {
     xSemaphoreGive(autoConfigMutex);return false;}
   autoConfigCancelRequested=false; autoConfigTaskRunning=true; autoConfigManualRequest=manual; autoConfigRequestedSn=requestSn; autoConfigStartedAtMs=millis(); autoConfigLastError="";
   autoConfigCandidateDiagnostics.clear(); autoConfigScanDiag=LoggerDiscovery::ScanDiagnostics(); autoConfigScanDiag.result="started";
-  if(xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",16384,nullptr,1,
-      &autoConfigTaskHandle,1)!=pdPASS){
+  BaseType_t created=pdFAIL;
+  const uint32_t stackDepths[3]={16384u,8192u,6144u};
+  for(int i=0;i<3 && created!=pdPASS;i++){
+    created=xTaskCreatePinnedToCore(autoConfigTask,"LoggerAutoConfig",stackDepths[i],nullptr,1,&autoConfigTaskHandle,1);
+    if(created!=pdPASS) Serial.printf("AutoConfig: task create failed stack=%u free_heap=%u\n",(unsigned)stackDepths[i],(unsigned)ESP.getFreeHeap());
+  }
+  if(created!=pdPASS){
     autoConfigTaskRunning=false;autoConfigTaskHandle=nullptr;autoConfigPolicy.failed();
-    autoConfigLastError="Не удалось запустить задачу поиска";
+    autoConfigLastError="Не удалось запустить задачу поиска (heap "+String(ESP.getFreeHeap())+")";
+    { String _l="AutoConfig: task create failed free_heap="+String(ESP.getFreeHeap()); RuntimeStats::noteLog(_l.c_str()); }
     xSemaphoreGive(autoConfigMutex);return false;
   }
   xSemaphoreGive(autoConfigMutex);return true;
