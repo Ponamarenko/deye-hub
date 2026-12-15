@@ -1,6 +1,16 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-14 (SG04LP3 read-only profile + block cold cadence; not built)
+Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
+
+## Latest firmware work — 2026-12-15: fork/esp32-portal — new ESP32 portal visual on the v1.4.49 line
+
+- Owner decision (2026-12-15): the GyverHub v2 experiment is abandoned; nothing is taken from it. Fork branch `fork/esp32-portal` bases on `origin/main` (`b346bb4` = v1.4.49 `ae0399e` + SG04LP3 read-only profile). No Gyver* mentions in fork code (grep over `firmware/src`, `firmware/include`, `firmware/data/web`, workflows: clean).
+- Backend unchanged: same single poller/transport, `partitions.csv`, board flash settings, read_only/WriteGuard. Only the portal page is replaced. v2 line note: `v2.0.7-firmware` was still published from the old v2 branch before the pivot (firmware.bin 1,204,272 B + `SHA256SUMS.txt` + `USB_RECOVERY.zip`, release workflow 49464032495); existing tags/releases untouched.
+- New portal source: `firmware/data/web/index.html` (owner-provided mockup adapted), embedded into `firmware/src/web/PortalPage.h` by `firmware/tools/build_portal.py`. Four tabs: Обзор / Инвертор / Мост / Система.
+- Data wiring (visual step): Overview cards + energy-flow SVG poll real `GET /api/live` fields (null stays "—", never invented); topbar badges from `/status` (transport, RSSI) and `/api/cloud/status` (MQTT/TLS); System log console polls `/api/log` (lines classified by keyword); OTA posts to existing `/update`; settings export downloads real `GET /api/settings`; reboot uses existing `GET /reboot`.
+- Deliberately not wired yet (next steps): all inverter writes (work mode, battery limits, TOU, GEN port, Grid Charge, raw FC16) render disabled with a read-only banner — writes stay forbidden until a model-verified write map (AGENTS.md). Bridge/Wi-Fi/MQTT values are read-only; QR panel shows config readiness from `/api/cloud/qr-config` instead of the mockup's fake QR matrix; no demo telemetry anywhere (mockup `startDemo` removed).
+- CI updated to the new portal contract: `.github/workflows/firmware-build.yml` portal validation (live/log/cloud endpoints, read-only banner, no demo mode, unique IDs, tab targets, `getElementById` refs) and `firmware/test/portal_security_regression.py` (backend iterator + re-lock asserts kept). Obsolete old-portal assertions (full_config form, unlockWrites wording, `page-`/`data-page` nav) removed for the fork.
+- Version bumped to 1.4.50 (`firmware/include/version.h`). Local pio build and host tests pass (see commit). Physical ESP32-S3 validation pending owner flash: AP association, then `http://192.168.4.1/` all four tabs.
 
 ## Latest firmware work — 2026-12-14: SG04LP3 read-only profile + block cold cadence
 
