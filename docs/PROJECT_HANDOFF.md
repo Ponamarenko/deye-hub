@@ -1,6 +1,14 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: bounded transport stale-drain (inverter-access hang), v1.5.12)
+Last updated: 2026-12-15 (fork/esp32-portal: drop zombie logger socket after silent timeouts, v1.5.13)
+
+## Latest firmware work — 2026-12-15: poller stuck on a zombie logger socket (0-byte timeouts forever) (v1.5.13)
+
+- Owner live-log excerpt: `WiFi: sta_connected`, `MQTT connected`, then repeated `Poller fail: Failed to read serial: Response timeout after 0 bytes`, then search paused the poller. Board itself was alive (log accessible) — the failure is the transport session, which matches the earlier «board hangs on inverter access, only power reboot helps» reports once combined with the 1.5.12 drain issue.
+- Code cause in `SolarmanV5Transport::readHoldingRegisters`: on silent-peer failures the socket was kept — `timeoutAndReset()` sets `connected = tcpClient.connected()`, the UNKNOWN-wireMode path returns immediately, and `connect()` at entry reuses the socket while `connected && tcpClient.connected()`. A half-open session (logger dropped it, or frames carry a wrong logger SN that the logger silently ignores) therefore persists forever: every cycle writes into the void and reads 0 bytes, until the 10-minute supervisor escalation or a manual power cycle.
+- Fix: when a read exhausts its attempts with `timeout after 0 bytes` as the final error (both V5 and raw framings already tried on that socket within the attempt), `disconnect()` is called before returning false — both at the UNKNOWN early-return and after the attempt loop — so the next poll cycle reconnects fresh. Responding loggers are unaffected; the in-attempt raw fallback on the same socket is preserved (disconnect only after it ran).
+- Caveat recorded for the owner: if the configured logger SN is wrong (or 0 with a logger that ignores SN-less frames), the logger stays silent on every fresh connection too — reconnect loops will show the same 0-byte timeouts; correct SN (bench: 3576343262) is required, obtainable via search/HTTP identity.
+- Version 1.5.13. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: watch the live log — after a silent-timeout cycle the log should show disconnect/reconnect instead of endless identical serial-read failures; if 0-byte timeouts persist across fresh connections, check the configured logger SN.
 
 ## Latest firmware work — 2026-12-15: board hangs on inverter access — unbounded stale-drain in transport (v1.5.12)
 

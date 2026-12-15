@@ -409,7 +409,13 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       }
     }
     if (!received) {
-      if (!connected || wireMode == WireMode::UNKNOWN) return false;
+      if (!connected || wireMode == WireMode::UNKNOWN) {
+        // Peer stayed completely silent on both framings: this socket is a
+        // zombie (half-open / wrong-SN session). Drop it so the next cycle
+        // reconnects fresh instead of writing into the void forever.
+        if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
+        return false;
+      }
       vTaskDelay(pdMS_TO_TICKS(100 * (attempt + 1)));  // Progressive delay between attempts
       continue;
     }
@@ -473,6 +479,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     return true;
   }
 
+  if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
   return false;
 }
 
