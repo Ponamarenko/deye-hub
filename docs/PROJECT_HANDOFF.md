@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: external stability patch reviewed and cherry-picked, v1.5.15)
+Last updated: 2026-12-16 (fork/esp32-portal: HTTP identity for unknown-SN candidates, config SN shown, v1.5.16)
+
+## Latest firmware work — 2026-12-16: serials empty in search results — HTTP identity gating + config SN display (v1.5.16)
+
+- Owner screenshot (board on emergency app1 partition, uptime 2 min): search completes, compact candidate rows render (owner logger .14 on 8899 `V5 timeout`, .15 on 502, many :80 web hosts) but logger SN / inverter serial / MAC are all `—`, error `Response timeout after 0 bytes`. Two gaps in the verify chain: (1) HTTP identity only ran when the configured/requested SN was 0 or the candidate was TCP80-only, so a 8899 candidate with a configured SN never got its web-page identity (MAC/inverter serial) fetched, and its diagnostic SN stayed empty whenever V5 failed before the failure-branch fill; (2) with SN unknown, V5 frames carry SN=0 and the logger stays silent — no actionable hint in the log.
+- Fix: HTTP identity now also runs when the candidate diagnostic SN is still unknown (existing caps unchanged: ≤6 attempts/search, 8 s budget, heap>25000 guard); the configured SN is preset into the diagnostic row for the saved IP so the table shows it even before verification; silent-V5 with unknown SN writes an actionable live-log hint (`enter logger web login/password or SN manually`).
+- Owner-side prerequisites (unchanged, stated in release notes): enter the LSW5 web login/password (or the logger SN from the sticker) in the manual form and save before searching — with neither, no firmware can learn the SN from a silent logger. Screenshot also shows the board running from the emergency app1 slot: owner should check the sidebar version; if the last OTA rolled back, re-flash and report the boot result.
+- Version 1.5.16. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: enter credentials/SN, search, screenshot candidate .14 row (serials filled from the web page) and the live-log hint line if V5 stays silent.
 
 ## Latest firmware work — 2026-12-15: external stability patch reviewed and cherry-picked (strict seq, serial confirm, supervisor fixes) (v1.5.15)
 

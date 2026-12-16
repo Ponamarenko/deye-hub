@@ -756,6 +756,7 @@ void autoConfigTask(void* pvParameters){
     if(!tcp8899 && d.port502) d.tcp="tcp502";
     else if(!tcp8899 && !d.port502 && d.port80) d.tcp="tcp80";
     for(const auto& u:udpFound) if(u.ip==ip){ d.tcp="udp48899"; d.sn=u.sn; d.mac=u.mac; }
+    if(d.sn==0 && ip==savedIp && loggerSn!=0) d.sn=loggerSn;
     autoConfigCandidateDiagnostics.push_back(d);
   }
   if(autoConfigCancelRequested||autoConfigOtaBusy){
@@ -778,9 +779,9 @@ void autoConfigTask(void* pvParameters){
       uint32_t probeSn=loggerSn;
       if(probeSn==0){for(const auto& d:autoConfigCandidateDiagnostics)if(d.ip==ip&&d.sn)probeSn=d.sn;}
       String httpInverterSerial;
-      bool candPort80=false; bool candTcp8899=false; String candTcp;
-      for(const auto& d:autoConfigCandidateDiagnostics) if(d.ip==ip){ candPort80=d.port80; candTcp8899=(d.port==8899); candTcp=d.tcp; }
-      const bool wantHttp = (probeSn==0 || candTcp=="tcp80") && httpAttempts<6 && ESP.getFreeHeap()>25000;
+      bool candPort80=false; bool candTcp8899=false; String candTcp; uint32_t candSn=0;
+      for(const auto& d:autoConfigCandidateDiagnostics) if(d.ip==ip){ candPort80=d.port80; candTcp8899=(d.port==8899); candTcp=d.tcp; candSn=d.sn; }
+      const bool wantHttp = (probeSn==0 || candTcp=="tcp80" || candSn==0) && httpAttempts<6 && ESP.getFreeHeap()>25000;
       if(wantHttp){
         httpAttempts++;
         LoggerDiscovery::Result hr;
@@ -841,6 +842,7 @@ void autoConfigTask(void* pvParameters){
                  ((lastReason.indexOf("timeout")>=0)?"timeout":"bad_frame")));
             d.error=port502 ? (lastReason+"; FC03/502: "+rawError) : lastReason;
           }
+          if(probeSn==0){ String _l="AutoConfig: V5 silent for "+ip+", SN unknown — enter logger web login/password or SN manually"; RuntimeStats::noteLog(_l.c_str()); }
           Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;
         }
       }
