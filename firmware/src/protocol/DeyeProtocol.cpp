@@ -185,20 +185,26 @@ bool DeyeProtocol::readIdentityOnly(JsonDocument& out) {
 }
 
 // SG02LP1 family candidate map: only independent-source read-only fields.
-// Exact AM3 scales/settings are not assumed; disputed 0x00BD and scale-dependent
-// power/current registers are not queried. Contiguous FC03 blocks reduce bus
-// occupancy while keeping the three-MPPT LP1 layout within the known ranges.
+// Exact AM3 map is not officially confirmed; power/current values use the
+// legacy blocks (166..178, 182..194) with the shared scale detector instead
+// of assuming a scale. Contiguous FC03 blocks reduce bus occupancy while
+// keeping the three-MPPT LP1 layout within the known ranges.
 bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) {
-  uint16_t battery[6] = {0};       // 183..188: voltage, SOC, reserved, PV1..PV3 power
+  uint16_t battery[13] = {0};      // 182..194: temp, voltage, SOC, reserved, PV1..3 power, status, power, current, relay
+  uint16_t power[13] = {0};        // 166..178: gen, grid, CT, inverter, load (legacy LP1 power block)
   uint16_t pv[7] = {0};            // 108..114: daily energy, PV1..PV3 V/A
   uint16_t gridV = 0, status = 0, energy[2] = {0, 0};
   uint16_t meters[17] = {0};       // 70..86: battery/grid/load energy counters
-  uint16_t batteryTemp = 0;        // 182: (raw - 1000) * 0.1 C
-  const bool batteryOk = readBlock(183, 6, battery);
+  const bool batteryOk = readBlock(182, 13, battery);
+  const bool powerOk = readBlock(166, 13, power);
   const bool pvOk = readBlock(108, 7, pv);
   const bool gridOk = readU16(150, gridV);
   const bool statusOk = readU16(59, status);
-  bool totalReadOk = false, metersReadOk = false, batteryTempReadOk = false;
+  if (batteryOk && battery[0] >= 600 && battery[0] <= 2200) {
+    cachedSg02BatteryTemp = battery[0];
+    haveSg02BatteryTemp = true;
+  }
+  bool totalReadOk = false, metersReadOk = false;
   if (includeSlow) {
     totalReadOk = readBlock(96, 2, energy);
     if (totalReadOk) {
@@ -211,20 +217,52 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       memcpy(cachedSg02Meters, meters, sizeof(meters));
       haveSg02Meters = true;
     }
-    batteryTempReadOk = readU16(182, batteryTemp);
-    if (batteryTempReadOk && batteryTemp >= 600 && batteryTemp <= 2200) {
-      cachedSg02BatteryTemp = batteryTemp;
-      haveSg02BatteryTemp = true;
-    }
   }
-  lastBlocksTotal = includeSlow ? 7 : 4;
-  lastBlocksOk = (uint8_t)batteryOk + (uint8_t)pvOk + (uint8_t)gridOk +
-                 (uint8_t)statusOk + (uint8_t)totalReadOk +
-                 (uint8_t)metersReadOk + (uint8_t)batteryTempReadOk;
+  lastBlocksTotal = includeSlow ? 7 : 5;
+  lastBlocksOk = (uint8_t)batteryOk + (uint8_t)powerOk + (uint8_t)pvOk + (uint8_t)gridOk +
+                 (uint8_t)statusOk + (uint8_t)totalReadOk + (uint8_t)metersReadOk;
   lastPartial = lastBlocksOk < lastBlocksTotal;
   if (!lastBlocksOk) {
     lastError = transport ? transport->getLastError() : "No transport";
     return false;
+  }
+
+  // Power/current scale handling shared with the legacy profile: the same
+  // detector (energy-balance voting, manual override from config) scales
+  // grid/CT/load power and battery current. Battery power itself is 1 W/LSB.
+  int32_t gridRaw = 0, ctRaw = 0, inverterW = 0, loadRaw = 0, batteryW = 0, batteryRawA = 0;
+  float batteryV = 0.0f;
+  if (powerOk) {
+    gridRaw = (int16_t)power[3];    // 0x00A9
+    ctRaw = (int16_t)power[6];      // 0x00AC
+    inverterW = (int16_t)power[9];  // 0x00AF
+    loadRaw = (int16_t)power[12];   // 0x00B2
+  }
+  if (batteryOk) {
+    batteryW = (int16_t)battery[8];     // 0x00BE
+    batteryRawA = (int16_t)battery[9];  // 0x00BF
+    batteryV = battery[1] * 0.01f;      // 0x00B7
+  }
+  {
+    scale::CycleInput ci;
+    ci.allBlocks = powerOk && batteryOk;
+    ci.inverterW = inverterW;
+    ci.gridRaw = gridRaw;
+    ci.loadRaw = loadRaw;
+    ci.batteryW = batteryW;
+    ci.batteryV = batteryV;
+    ci.batteryRawA = batteryRawA;
+    scaleDetector.ingest(ci);
+    if (scaleDetector.lastChanged) {
+      Serial.printf("DeyeProtocol: scale changed -> power x%d, current x%d (confidence %s)\n",
+                    scaleDetector.power, scaleDetector.current, scaleDetector.confidence());
+      Preferences prefs;
+      if (prefs.begin("deye-scale", false)) {
+        prefs.putUChar("power", scaleDetector.power);
+        prefs.putUChar("current", scaleDetector.current);
+        prefs.end();
+      }
+    }
   }
 
   JsonObject root = out.to<JsonObject>();
@@ -245,10 +283,14 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
     root["state"] = status <= 4 ? states[status] : "unknown";
   }
   if (batteryOk || haveSg02BatteryTemp || haveSg02Meters) {
+    static const char* batStates[] = {"charge", "standby", "discharge"};
     JsonObject bat = root.createNestedObject("battery");
     if (batteryOk) {
-      bat["voltage_v"] = battery[0] * 0.01f;
-      if (battery[1] <= 100) bat["soc"] = battery[1];
+      bat["voltage_v"] = battery[1] * 0.01f;
+      if (battery[2] <= 100) bat["soc"] = battery[2];
+      bat["power_w"] = batteryW;                             // - charge, + discharge
+      bat["current_a"] = (float)batteryRawA * (scaleDetector.current == 10 ? 0.1f : 0.01f);
+      bat["status"] = (battery[7] <= 2) ? batStates[battery[7]] : "unknown";  // 0x00BD
     }
     if (haveSg02BatteryTemp) bat["temperature_c"] = s16Celsius(cachedSg02BatteryTemp);
     if (haveSg02Meters) {
@@ -264,30 +306,42 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       solar["today_kwh"] = pv[0] * 0.1f;
       solar["pv1_v"] = pv[1] * 0.1f;
       solar["pv1_a"] = pv[2] * 0.1f;
+      solar["pv3_v"] = pv[5] * 0.1f;
       solar["pv2_v"] = pv[3] * 0.1f;
       solar["pv2_a"] = pv[4] * 0.1f;
-      solar["pv3_v"] = pv[5] * 0.1f;
       solar["pv3_a"] = pv[6] * 0.1f;
     }
     if (batteryOk) {
-      solar["pv1_w"] = battery[3];
-      solar["pv2_w"] = battery[4];
-      solar["pv3_w"] = battery[5];
+      solar["pv1_w"] = battery[4];
+      solar["pv2_w"] = battery[5];
+      solar["pv3_w"] = battery[6];
     }
     if (haveSg02PvTotal) solar["total_kwh"] = u32lo(cachedSg02PvTotal) * 0.1f;
   }
-  if (gridOk || haveSg02Meters) {
+  if (gridOk || powerOk || haveSg02Meters) {
     JsonObject grid = root.createNestedObject("grid");
     if (gridOk) grid["voltage_v"] = gridV * 0.1f;
+    if (powerOk) {
+      grid["power_w"] = gridRaw * scaleDetector.power;
+      grid["ct_power_w"] = ctRaw * scaleDetector.power;
+    }
+    if (batteryOk) grid["relay"] = (battery[12] & 0x01) != 0;  // 0x00C2
     if (haveSg02Meters) {
       grid["import_today_kwh"] = cachedSg02Meters[6] * 0.1f;
       grid["export_today_kwh"] = cachedSg02Meters[7] * 0.1f;
     }
   }
-  if (haveSg02Meters) {
+  if (powerOk || haveSg02Meters) {
     JsonObject load = root.createNestedObject("load");
-    load["today_kwh"] = cachedSg02Meters[14] * 0.1f;
-    load["total_kwh"] = u32lo(&cachedSg02Meters[15]) * 0.1f;
+    if (powerOk) {
+      load["power_w"] = loadRaw * scaleDetector.power;
+      load["inverter_w"] = inverterW;
+      load["gen_w"] = power[0];  // 0x00A6
+    }
+    if (haveSg02Meters) {
+      load["today_kwh"] = cachedSg02Meters[14] * 0.1f;
+      load["total_kwh"] = u32lo(&cachedSg02Meters[15]) * 0.1f;
+    }
   }
   lastError = "";
   return true;
