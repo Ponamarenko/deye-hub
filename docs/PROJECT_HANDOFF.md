@@ -1,6 +1,17 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
+Last updated: 2026-12-16 (fork/esp32-portal: MQTT Bridge dual-topic on feature/mqtt-bridge, v1.5.23 stable)
+
+## Latest firmware work — 2026-12-16: MQTT Bridge dual-topic publishing (feature/mqtt-bridge)
+
+- Implemented dual-topic MQTT bridge: keeps legacy `deye/{device_id}/...` topics, adds new `deyehub/v1/{deviceId}/...` contract
+- Config: `mqtt_bridge_enabled` (default true), `mqtt_bridge_device_id` (optional override for bridge prefix)
+- NetworkManager: publishes telemetry, settings, status, cmd_ack to both topic sets; subscribes to bridge command topics
+- LWT on both legacy and bridge status topics
+- Web UI: bridge settings section under MQTT tab; topic list shows both legacy and bridge topics
+- API: `/api/cloud/config` returns bridge config; `/api/cloud/qr-config` includes bridge deviceId
+- PR #47 open on `feature/mqtt-bridge`, CI green (build + host tests PASS)
+- Version 1.5.23 base. Next: implement command validation whitelist, remote_write_enabled gate, counters in /api/cloud/status per prompt 1.
 
 ## Latest firmware work — 2026-12-16: DEYE_STRICT_SEQ=0 forced, 10s timeout (v1.5.23)
 

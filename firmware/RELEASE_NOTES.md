@@ -5,6 +5,18 @@
 - Version 1.5.23. Local PASS: ESP32-S3 build, host tests. Hardware check owner-only: flash 1.5.23, watch Serial — "stale reply dropped" should be zero, no more "timeout after 0 bytes" loops.
 
 ---
+# Deye Hub firmware v1.5.23 (feature/mqtt-bridge, MQTT Bridge dual-topic)
+
+- Implemented dual-topic MQTT bridge: keeps legacy `deye/{device_id}/...` topics, adds new `deyehub/v1/{deviceId}/...` contract per docs/mqtt-and-server-api.md
+- Config: `mqtt_bridge_enabled` (default true), `mqtt_bridge_device_id` (optional override for bridge prefix)
+- NetworkManager: publishes telemetry, settings, status, cmd_ack to both topic sets; subscribes to bridge command topics (deyehub/v1/{id}/cmd, /config)
+- LWT on both legacy and bridge status topics
+- Web UI: bridge settings section under MQTT tab; topic list shows both legacy and bridge topics
+- API: `/api/cloud/config` returns bridge config; `/api/cloud/qr-config` includes bridge deviceId
+- PR #47 open on `feature/mqtt-bridge`, CI green (build + host tests PASS)
+- Next: implement command validation whitelist, remote_write_enabled gate, counters in /api/cloud/status per prompt 1.
+
+---
 # Deye Hub firmware v1.5.22 (fork/esp32-portal, DEYE_STRICT_SEQ=0 default, 8s timeout)
 
 - Owner logs on 1.5.21 showed Solarman strict seq dropping 90%+ of logger replies as "stale reply dropped (seq X, expected Y)". The LSW5 logger replies slowly (3-4s), sequence numbers drift, strict seq dropped almost all replies as stale, causing "timeout after 0 bytes" forever.
