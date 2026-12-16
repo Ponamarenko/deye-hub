@@ -1,0 +1,281 @@
+/* Compact dashboard. Inherit all colours from the active LCD palette. */
+:root {
+ --tileShade:var(--control-face,var(--bg));
+ --tileTrack:var(--edge);
+ --tileRaised:0 2px 4px #14231413,inset 0 1px 0 #ffffff40;
+ --tileTint:var(--tileShade);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+ :root{--tileTint:color-mix(in srgb,var(--accent) 12%,var(--surface));--tileTrack:color-mix(in srgb,var(--edge) 72%,var(--surface))}
+}
+html[data-dark=true]{--tileRaised:0 2px 5px #0002,inset 0 1px 0 #ffffff0d}
+html body .app #wide{gap:7px;margin:7px 0}
+html body .app #wide .wc{
+ padding:8px 10px;gap:0;line-height:1.16;font-weight:500;
+ border-radius:14px;font-variant-numeric:tabular-nums;
+ box-shadow:var(--tileRaised)!important;
+}
+#wide .wt{align-items:center;line-height:1.15;gap:5px;font-size:.98em;font-weight:700}
+#wide .wt small{white-space:nowrap;font-weight:550;font-size:.81em}
+#wide .wi{height:21px;width:21px}
+#wide .wp{display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap;min-height:28px;font-size:1em;line-height:1.13;margin-top:2px}
+#wide .watts{white-space:nowrap;line-height:1.13;font-size:.83em}
+#wide .watts b{font-size:1.87em;letter-spacing:-.035em;font-weight:730}
+#wide .miniReading{margin-left:auto;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;line-height:1.08;font-size:.82em;font-weight:640}
+#wide .miniReading svg{width:15px;height:15px;color:var(--tone)}
+#wide .wp .soc{background:var(--tileTint);font-weight:720;border-radius:8px;font-size:.9em;padding:3px 6px}
+#wide .miniReading.today{align-items:flex-end;flex-direction:column;gap:1px}
+#wide .miniReading.today small{display:block;color:var(--muted);font-size:.83em;font-weight:500}
+#wide .wl{height:4px;margin:4px 0 6px;background:var(--tileTrack)}
+#wide .wdata{display:grid;gap:1px;margin-top:1px;width:100%}
+#wide .wp + .wdata{margin-top:4px}
+#wide .wr{display:flex;gap:1px 4px;align-items:baseline;line-height:1.23;font-size:.925em;font-weight:480}
+#wide .wr b{font-weight:620;white-space:nowrap;margin-left:auto}
+html[data-dark=true] body .app #wide .wc .wr{font-size:.935em!important}
+#wide .wt small:empty{display:none}
+@media(max-width:375px){
+ html body .app #wide .wc{padding:7px 8px}
+ #wide .wi{height:19px;width:19px}
+ #wide .wt{gap:4px}
+ #wide .miniReading{font-size:.8em}
+ #wide .miniReading svg{width:13px}
+}
+@media(max-width:344px){
+ html body .app #wide .wc{padding:6px 7px}
+ #wide .wt{font-size:.94em;gap:3px}
+ #wide .watts b{font-size:1.73em}
+ #wide .wp .hz svg{display:none}
+ #wide .wp{gap:1px}
+}
+@media(orientation:portrait) and (max-height:790px){
+ html body .app #wide .wc{padding-block:6px}
+ #wide .wl{margin:3px 0 4px}
+ #wide .wp{min-height:24px;margin-top:1px}
+ #wide .wdata{gap:0}
+ html[data-system-insets] .app-scroll{padding-top:6px}
+ html body .app .brand{height:46px;padding-block:1px 5px}
+}
+/* Device label stays available separately from the status target. */
+html body .app .brand .header-actions{gap:5px;max-width:51%;flex-shrink:1}
+html body .app .brand #device:not([hidden]){
+ display:inline-flex;align-items:center;min-width:0;max-width:100%;min-height:38px;
+ border-radius:13px!important;padding:4px 8px 4px 12px;gap:8px;
+ color:var(--ink)!important;box-shadow:var(--tileRaised)!important;
+ border:1px solid var(--edge)!important;background:var(--surface)!important;
+ background-image:linear-gradient(172deg,transparent 5%,var(--tileTint))!important;
+ line-height:1.2;font-weight:700;
+}
+#deviceName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html .app .brand #device .power-label{font-weight:610}
+#device:after{display:none}
+.devDown{color:var(--accent);border-radius:8px;flex:none;transition:transform .16s}
+#device[aria-expanded=true] .devDown{transform:rotate(180deg)}
+html body .app .brand #device[aria-expanded=true]{border-color:var(--accent)!important}
+html body .app .brand #signalDot{width:30px;display:grid;place-items:center}
+html body .app .brand #signalMsg:not(:empty){font-size:clamp(10px,2.8vw,13px)!important}
+@media(max-width:360px){
+ html body .app .brand #device:not([hidden]){gap:3px;padding:3px 5px 3px 7px}
+ html body .app .brand .header-actions{gap:1px}
+ html body .app .brand #signalDot{width:26px}
+}
+@media(orientation:landscape) and (max-height:600px){html body .app .brand{display:none}}
+.simple-mode #device .devDown,.welcomeMode #device .devDown{display:none}
+html body #extra.topPicker{
+ position:fixed;inset:var(--pickerTop) var(--pickerRight) auto auto;
+ margin:0;width:min(334px,calc(100vw - 22px));padding:13px;
+ max-height:calc(var(--visible-height,100vh) - var(--pickerTop) - var(--system-bottom,0px) - 10px);
+ border:1px solid var(--edge);border-radius:20px;box-shadow:0 12px 36px #0b191337;
+ background:var(--surface);color:var(--ink)
+}
+html body #extra.topPicker header{margin:0 0 9px;display:flex;align-items:center;justify-content:space-between}
+#extra.topPicker #extraTitle{font-size:1.16rem;margin:0}
+#extra.topPicker .deviceOptions{display:grid;gap:6px;margin-bottom:8px}
+html body #extra.topPicker #extraBody :is(.switchRow,.pickAction){
+ margin:0;padding:8px 10px;border-radius:13px;display:flex;justify-content:flex-start;align-items:center;gap:10px;
+ font-size:.95rem;text-align:left;line-height:1.25;box-shadow:none!important;color:var(--ink)!important;
+ background:transparent!important;border:1px solid transparent!important;
+}
+#extraBody .switchRow:before{display:none}
+#extra.topPicker .deviceChoice{
+ display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:stretch;
+ background:var(--bg);border:1px solid transparent;border-radius:13px;min-width:0
+}
+#extra.topPicker .deviceChoice.selected{border-color:var(--accent);background:var(--tileTint)}
+html body #extra.topPicker #extraBody .switchRow{min-width:0;min-height:54px;width:100%;padding-inline-end:4px}
+html body #extra.topPicker #extraBody .pickerInfo{
+ display:grid;place-items:center;position:relative;margin:0;padding:0;width:46px;min-height:46px;
+ background:transparent!important;color:var(--accent)!important;box-shadow:none!important;
+ border:0!important;border-radius:0 12px 12px 0
+}
+#extra.topPicker .pickerInfo:before{content:"";position:absolute;left:0;top:50%;height:24px;transform:translateY(-50%);border-left:1px solid var(--edge)}
+#extra.topPicker .deviceChoice button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#configurationDialog :is(#configTarget,#configInfo h3){overflow-wrap:anywhere}
+#extraBody .switchRow span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+#extraBody .switchRow small{color:var(--muted);font-size:.8rem;font-weight:500}
+#extraBody .switchRow svg,#extraBody .pickAction svg{flex:none;color:var(--accent)}
+#extraBody .pickArt{width:30px;height:30px}
+html body #extra.topPicker #extraBody .pickAction{min-height:43px;font-weight:550}
+html body #extra.topPicker #extraBody .pickAction:last-child{border:1px solid var(--edge)!important;background:var(--tileTint)!important;justify-content:center;font-weight:650;margin-top:6px}
+html body #extra.topPicker #extraBody button:active{transform:scale(.985);background:var(--tileTint)!important}
+#paramsPanel .entryArt,#configTitle .entryArt{width:27px;height:27px;flex:none}
+#configurationDialog.tileStudio{
+ width:min(420px,calc(100vw - 20px));padding:14px;overflow:auto;
+ background:var(--surface);border:1px solid var(--edge);border-radius:22px;box-shadow:0 16px 48px #0003;
+ font-size:1rem;
+}
+#configurationDialog.tileStudio header{margin:0 0 12px;gap:4px}
+#configurationDialog.tileStudio #configTitle{display:flex;align-items:center;gap:9px;font-size:1.12rem;font-weight:720}
+#configurationDialog.tileStudio #configTarget{display:none}
+html body #configurationDialog.tileStudio #configClose,html body #extra.topPicker #extraClose{
+ min-width:40px;width:40px;height:40px;min-height:40px;display:grid;place-items:center;margin:0;padding:0;
+ background:var(--tileTint)!important;color:var(--ink)!important;border-radius:50%;font:24px/1 system-ui!important;box-shadow:none!important;border:0!important;
+}
+#configurationDialog.tileStudio #configPanel{color:var(--ink);font-size:.94rem}
+html body #configurationDialog.tileStudio #configPanel :is(button,select,label){
+ margin:0;min-width:0;min-height:0;max-width:none;width:auto;box-shadow:none!important;
+ border:none!important;border-radius:10px;color:var(--ink)!important;background:none!important;
+ padding:0;font-size:inherit;line-height:1.25;cursor:pointer;letter-spacing:normal
+}
+#configurationDialog.tileStudio #configPanel button:active{transform:scale(.98)}
+#configPanel .tileTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--tileTrack);border-radius:15px;margin:0 0 10px}
+html body #configurationDialog.tileStudio #configPanel .tileTab{
+ display:flex;align-items:center;justify-content:center;gap:6px;font-size:.91rem;font-weight:650;min-height:40px;
+}
+html body #configurationDialog.tileStudio #configPanel .tileTab[aria-pressed=true]{background:var(--surface)!important;box-shadow:0 1px 5px #1826101f!important}
+.tabCount{min-width:21px;height:21px;display:inline-grid;place-items:center;font-size:.78rem;font-weight:690;border-radius:10px}
+.tileTab[aria-pressed=true] .tabCount{background:var(--accent);color:var(--surface)}
+#configPanel .tilePage:not([hidden]){display:grid;gap:10px}
+#configPanel .qtyLine,#configPanel .stepper,html body #configurationDialog.tileStudio #configPanel label.prefLine{
+ display:flex;gap:8px;justify-content:space-between;align-items:center;
+}
+#configPanel .qtyLine{padding-left:4px}
+html body #configurationDialog.tileStudio #configPanel .qtyLine label{font-weight:600}
+#configPanel .stepper{background:var(--tileTint);border:1px solid var(--edge);border-radius:13px;gap:0}
+html body #configurationDialog.tileStudio #configPanel .stepper :is(button,select){
+ width:42px;height:40px;text-align:center;text-align-last:center;display:grid;place-items:center;
+ font-weight:700;appearance:none;-webkit-appearance:none
+}
+html body #configurationDialog.tileStudio #configPanel .stepper .amount{border-radius:0;width:34px;background:var(--surface)!important}
+#configPanel button:disabled{opacity:.4}
+#configPanel .sectionHint{font-size:.83rem;line-height:1.3;color:var(--muted);margin:1px 0 -1px 4px}
+#configPanel .wideSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+html body #configurationDialog.tileStudio #configPanel .wideSlot{
+ display:flex;flex-direction:column;align-items:flex-start;gap:4px;position:relative;padding:11px 12px;min-height:74px;
+ background:var(--bg)!important;border:1px solid var(--edge)!important;border-radius:14px;text-align:left;
+}
+#configPanel .wideSlot .slotArt{height:28px;width:28px;filter:drop-shadow(0 1px 1px #17231414)}
+#configPanel .wideSlot strong{font-size:.93rem;font-weight:670;overflow-wrap:anywhere}
+#configPanel .wideSlot svg:last-child{color:var(--accent);position:absolute;top:12px;right:9px}
+html body #configurationDialog.tileStudio #configPanel .wideSlot[aria-pressed=true]{border-color:var(--accent)!important;background:var(--tileTint)!important}
+#configPanel .optGroup,#configPanel .regularSlots:not(:empty){border-radius:14px;padding:0 12px;background:var(--bg);border:1px solid var(--edge)}
+html body #configurationDialog.tileStudio #configPanel label.prefLine{min-height:44px;cursor:pointer;font-weight:520}
+#configPanel .prefLine+.prefLine,#configPanel .slot-line+.slot-line{border-top:1px solid var(--edge)}
+html body #configurationDialog.tileStudio #configPanel label.blockOrder{margin-top:9px;padding:0 12px;border:1px solid var(--edge)!important;background:var(--tileTint)!important;border-radius:14px}
+html body #configurationDialog.tileStudio #configPanel input.tSwitch{
+ appearance:none;-webkit-appearance:none;position:relative;display:inline-block;flex:none;width:40px;height:23px;min-height:0;margin:0;padding:0;
+ background:var(--muted)!important;opacity:.56;border-radius:18px;cursor:pointer;box-shadow:inset 0 1px 2px #0001!important;
+ border:1px solid transparent!important;transition:background .16s;
+}
+#configPanel input.tSwitch:before{content:'';position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003;transition:transform .18s}
+html body #configurationDialog.tileStudio #configPanel input.tSwitch:checked{background:var(--accent)!important;opacity:1}
+#configPanel input.tSwitch:checked:before{transform:translateX(17px)}
+html[data-dark=true] #configPanel input.tSwitch:checked:before{background:var(--surface)}
+#configPanel .slotHead{display:flex;align-items:center;justify-content:space-between;font-size:.83rem;color:var(--muted);font-weight:600;padding:0 11px;margin:0 0 -5px}
+#configPanel .slot-line{gap:6px}
+html body #configurationDialog.tileStudio #configPanel .slot-line label{display:grid;min-height:42px;place-items:center}
+html body #configurationDialog.tileStudio #configPanel .config-tile{
+ display:flex;align-items:center;gap:7px;min-height:42px;text-align:left;
+}
+#configPanel .config-tile strong{overflow-wrap:anywhere;flex:1;text-align:start;font-weight:560;font-size:.88rem}
+#configPanel .config-tile svg{color:var(--muted);flex:none}
+#configPanel .slotIndex{display:grid;place-items:center;font-size:.8rem;font-weight:650;color:var(--accent);min-width:23px;height:23px;border:1px solid var(--edge);border-radius:7px}
+@media(max-width:365px){
+ #configurationDialog.tileStudio{padding:11px}
+ html body #configurationDialog.tileStudio #configPanel .tileTab{font-size:.81rem;gap:3px}
+ #configPanel .wideSlot strong{font-size:.81rem}
+ #configurationDialog.tileStudio #configPanel{font-size:.86rem}
+}
+/* A short portrait viewport loses two additional system bars on Android.
+   Keep the LCD, power values and navigation controls at full size. */
+@media (orientation:portrait) and (max-height:716px),
+       (orientation:portrait) and (min-aspect-ratio:1/2) and (max-height:860px){
+ html[data-system-insets] .app{padding-bottom:calc(var(--system-bottom) + 4px)}
+ html[data-system-insets] .app-scroll{padding-top:4px}
+ html body .app .brand{height:42px;padding-block:0 4px}
+ html body .app #wide{gap:5px;margin:5px 0}
+ html body .app #wide .wc{padding-block:4px}
+ #wide .wt{line-height:1.1}
+ #wide .wi{height:19px;width:19px}
+ #wide .wl{margin:2px 0 3px}
+ #wide .wp{margin-top:0;min-height:24px}
+ #wide .wdata{gap:0;margin-top:0}
+ #wide .wr{line-height:1.15}
+}
+@media(max-height:870px){
+ #configurationDialog.tileStudio{padding-block:10px}
+ #configurationDialog.tileStudio header{margin-bottom:8px}
+ #configPanel .tileTabs{margin-bottom:7px}
+ #configPanel #smallOptions{gap:6px}
+ html body #configurationDialog.tileStudio #configPanel label.blockOrder{margin-top:6px}
+}
+@media(max-height:824px) and (min-width:360px){
+ #configPanel #smallOptions .optGroup{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:2px 10px}
+ #configPanel #smallOptions .prefLine{font-size:.83rem!important;line-height:1.15!important}
+ #configPanel #smallOptions .prefLine+.prefLine{border-top:none}
+}
+/* Keep a two-digit instantaneous load next to a three-digit daily total. */
+#wide .wp .miniReading.today{letter-spacing:-.022em}
+#wide .wp .miniReading.today small{letter-spacing:normal}
+#wide .wp .miniReading.dayLong{font-size:.79em}
+#wide .wp .miniReading.dayLong .dayNumber{display:inline-flex;gap:3px;align-items:center}
+#wide .wp .miniReading.dayLong svg{width:12px;height:12px}
+#wide .wp .watts{display:inline-flex;align-items:baseline;gap:3px}
+#wide .wp{column-gap:2px}
+@media(max-width:344px){html body .app #wide .wc{padding-inline:6px}}
+
+/* A separate disclosure button shares the battery row. Battery details still
+   span both columns. With the strip disabled the disclosure stands alone. */
+#tileBand{display:contents}
+#tileBlocks[hidden],#tilesToggle[hidden],#tileBlocks.noRegular #holdTip,
+.simple-mode #tilesToggle,.simple-mode #tileBlocks{display:none!important}
+#tileBand.hasTiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,max-content);column-gap:7px;margin:10px 0}
+html.compact-panel #tileBand.hasTiles{margin:6px 0 5px}
+#tileBand.hasTiles #batteryStrip:not([hidden]){display:contents}
+#tileBand.hasTiles .bs-card{grid-area:1/1;min-width:0;padding-inline:8px}
+#tileBand.hasTiles .bs-details{grid-area:2/1/3/3;min-width:0}
+#tileBand.hasTiles .bs-row{gap:5px}
+#tileBand.hasTiles :is(.bs-icon,.bs-art){width:25px}
+html body .app #tileBand #tilesToggle:not([hidden]){
+ grid-area:1/2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+ min-height:44px;width:100%;min-width:0;align-self:stretch;margin:0;padding:3px 4px;
+ color:var(--ink)!important;font:650 12px/1.16 system-ui,sans-serif;
+ border:1px solid var(--edge)!important;border-radius:13px;
+ background:var(--control-face,var(--surface))!important;box-shadow:var(--tileRaised)!important;
+ touch-action:manipulation;cursor:pointer;
+}
+#tilesToggle .foldGlyph{display:inline-flex;gap:2px;align-items:center}
+#tilesToggle .foldIcon{display:block;width:20px;height:20px}
+#tilesToggle .foldChevron{color:var(--accent);transition:transform .16s ease-out}
+#tilesToggle[aria-expanded=true] .foldChevron{transform:rotate(180deg)}
+html body .app #tileBand #tilesToggle:not([hidden])[aria-expanded=false]{
+ background:var(--tileTint)!important;border-color:var(--accent)!important;
+}
+html body .app #tileBand #tilesToggle:not([hidden]):active{transform:scale(.97)}
+#tilesToggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+html[data-large-text] #tileBand.hasTiles{display:block}
+html[data-large-text] #tileBand.hasTiles #batteryStrip:not([hidden]){display:block}
+html[data-large-text] body .app #tileBand #tilesToggle:not([hidden]),
+html body .app #tileBand #batteryStrip[hidden]+#tilesToggle:not([hidden]){
+ grid-column:1/-1;flex-direction:row;gap:7px;font-size:14px;padding-inline:12px
+}
+html[data-large-text] #tilesToggle .foldGlyph,#batteryStrip[hidden]+#tilesToggle .foldGlyph{display:contents}
+html[data-large-text] #tilesToggle .foldChevron,#batteryStrip[hidden]+#tilesToggle .foldChevron{order:2;margin-left:auto}
+@media(max-width:380px){
+ #tileBand.hasTiles{column-gap:5px;grid-template-columns:minmax(0,1fr) minmax(57px,max-content)}
+ #tileBand.hasTiles :is(.bs-icon,.bs-art){width:21px}
+ #tileBand.hasTiles .bs-row{gap:4px}
+ #tileBand.hasTiles .bs-card{padding-inline:6px}
+}
+@media(max-width:355px){#tileBand.hasTiles .bs-icon{display:none}}
+@media(orientation:landscape) and (max-height:600px){#tileBand,#tileBlocks{display:none!important}}
+@media(prefers-reduced-motion:reduce){#tilesToggle .foldChevron{transition:none}}
