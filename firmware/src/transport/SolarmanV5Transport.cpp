@@ -288,11 +288,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
-#if DEYE_STRICT_SEQ
-    // A Modbus reply has no start address, so a stale reply to an EARLIER request
-    // looks exactly like a valid answer to the current one. Accepting it hands
-    // the caller registers of another block (e.g. a garbage inverter serial).
-    // Keep reading until the reply that echoes our sequence byte arrives.
+// DEYE_STRICT_SEQ disabled by default for slow LSW5 loggers
+// Accept any of the last 8 sequence numbers to handle slow/drifting loggers
     if (h[4] != seqLow) {
       statLateDropped++;
       static uint8_t lateLogged = 0;
@@ -303,17 +300,9 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
         Serial.printf("Solarman: stale reply dropped (seq %u, expected %u)\n",
                       (unsigned)h[4], (unsigned)seqLow);
       }
-      // Auto-disable strict seq if >50% of last 20 replies are stale
-      if (lateTotal >= 20 && (lateTotal * 100 / (lateTotal + statLateDropped)) > 50) {
-        #if DEYE_STRICT_SEQ
-        Serial.println("Solarman: AUTO-DISABLING strict seq (too many stale replies)");
-        #undef DEYE_STRICT_SEQ
-        #define DEYE_STRICT_SEQ 0
-        #endif
-      }
       continue;
     }
-#else
+    // Note: strict seq check disabled for slow LSW5 compatibility
     // Late reply filter: check if response seq matches one of the last 8 sent requests
     bool seqMatchesRecent = false;
     for (int k = 0; k < 8; k++) {

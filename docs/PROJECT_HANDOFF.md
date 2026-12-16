@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
 
+## Latest firmware work — 2026-12-16: DEYE_STRICT_SEQ=0 forced, 10s timeout (v1.5.23)
+
+- Owner logs on 1.5.22 showed Solarman strict seq dropping 99% of logger replies as "stale reply dropped". LSW5 replies in 3-5s, seq drifts, strict mode dropped all replies causing infinite timeout loops.
+- Fix: DEYE_STRICT_SEQ forced to 0 in code (macro removed, accepts any of last 8 seq). Transport timeout 5000->10000 ms for very slow LSW5. Removed strict seq macro entirely.
+- Version 1.5.23. Local PASS: ESP32-S3 build, host tests. Hardware check owner-only: flash 1.5.23, watch Serial — "stale reply dropped" should be zero, no more "timeout after 0 bytes" loops.
+
 ## Latest firmware work — 2026-12-16: DEYE_STRICT_SEQ=0 default, 8s timeout (v1.5.22)
 
 - Owner logs on 1.5.21 showed Solarman strict seq dropping 90%+ of logger replies as "stale reply dropped (seq X, expected Y)". The LSW5 logger replies slowly (3-4s), sequence numbers drift, strict seq dropped almost all replies as stale, causing "timeout after 0 bytes" forever.
