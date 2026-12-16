@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
+Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.19 merged as new baseline; instability diagnosis open)
+
+## Latest firmware work — 2026-12-16: v1.5.19 merged as the new baseline; instability under diagnosis
+
+- Owner decision: release `v1.5.19-firmware` (portal commits `85ab222`/`76a5ff6`/`494488d` on top of `5ba11dc`, i.e. 1.5.16 backend + overview redesign) is the new starting point. Merged into `fork/esp32-portal` (`3049935`; only conflict was PROJECT_HANDOFF.md, resolved keeping both lines' entries). Backend C++ is byte-identical to 1.5.16 — the 1.5.17–1.5.19 diff touches only `index.html`/`PortalPage.h`, version, release notes and the root binary copy, so board-level instability cannot come from that diff; portal-side load (heavier page, overview polling on all three overview tabs, always-on SVG flow animations) or pre-existing intermittents (logger single-session, strict-seq drops, heap fragmentation) remain the suspects.
+- Reference baseline in `main` moved accordingly: `reference/v1.5.19/` (commit `26d4d80`, branch `reference/v1.5.19`) replaces the v1.5.16 folder with the full firmware tree from tag `v1.5.19-firmware` plus updated OPISANIE.md; snapshot verified to build standalone. v1.5.16 baseline remains in git history/tag.
+- Diagnosis method agreed with owner: classify the symptom first (self-reboot/uptime reset vs freeze until power cycle vs web-only lag vs stale telemetry with web alive); A/B 10 min on 1.5.16 vs 1.5.19 with identical settings counting live-log `Poller fail`/heartbeat/`Supervisor` lines; USB Serial capture from boot through the incident is ground truth for panics (`Guru Meditation`/assert/WDT lines, `stale reply dropped` counts); `/status` fields `reboot_count_30min`, `supervisor_reason`, `heap_internal`, `wifi_reconnects`/`wifi_quality` and direct `/api/system` separate heap/Wi-Fi causes. Live-log ring is RAM-only, so post-reboot it cannot show the pre-crash tail.
+- Open: owner to describe the exact instability symptom (reboots? search hangs? portal jank? values flicker?) — next fix targets that class, upward from 1.5.19.
 
 ## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
 
@@ -28,7 +35,7 @@ Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
 - Owner hardware confirmation on 1.5.16 (screenshot): search finds 192.168.25.14 (`TCP 8899 · Solarman V5`), logger SN 3576343262, inverter serial 2507245705 and MAC 74:E9:D8:40:47:12 all displayed, board on main app0 slot, Deye transport connected, Wi-Fi −67 dBm. Cloud MQTT still shows no connection on that screenshot — separate broker/cloud topic, not claimed fixed.
 - Owner decision: v1.5.16 becomes the reference/baseline — all future development goes upward from it (1.5.17+), not from parallel branches. Performed: `reference/v1.5.16/` added to `main` (commit `383a5e1`, also branch `reference/v1.5.16`) containing the full `firmware/` tree from tag `v1.5.16-firmware` plus `OPISANIE.md` (full description + technical section + build-from-this-folder instructions). The snapshot was verified to build standalone (`pio run -e esp32-s3-supermini` inside `reference/v1.5.16/firmware` — SUCCESS, flash 76.2%); partitions/code identical to the release tag. Release `v1.5.16-firmware` remains the installable artifact; the reference folder is the development baseline marker in-tree.
 =======
-Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
+Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.19 merged as new baseline; instability diagnosis open)
 
 ## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
 
