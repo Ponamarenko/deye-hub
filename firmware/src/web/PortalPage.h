@@ -336,7 +336,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <div><b>Deye Hub</b><small>LAN-портал</small></div>
   </div>
   <nav class="nav">
-    <button class="nav-btn nav-group-btn" id="nav-overview-group" onclick="toggleGroup('overview')">
+    <button class="nav-btn nav-group-btn" id="nav-overview-group" data-tab="overview" onclick="switchTab('overview', this)">
       <span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>1. Обзор</span>
       <span class="chev">&#9662;</span>
     </button>
@@ -397,8 +397,8 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   <div class="subnav" id="subnav"></div>
 
   <div class="content">
-    <!-- overview: state -->
-    <div id="tab-overview-state" class="tab active">
+    <!-- overview -->
+    <div id="tab-overview" class="tab active">
       <div class="card deye-screen">
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
@@ -463,6 +463,10 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <text x="210" y="155" text-anchor="middle" fill="#e9eefb" font-size="10" font-weight="700" id="deye-status">—</text>
         </svg>
       </div>
+    </div>
+
+    <!-- overview: state -->
+    <div id="tab-overview-state" class="tab">
       <div class="grid grid-2">
         <div class="card">
           <div class="card-hdr">
@@ -867,10 +871,10 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
 <script>
 const $ = id => document.getElementById(id);
 let statusData = null, otaData = null, cloudSt = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
-let activeTab = 'overview-state', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
+let activeTab = 'overview', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
 const formBaselines = {};
-const sectionTabs = { overview: ['overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
-const sectionDefault = { overview: 'overview-state', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
+const sectionTabs = { overview: ['overview', 'overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
+const sectionDefault = { overview: 'overview', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
 const sectionOf = {};
 Object.keys(sectionTabs).forEach(sec => sectionTabs[sec].forEach(t => sectionOf[t] = sec));
 const saveForms = {
@@ -880,7 +884,8 @@ const saveForms = {
   'net-mqtt': { form: 'formNetMqtt', label: 'Сохранить MQTT' }
 };
 const tabTitles = {
-  'overview-state': ['Обзор · Состояние устройства', 'Текущие данные инвертора'],
+  'overview': ['Обзор', 'Текущие данные инвертора'],
+  'overview-state': ['Обзор · Состояние устройства', 'Данные солнца, АКБ и инвертора'],
   'overview-history': ['Обзор · История мощности', 'График мощности'],
   'link-search': ['Шлюз · Логгер', 'Поиск и адрес логгера'],
   'link-deye': ['Шлюз · Связь с Deye', 'Транспорт и опрос'],
@@ -954,7 +959,7 @@ function switchTab(id, btn) {
   });
   activeTab = id;
   // data loads
-  if (id === 'overview-state' || id === 'overview-history') { refreshAll(true); refreshOverview(); }
+  if (id === 'overview' || id === 'overview-state' || id === 'overview-history') { refreshAll(true); refreshOverview(); }
   if (id === 'link-search') { loadDeviceConfig(); loadDiscover(); }
   if (id === 'link-deye') loadDeviceConfig();
   if (id === 'link-registers') pollScan();
@@ -1703,7 +1708,8 @@ function hideQr() { const b = $('qr-canvas'); b.replaceChildren(); b.style.displ
 /* ---- startup ---- */
 document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-if (location.hash === '#overview' || location.hash === '#overview-state') openTab('overview-state');
+if (location.hash === '#overview') openTab('overview');
+else if (location.hash === '#overview-state') openTab('overview-state');
 else if (location.hash === '#overview-history') openTab('overview-history');
 else if (location.hash === '#link-search') openTab('link-search');
 else if (location.hash === '#link-deye') openTab('link-deye');
@@ -1714,7 +1720,7 @@ else if (location.hash === '#net-mqtt') openTab('net-mqtt');
 else if (location.hash === '#sys-qr') openTab('sys-qr');
 else if (location.hash === '#sys-service') openTab('sys-service');
 else if (location.hash === '#sys-log') openTab('sys-log');
-else openTab('overview-state');
+else openTab('overview');
 refreshAll();
 refreshCloudStatus();
 setInterval(refreshAll, 10000);

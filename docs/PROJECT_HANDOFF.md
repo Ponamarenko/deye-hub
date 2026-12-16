@@ -1,6 +1,11 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: v1.5.18 overview UI polish on v1.5.17)
+Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
+
+## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
+
+- Owner clarified: sidebar (sandwich menu) keeps the submenu under «1. Обзор» with «Состояние устройства» and «История мощности»; the main overview page shows only the animated inverter screen block. Tabs: overview (screen only), overview-state (two info cards), overview-history (chart). Sidebar «1. Обзор» is clickable (data-tab=overview) and its submenu stays open while in overview section.
+- version.h 1.5.19, PortalPage.h regenerated; regression, node --check, preview verified.
 
 ## Latest firmware work — 2026-12-16: overview UI polish (v1.5.18)
 
