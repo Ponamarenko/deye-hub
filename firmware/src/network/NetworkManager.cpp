@@ -259,9 +259,14 @@ void NetworkManager::connectMQTT() {
   mqttEnabled = true;
   mqttClient.setServer(cfg.mqtt_server.c_str(), cfg.mqtt_port);
   
-  // Last Will Testament
+  // Last Will Testament - legacy topic
   String lwtTopic = "deye/" + cfg.mqtt_client_id + "/status";
   String lwtPayload = "{\"online\":false}";
+  
+  // Also set LWT for bridge topic
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : cfg.mqtt_client_id;
+  String lwtBridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/status";
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
   
   Serial.printf("Connecting to MQTT: %s:%d (client_id: %s)\n", 
                 cfg.mqtt_server.c_str(), cfg.mqtt_port, cfg.mqtt_client_id.c_str());
@@ -286,15 +291,32 @@ void NetworkManager::connectMQTT() {
     Serial.println("MQTT connected");
     RuntimeStats::noteLog("MQTT connected");
     
-    // Subscribe to command topics
+    // Subscribe to legacy command topics
     String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
     String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
     mqttClient.subscribe(cmdTopic.c_str(), 1);
     mqttClient.subscribe(configTopic.c_str(), 1);
-    Serial.printf("Subscribed to: %s, %s\n", cmdTopic.c_str(), configTopic.c_str());
     
-    // Publish online status
+    // Subscribe to bridge command topics (dual-topic support)
+    if (bridgeEnabled) {
+      String bridgeCmdTopic = "deyehub/v1/" + bridgeDeviceId + "/cmd";
+      String bridgeConfigTopic = "deyehub/v1/" + bridgeDeviceId + "/config";
+      mqttClient.subscribe(bridgeCmdTopic.c_str(), 1);
+      mqttClient.subscribe(bridgeConfigTopic.c_str(), 1);
+      Serial.printf("Subscribed to: %s, %s, %s, %s\n", 
+                    cmdTopic.c_str(), configTopic.c_str(), 
+                    bridgeCmdTopic.c_str(), bridgeConfigTopic.c_str());
+    } else {
+      Serial.printf("Subscribed to: %s, %s\n", cmdTopic.c_str(), configTopic.c_str());
+    }
+    
+    // Publish online status (dual-topic)
     publishStatus("online");
+    
+    // Also publish LWT for bridge topic
+    if (bridgeEnabled) {
+      mqttClient.publish(lwtBridgeTopic.c_str(), lwtPayload.c_str(), true);
+    }
   } else {
     mqttConnected = false;
     Serial.printf("MQTT connection failed, rc=%d\n", mqttClient.state());
@@ -321,12 +343,18 @@ void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int 
   }
   
   const Config& cfg = config.get();
-  String cmdTopic = "deye/" + cfg.mqtt_client_id + "/cmd";
-  String configTopic = "deye/" + cfg.mqtt_client_id + "/config";
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
   
-  if (topicStr == cmdTopic && commandCallback) {
+  String legacyCmdTopic = "deye/" + deviceId + "/cmd";
+  String legacyConfigTopic = "deye/" + deviceId + "/config";
+  String bridgeCmdTopic = "deyehub/v1/" + bridgeDeviceId + "/cmd";
+  String bridgeConfigTopic = "deyehub/v1/" + bridgeDeviceId + "/config";
+  
+  if ((topicStr == legacyCmdTopic || (bridgeEnabled && topicStr == bridgeCmdTopic)) && commandCallback) {
     commandCallback(payloadStr, doc);
-  } else if (topicStr == configTopic) {
+  } else if (topicStr == legacyConfigTopic || (bridgeEnabled && topicStr == bridgeConfigTopic)) {
     // Handle remote config update
     // Could trigger config reload
   }
@@ -338,14 +366,26 @@ bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
   }
   
   const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/telemetry";
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
   
   String payload;
   serializeJson(telemetry, payload);
   
-  bool result = mqttClient.publish(topic.c_str(), payload.c_str(), false);
+  bool result = true;
+  
+  // Legacy topic: deye/{device_id}/telemetry
+  String legacyTopic = "deye/" + deviceId + "/telemetry";
+  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), false) && result;
+  
+  // New bridge topic: deyehub/v1/{deviceId}/telemetry
+  if (bridgeEnabled) {
+    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/telemetry";
+    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), false) && result;
+  }
+  
   if (!result) {
-    // History is covered by the HTTP ingest spool; MQTT stays realtime-only.
     Serial.println("Failed to publish telemetry");
   }
   return result;
@@ -357,12 +397,25 @@ bool NetworkManager::publishSettings(JsonVariantConst settings) {
   }
   
   const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/settings";
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
   
   String payload;
   serializeJson(settings, payload);
   
-  bool result = mqttClient.publish(topic.c_str(), payload.c_str(), true);
+  bool result = true;
+  
+  // Legacy topic: deye/{device_id}/settings
+  String legacyTopic = "deye/" + deviceId + "/settings";
+  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), true) && result;
+  
+  // New bridge topic: deyehub/v1/{deviceId}/settings
+  if (bridgeEnabled) {
+    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/settings";
+    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), true) && result;
+  }
+  
   if (!result) {
     Serial.println("Failed to publish settings");
   }
@@ -376,7 +429,9 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   }
   
   const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/status";
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
   
   StaticJsonDocument<512> doc;
   doc["online"] = (status == "online");
@@ -389,8 +444,6 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   doc["uptime"] = millis() / 1000;
   
   if (!extra.isNull()) {
-    // JsonVariantConst doesn't support range-based for directly
-    // Convert to JsonObjectConst if possible
     if (extra.is<JsonObjectConst>()) {
       JsonObjectConst obj = extra.as<JsonObjectConst>();
       for (JsonPairConst kv : obj) {
@@ -403,7 +456,19 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
   serializeJson(doc, payload);
   
   bool retain = (status == "online");
-  return mqttClient.publish(topic.c_str(), payload.c_str(), retain);
+  bool result = true;
+  
+  // Legacy topic: deye/{device_id}/status
+  String legacyTopic = "deye/" + deviceId + "/status";
+  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), retain) && result;
+  
+  // New bridge topic: deyehub/v1/{deviceId}/status
+  if (bridgeEnabled) {
+    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/status";
+    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), retain) && result;
+  }
+  
+  return result;
 }
 
 
@@ -412,7 +477,9 @@ bool NetworkManager::publishAck(const String& cmdId, bool ok, const char* error,
   if (!mqttConnected) return false;
 
   const Config& cfg = config.get();
-  String topic = "deye/" + cfg.mqtt_client_id + "/cmd_ack";
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
 
   StaticJsonDocument<384> doc;
   doc["cmd_id"] = cmdId;
@@ -429,7 +496,20 @@ bool NetworkManager::publishAck(const String& cmdId, bool ok, const char* error,
 
   String payload;
   serializeJson(doc, payload);
-  return mqttClient.publish(topic.c_str(), payload.c_str(), false);
+  
+  bool result = true;
+  
+  // Legacy topic: deye/{device_id}/cmd_ack
+  String legacyTopic = "deye/" + deviceId + "/cmd_ack";
+  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), false) && result;
+  
+  // New bridge topic: deyehub/v1/{deviceId}/cmd_ack
+  if (bridgeEnabled) {
+    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/cmd_ack";
+    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), false) && result;
+  }
+  
+  return result;
 }
 
 void NetworkManager::onCommand(void (*callback)(const String&, const JsonDocument&)) {

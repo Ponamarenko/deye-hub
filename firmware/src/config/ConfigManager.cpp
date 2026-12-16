@@ -90,6 +90,8 @@ void ConfigManager::setDefaults() {
   config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
+  config["mqtt_bridge_enabled"] = true;
+  config["mqtt_bridge_device_id"] = "";
   config["ingest_url"] = "";
   config["ingest_token"] = "";
   config["ota_manifest_url"] = "";
@@ -235,6 +237,8 @@ bool ConfigManager::load() {
   if (config["link_secret"].isNull()) config["link_secret"] = "";
   if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
   if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
+  if (config["mqtt_bridge_enabled"].isNull()) config["mqtt_bridge_enabled"] = true;
+  if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 5000;
@@ -340,6 +344,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["link_secret"] = cfg.link_secret;
   doc["link_require_sig"] = cfg.link_require_sig;
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
+  doc["mqtt_bridge_enabled"] = cfg.mqtt_bridge_enabled;
+  doc["mqtt_bridge_device_id"] = cfg.mqtt_bridge_device_id;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["poll_cold_every"] = cfg.poll_cold_every;

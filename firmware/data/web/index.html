@@ -729,6 +729,16 @@
             </div>
           </div>
           <div class="form-section">
+            <div class="form-section-title">MQTT Bridge (deyehub/v1/...)</div>
+            <div class="form-grid">
+              <div class="fg"><label>Включить dual-topic публикацию</label>
+                <label class="switch"><input type="checkbox" id="mqtt_bridge_enabled" name="mqtt_bridge_enabled"><span class="slider"></span></label>
+              </div>
+              <div class="fg"><label>Device ID для deyehub/v1/ (пусто = Client ID)</label><input id="mqtt_bridge_device_id" name="mqtt_bridge_device_id" placeholder="deye-xxxxxx"></div>
+            </div>
+            <div class="hint">При включении публикуются оба топика: legacy <code>deye/{client_id}/...</code> и новый <code>deyehub/v1/{bridge_device_id}/...</code></div>
+          </div>
+          <div class="form-section">
             <div class="form-section-title">TLS</div>
             <div class="fg"><label>CA-сертификат (PEM), если нужен TLS с проверкой</label><textarea id="ca_pem" name="ca_pem" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
             <div class="row-between">
@@ -1511,7 +1521,10 @@ async function loadCloud() {
     set('mqtt_server', c.mqtt_server); set('mqtt_port', c.mqtt_port);
     set('mqtt_use_tls', c.mqtt_use_tls ? '1' : '0');
     set('mqtt_client_id', c.mqtt_client_id); set('mqtt_username', c.mqtt_username);
+    set('mqtt_bridge_enabled', c.mqtt_bridge_enabled ? '1' : '0');
+    set('mqtt_bridge_device_id', c.mqtt_bridge_device_id);
     const ai = $('mqtt_allow_insecure'); if (ai) ai.checked = !!c.mqtt_allow_insecure;
+    const bi = $('mqtt_bridge_enabled'); if (bi) bi.checked = !!c.mqtt_bridge_enabled;
     const pw = $('mqtt_password');
     if (pw) pw.placeholder = c.mqtt_password_set ? '•••••••• (сохранён)' : '••••••••';
     setText('ca-state', c.ca_present ? 'CA-сертификат установлен' : 'CA-сертификат отсутствует');
@@ -1519,7 +1532,12 @@ async function loadCloud() {
     const tl = $('topic-list');
     if (tl && c.mqtt_client_id) {
       const id = String(c.mqtt_client_id).trim();
-      tl.textContent = 'Телеметрия (subscribe):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\nУправление (publish):\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
+      const bridgeId = c.mqtt_bridge_device_id ? c.mqtt_bridge_device_id : id;
+      let topics = 'Legacy топики (deye/...):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\nУправление:\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
+      if (c.mqtt_bridge_enabled) {
+        topics += '\n\nBridge топики (deyehub/v1/...):\n  deyehub/v1/' + bridgeId + '/telemetry\n  deyehub/v1/' + bridgeId + '/status\n  deyehub/v1/' + bridgeId + '/settings\n\nУправление:\n  deyehub/v1/' + bridgeId + '/cmd\n  deyehub/v1/' + bridgeId + '/config\n  deyehub/v1/' + bridgeId + '/cmd_ack';
+      }
+      tl.textContent = topics;
     }
     const f = $('formNetMqtt'); if (f) captureBaseline(f);
   } catch (e) { setText('cloudStatus', 'Ошибка загрузки: ' + e.message); }
@@ -1529,12 +1547,13 @@ async function saveCloudConfig(ev) {
   const btn = $('cloudSaveBtn'); if (btn) btn.disabled = true;
   setText('cloudStatus', 'Сохранение…');
   const fd = new FormData();
-  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username'].forEach(k => {
+  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username', 'mqtt_bridge_enabled', 'mqtt_bridge_device_id'].forEach(k => {
     const e = ev.target.elements.namedItem(k); if (e) fd.set(k, e.value);
   });
   if ($('mqtt_password').value) fd.set('mqtt_password', $('mqtt_password').value);
   if ($('mqtt_allow_insecure').checked) fd.set('mqtt_allow_insecure', '1');
   if ($('clear_password').checked) fd.set('clear_password', '1');
+  if ($('mqtt_bridge_enabled').checked) fd.set('mqtt_bridge_enabled', '1');
   if ($('ca_pem').value.trim()) fd.set('ca_pem', $('ca_pem').value.trim());
   if ($('clear_ca').checked) fd.set('clear_ca', '1');
   try {

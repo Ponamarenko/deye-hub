@@ -47,6 +47,10 @@ struct Config {
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
 
+  // MQTT Bridge: dual-topic publishing (deye/... + deyehub/v1/...)
+  bool mqtt_bridge_enabled = true;       // publish to both old and new topics
+  String mqtt_bridge_device_id;          // override for deyehub/v1/... deviceId; empty = use mqtt_client_id
+
   // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
   String link_secret;                    // shared secret, empty = unsigned mode
   bool link_require_sig = false;         // refuse unsigned commands
@@ -141,6 +145,8 @@ public:
   String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
   String getMqttUsername() const { return config["mqtt_username"] | ""; }
   String getMqttPassword() const { return config["mqtt_password"] | ""; }
+  bool getMqttBridgeEnabled() const { return config["mqtt_bridge_enabled"] | true; }
+  String getMqttBridgeDeviceId() const { return config["mqtt_bridge_device_id"] | ""; }
   String getIngestUrl() const { return config["ingest_url"] | ""; }
   String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
   String getLinkSecret() const { return config["link_secret"] | ""; }

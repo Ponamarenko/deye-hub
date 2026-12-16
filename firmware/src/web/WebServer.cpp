@@ -232,6 +232,8 @@ void WebServerManager::begin(bool provisioningMode) {
     d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0; d["mqtt_client_id"] = c.mqtt_client_id;
     d["mqtt_username"] = c.mqtt_username; d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
     d["mqtt_password_set"] = !c.mqtt_password.isEmpty();
+    d["mqtt_bridge_enabled"] = c.mqtt_bridge_enabled;
+    d["mqtt_bridge_device_id"] = c.mqtt_bridge_device_id;
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store, private");
@@ -277,6 +279,9 @@ void WebServerManager::begin(bool provisioningMode) {
     d["pw"] = c.mqtt_password;
     d["d"] = c.mqtt_client_id;
     d["t"] = "deye";
+    // Bridge config
+    d["bridge_enabled"] = c.mqtt_bridge_enabled;
+    d["bridge_device_id"] = c.mqtt_bridge_device_id.length() > 0 ? c.mqtt_bridge_device_id : c.mqtt_client_id;
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store, private");
     server.send(200, "application/json", json);
@@ -300,6 +305,8 @@ void WebServerManager::begin(bool provisioningMode) {
     if (server.hasArg("clear_password")) next.mqtt_password = "";
     else if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) next.mqtt_password = server.arg("mqtt_password");
     next.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    next.mqtt_bridge_enabled = server.arg("mqtt_bridge_enabled") == "1";
+    next.mqtt_bridge_device_id = server.arg("mqtt_bridge_device_id");
 
     String pem = server.arg("ca_pem");
     pem.trim();
