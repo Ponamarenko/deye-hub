@@ -1,11 +1,56 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.16 hardware-verified, reference baseline in main)
+Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
+
+## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
+
+- Owner clarified: sidebar (sandwich menu) keeps the submenu under «1. Обзор» with «Состояние устройства» and «История мощности»; the main overview page shows only the animated inverter screen block. Tabs: overview (screen only), overview-state (two info cards), overview-history (chart). Sidebar «1. Обзор» is clickable (data-tab=overview) and its submenu stays open while in overview section.
+- version.h 1.5.19, PortalPage.h regenerated; regression, node --check, preview verified.
+
+## Latest firmware work — 2026-12-16: overview UI polish (v1.5.18)
+
+- Inverter screen SVG shrunk by 20% (width 80%, centered; 100% on mobile <=768px).
+- Flow arrows on all four lines always present (dimmed at rest); grid/battery arrow flips to marker-start on negative power.
+- Sidebar "1. Обзор" is now a group with two tabs: overview-state ("Состояние устройства") and overview-history ("История мощности"). Old #overview hash opens overview-state.
+- overview-state: inverter screen + two cards. Left: PV total/PV1/PV2/PV3 (W), battery %/temp/volts/amps, grid W, load W. Right: inverter state, serials, firmware, transport, board IP, data age, PV/grid-import/load kWh today. History chart moved to its own tab.
+- version.h 1.5.18, PortalPage.h regenerated. Checks: build_portal.py, portal_security_regression.py, node --check inline JS, pio build, preview with mocked /api/live.
+
+## Previous — v1.5.17 portal UI on v1.5.16
+
+## Latest firmware work — 2026-12-16: visual portal on v1.5.16 base (v1.5.17)
+
+- Owner asked to take release v1.5.16-firmware as the base and port the visual portal (v1-portal line: dark inverter screen SVG, live values moved to device card, rated inverter power setting, no notice under screen) on top of it. All 1.5.6–1.5.16 firmware/portal features (register scanner page, split net-wifi/net-ap tabs, HTTP identity texts) kept.
+- Port: firmware/data/web/index.html from v1.5.16 + 3-way apply of the v1-portal UI diff (2c65aed..v1-portal); one conflict in refreshOverview resolved to the new deye-screen JS, m-* rows kept. Model select spans 2 columns in the 3-column form so rated power sits to its right, poll interval/timeout on the next row. version.h 1.5.17, PortalPage.h regenerated with firmware/tools/build_portal.py.
+- Checks: node --check inline scripts ok; portal_security_regression.py passed; pio run -e esp32-s3-supermini SUCCESS (bin 1,452,800 B, sha256 e62ac8e8b6f66b35c5be89a7f34d67fa75e60cb757304ea635c1da4ab0b4dc85); preview checked with mocked /api/live: 6 kW -> PV 2400 W = 60, grid 600 W = 90, load 1900 W = 68.33, battery 72% = 28, battery arrow reversed at -900 W; rated field not marking form dirty; no notice text in DOM. Not checked on real hardware.
 
 ## Latest firmware work — 2026-12-16: v1.5.16 hardware-verified; reference baseline in main (owner decision)
 
 - Owner hardware confirmation on 1.5.16 (screenshot): search finds 192.168.25.14 (`TCP 8899 · Solarman V5`), logger SN 3576343262, inverter serial 2507245705 and MAC 74:E9:D8:40:47:12 all displayed, board on main app0 slot, Deye transport connected, Wi-Fi −67 dBm. Cloud MQTT still shows no connection on that screenshot — separate broker/cloud topic, not claimed fixed.
 - Owner decision: v1.5.16 becomes the reference/baseline — all future development goes upward from it (1.5.17+), not from parallel branches. Performed: `reference/v1.5.16/` added to `main` (commit `383a5e1`, also branch `reference/v1.5.16`) containing the full `firmware/` tree from tag `v1.5.16-firmware` plus `OPISANIE.md` (full description + technical section + build-from-this-folder instructions). The snapshot was verified to build standalone (`pio run -e esp32-s3-supermini` inside `reference/v1.5.16/firmware` — SUCCESS, flash 76.2%); partitions/code identical to the release tag. Release `v1.5.16-firmware` remains the installable artifact; the reference folder is the development baseline marker in-tree.
+=======
+Last updated: 2026-12-16 (fork/esp32-portal: v1.5.19 overview layout fix)
+
+## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
+
+- Owner clarified: sidebar (sandwich menu) keeps the submenu under «1. Обзор» with «Состояние устройства» and «История мощности»; the main overview page shows only the animated inverter screen block. Tabs: overview (screen only), overview-state (two info cards), overview-history (chart). Sidebar «1. Обзор» is clickable (data-tab=overview) and its submenu stays open while in overview section.
+- version.h 1.5.19, PortalPage.h regenerated; regression, node --check, preview verified.
+
+## Latest firmware work — 2026-12-16: overview UI polish (v1.5.18)
+
+- Inverter screen SVG shrunk by 20% (width 80%, centered; 100% on mobile <=768px).
+- Flow arrows on all four lines always present (dimmed at rest); grid/battery arrow flips to marker-start on negative power.
+- Sidebar "1. Обзор" is now a group with two tabs: overview-state ("Состояние устройства") and overview-history ("История мощности"). Old #overview hash opens overview-state.
+- overview-state: inverter screen + two cards. Left: PV total/PV1/PV2/PV3 (W), battery %/temp/volts/amps, grid W, load W. Right: inverter state, serials, firmware, transport, board IP, data age, PV/grid-import/load kWh today. History chart moved to its own tab.
+- version.h 1.5.18, PortalPage.h regenerated. Checks: build_portal.py, portal_security_regression.py, node --check inline JS, pio build, preview with mocked /api/live.
+
+## Previous — v1.5.17 portal UI on v1.5.16
+
+## Latest firmware work — 2026-12-16: visual portal on v1.5.16 base (v1.5.17)
+
+- Owner asked to take release v1.5.16-firmware as the base and port the visual portal (v1-portal line: dark inverter screen SVG, live values moved to device card, rated inverter power setting, no notice under screen) on top of it. All 1.5.6–1.5.16 firmware/portal features (register scanner page, split net-wifi/net-ap tabs, HTTP identity texts) kept.
+- Port: firmware/data/web/index.html from v1.5.16 + 3-way apply of the v1-portal UI diff (2c65aed..v1-portal); one conflict in refreshOverview resolved to the new deye-screen JS, m-* rows kept. Model select spans 2 columns in the 3-column form so rated power sits to its right, poll interval/timeout on the next row. version.h 1.5.17, PortalPage.h regenerated with firmware/tools/build_portal.py.
+- Checks: node --check inline scripts ok; portal_security_regression.py passed; pio run -e esp32-s3-supermini SUCCESS (bin 1,452,800 B, sha256 e62ac8e8b6f66b35c5be89a7f34d67fa75e60cb757304ea635c1da4ab0b4dc85); preview checked with mocked /api/live: 6 kW -> PV 2400 W = 60, grid 600 W = 90, load 1900 W = 68.33, battery 72% = 28, battery arrow reversed at -900 W; rated field not marking form dirty; no notice text in DOM. Not checked on real hardware.
+
 
 ## Latest firmware work — 2026-12-16: serials empty in search results — HTTP identity gating + config SN display (v1.5.16)
 
