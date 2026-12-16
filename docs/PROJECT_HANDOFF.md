@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: HTTP identity for unknown-SN candidates, config SN shown, v1.5.16)
+Last updated: 2026-12-16 (fork/esp32-portal: v1.5.17 portal UI on top of v1.5.16)
+
+## Latest firmware work — 2026-12-16: visual portal on v1.5.16 base (v1.5.17)
+
+- Owner asked to take release v1.5.16-firmware as the base and port the visual portal (v1-portal line: dark inverter screen SVG, live values moved to device card, rated inverter power setting, no notice under screen) on top of it. All 1.5.6–1.5.16 firmware/portal features (register scanner page, split net-wifi/net-ap tabs, HTTP identity texts) kept.
+- Port: firmware/data/web/index.html from v1.5.16 + 3-way apply of the v1-portal UI diff (2c65aed..v1-portal); one conflict in refreshOverview resolved to the new deye-screen JS, m-* rows kept. Model select spans 2 columns in the 3-column form so rated power sits to its right, poll interval/timeout on the next row. version.h 1.5.17, PortalPage.h regenerated with firmware/tools/build_portal.py.
+- Checks: node --check inline scripts ok; portal_security_regression.py passed; pio run -e esp32-s3-supermini SUCCESS (bin 1,452,800 B, sha256 e62ac8e8b6f66b35c5be89a7f34d67fa75e60cb757304ea635c1da4ab0b4dc85); preview checked with mocked /api/live: 6 kW -> PV 2400 W = 60, grid 600 W = 90, load 1900 W = 68.33, battery 72% = 28, battery arrow reversed at -900 W; rated field not marking form dirty; no notice text in DOM. Not checked on real hardware.
+
 
 ## Latest firmware work — 2026-12-16: serials empty in search results — HTTP identity gating + config SN display (v1.5.16)
 

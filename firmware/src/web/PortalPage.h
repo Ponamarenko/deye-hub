@@ -105,16 +105,15 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .kpi.load .k-val { color: #a78bfa; }
 
   /* flow */
-  .flow-wrap { overflow-x: auto; }
-  .flow { width: 100%; min-width: 560px; height: auto; display: block; }
-  .flow .node-label { fill: var(--dim); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
-  .flow .node-val { fill: var(--text); font-size: 14px; font-weight: 700; }
-  .flow .node-val.small { font-size: 12px; font-weight: 600; }
-  .link { stroke: var(--line-2); stroke-width: 3; fill: none; }
-  .link.on { stroke: var(--ok); stroke-dasharray: 8 6; animation: dash 1s linear infinite; }
-  .link.rev { stroke: var(--warn); stroke-dasharray: 8 6; animation: dashRev 1s linear infinite; }
-  @keyframes dash { to { stroke-dashoffset: -14; } }
-  @keyframes dashRev { to { stroke-dashoffset: 14; } }
+  @keyframes dash { to { stroke-dashoffset: -10; } }
+  @keyframes dashRev { to { stroke-dashoffset: 10; } }
+  /* deye screen */
+  .deye-screen { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; box-shadow: var(--shadow); }
+  .deye-svg { width: 100%; height: auto; display: block; }
+  .gauge-track { fill: none; stroke: rgba(148,163,184,.22); stroke-width: 4.5; stroke-linecap: round; }
+  .gauge-fill { fill: none; stroke: #10b981; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .4s ease; }
+  .deye-flow { fill: none; stroke-width: 1.4; stroke-dasharray: 6 4; animation: dash 1.2s linear infinite; transition: opacity .3s; }
+  .deye-flow.rev { animation-name: dashRev; }
 
   /* forms */
   .form-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
@@ -219,6 +218,9 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   .metric-line { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
   .metric-line:last-child { border-bottom: none; }
   .metric-line span { color: var(--muted); }
+  .metric-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .metric-row .metric-line { padding: 0; border-bottom: none; }
+  .metric-sub { font-size: .74rem; color: var(--dim); margin-top: 3px; line-height: 1.3; }
   .status-line { font-size: .82rem; color: var(--muted); min-height: 18px; margin-top: 8px; }
   .status-line.bad { color: var(--bad); } .status-line.good { color: var(--ok); }
   .notice { font-size: .82rem; color: var(--muted); margin-top: 10px; line-height: 1.4; }
@@ -392,46 +394,69 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
   <div class="content">
     <!-- overview -->
     <div id="tab-overview" class="tab active">
-      <div class="grid grid-4">
-        <div class="card kpi pv"><div class="k-label">Солнце · PV</div><div class="k-val" id="m-pv-w">—</div><div class="k-sub" id="m-pv-sub">—</div></div>
-        <div class="card kpi bat"><div class="k-label">Аккумулятор</div><div class="k-val" id="m-bat-soc">—</div><div class="k-sub" id="m-bat-sub">—</div></div>
-        <div class="card kpi grid"><div class="k-label">Сеть</div><div class="k-val" id="m-grid-w">—</div><div class="k-sub" id="m-grid-sub">—</div></div>
-        <div class="card kpi load"><div class="k-label">Дом · нагрузка</div><div class="k-val" id="m-load-w">—</div><div class="k-sub" id="m-load-sub">—</div></div>
-      </div>
-      <div class="card">
+      <div class="card deye-screen">
         <div class="card-hdr">
-          <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Потоки энергии</span>
+          <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
           <span class="pill" id="ov-fresh">—</span>
         </div>
-        <div class="flow-wrap">
-          <svg class="flow" viewBox="0 0 720 262" role="img" aria-label="Схема потоков энергии">
-            <defs><linearGradient id="invGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2a47"/><stop offset="1" stop-color="#141d31"/></linearGradient></defs>
-            <path class="link" id="line-pv" d="M 186 57 C 236 57 240 108 288 112"/>
-            <path class="link" id="line-grid" d="M 186 205 C 236 205 240 154 288 150"/>
-            <path class="link" id="line-bat" d="M 440 112 C 492 108 496 57 546 57"/>
-            <path class="link" id="line-load" d="M 440 150 C 492 154 496 205 546 205"/>
-            <path class="link" id="line-gen" d="M 364 176 L 364 200"/>
-            <rect x="20" y="18" width="166" height="78" rx="14" fill="#101a2c" stroke="#f5b544" stroke-opacity=".55"/>
-            <text class="node-label" x="38" y="42">Солнце · PV</text>
-            <text class="node-val" x="38" y="70" id="svg-pv">—</text>
-            <rect x="20" y="166" width="166" height="78" rx="14" fill="#101a2c" stroke="#4f8cff" stroke-opacity=".55"/>
-            <text class="node-label" x="38" y="190">Сеть · Grid</text>
-            <text class="node-val" x="38" y="218" id="svg-grid">—</text>
-            <rect x="288" y="88" width="152" height="88" rx="16" fill="url(#invGrad)" stroke="#4f8cff" stroke-width="1.6"/>
-            <text class="node-label" x="306" y="112">Инвертор</text>
-            <text class="node-val small" x="306" y="136" id="svg-inv">—</text>
-            <text class="node-label" x="306" y="160" id="svg-inv2">—</text>
-            <rect x="546" y="18" width="154" height="78" rx="14" fill="#101a2c" stroke="#22c55e" stroke-opacity=".55"/>
-            <text class="node-label" x="564" y="42">Батарея</text>
-            <text class="node-val" x="564" y="70" id="svg-bat">—</text>
-            <rect x="546" y="166" width="154" height="78" rx="14" fill="#101a2c" stroke="#a78bfa" stroke-opacity=".55"/>
-            <text class="node-label" x="564" y="190">Дом · Load</text>
-            <text class="node-val" x="564" y="218" id="svg-load">—</text>
-            <rect x="288" y="200" width="152" height="40" rx="12" fill="#101a2c" stroke="#64748b" stroke-opacity=".45"/>
-            <text class="node-label" x="306" y="225" id="svg-gen">Генератор —</text>
-          </svg>
-        </div>
-        <div class="notice">Значения обновляются каждые 10 секунд. Прочерк означает, что инвертор не прислал это поле.</div>
+        <svg class="deye-svg" viewBox="0 0 420 260" role="img" aria-label="Экран инвертора Deye">
+          <defs>
+            <marker id="arrPv" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#f5b544"/></marker>
+            <marker id="arrGrid" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#60a5fa"/></marker>
+            <marker id="arrBat" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#34d399"/></marker>
+            <marker id="arrLoad" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#a78bfa"/></marker>
+          </defs>
+
+          <text x="210" y="20" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600" id="deye-clock">—</text>
+          <path class="deye-flow" id="flow-pv" d="M122 82H152V136H187" stroke="#f5b544" marker-end="url(#arrPv)"/>
+          <path class="deye-flow" id="flow-bat" d="M122 195H152V154H187" stroke="#34d399" marker-end="url(#arrBat)"/>
+          <path class="deye-flow" id="flow-grid" d="M298 82H268V136H233" stroke="#60a5fa" marker-end="url(#arrGrid)"/>
+          <path class="deye-flow" id="flow-load" d="M233 154H268V195H310" stroke="#a78bfa" marker-end="url(#arrLoad)"/>
+
+          <g transform="translate(76,82)">
+            <path class="gauge-track" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path class="gauge-fill" id="gauge-pv" pathLength="100" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <g fill="none" stroke="#cbd5e1" stroke-linecap="round">
+              <circle cx="-10" cy="-9" r="4.5" stroke-width="1.5"/>
+              <path d="M-10-16V-14.5M-10-3.5V-2M-17-9H-15.5M-4.5-9H-3M-15-14L-14-13M-6-5L-5-4M-5-14L-6-13M-14-5L-15-4" stroke-width="1.3"/>
+              <path d="M-9-4H11L15 11H-13ZM-2-4L-3 11M5-4L6 11M-11 3.5H13M1 11V16M-6 16H8" stroke-width="1.5"/>
+            </g>
+            <text x="0" y="50" text-anchor="middle" fill="#f5b544" font-size="12" font-weight="700" id="deye-pv">—</text>
+            <text x="0" y="62" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">PV</text>
+          </g>
+
+          <g transform="translate(344,82)">
+            <path class="gauge-track" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path class="gauge-fill" id="gauge-grid" pathLength="100" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path d="M-3-16H3L10 15H-10ZM-12-9H12M-10-1H10M-5-9L6 2L-8 15M5-9L-6 2L8 15" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="0" y="50" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" id="deye-grid">—</text>
+            <text x="0" y="62" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">Сеть</text>
+          </g>
+
+          <g transform="translate(76,195)">
+            <path class="gauge-track" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path class="gauge-fill" id="gauge-bat" pathLength="100" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <rect x="-15" y="-3" width="28" height="14" rx="1.5" fill="none" stroke="#cbd5e1" stroke-width="1.6"/>
+            <rect x="13" y="1" width="2.5" height="6" fill="#cbd5e1"/>
+            <path d="M1-1L-5 4H0L-2 9L4 4H-1Z" fill="#cbd5e1"/>
+            <text x="0" y="50" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" id="deye-bat">—</text>
+            <text x="0" y="62" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">АКБ</text>
+          </g>
+
+          <g transform="translate(344,195)">
+            <path class="gauge-track" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path class="gauge-fill" id="gauge-load" pathLength="100" d="M-19.3 23A30 30 0 1 1 19.3 23"/>
+            <path d="M-14 0L0-13L14 0H10V14H-10V0Z" fill="#cbd5e1"/>
+            <rect x="-4" y="1" width="8" height="7" fill="#101827"/>
+            <path d="M0 1V8M-4 4.5H4" stroke="#cbd5e1" stroke-width="1.2"/>
+            <text x="0" y="50" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700" id="deye-load">—</text>
+            <text x="0" y="62" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">Дом</text>
+          </g>
+
+          <circle cx="210" cy="145" r="24" fill="none" stroke="#10b981" stroke-width="3.5"/>
+          <text x="210" y="141" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="600">Инвертор</text>
+          <text x="210" y="155" text-anchor="middle" fill="#e9eefb" font-size="10" font-weight="700" id="deye-status">—</text>
+        </svg>
       </div>
       <div class="grid grid-2">
         <div class="card">
@@ -446,6 +471,22 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="card-hdr">
             <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></span>Состояние устройства</span>
             <span class="pill" id="fresh-state">—</span>
+          </div>
+          <div class="metric-row">
+            <div class="metric-line"><span>Солнце · PV</span><b id="m-pv-w">—</b></div>
+            <div class="metric-sub" id="m-pv-sub">—</div>
+          </div>
+          <div class="metric-row">
+            <div class="metric-line"><span>Аккумулятор</span><b id="m-bat-soc">—</b></div>
+            <div class="metric-sub" id="m-bat-sub">—</div>
+          </div>
+          <div class="metric-row">
+            <div class="metric-line"><span>Сеть</span><b id="m-grid-w">—</b></div>
+            <div class="metric-sub" id="m-grid-sub">—</div>
+          </div>
+          <div class="metric-row">
+            <div class="metric-line"><span>Дом · нагрузка</span><b id="m-load-w">—</b></div>
+            <div class="metric-sub" id="m-load-sub">—</div>
           </div>
           <div class="metric-line"><span>Инвертор</span><b id="ov-state">—</b></div>
           <div class="metric-line"><span>Серийный номер инвертора</span><b id="ov-serial">—</b></div>
@@ -533,7 +574,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
           <div class="form-section">
             <div class="form-section-title">Инвертор и опрос</div>
             <div class="form-grid cols-3">
-              <div class="fg" style="grid-column:1/-1"><label>Модель инвертора</label><select id="cfg_inverter_model" name="inverter_model">
+              <div class="fg" style="grid-column:span 2"><label>Модель инвертора</label><select id="cfg_inverter_model" name="inverter_model">
                 <optgroup label="Подбор и кандидаты">
                   <option value="legacy_map">Старая карта регистров (кандидат)</option>
                   <option value="sg02lp1_family">Семейство SG02LP1 (кандидат)</option>
@@ -558,6 +599,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
                   <option value="sg02hp3_am3">SUN-xxK-SG02HP3-AM3</option>
                 </optgroup>
               </select></div>
+              <div class="fg" data-local="1"><label for="deye-rated-kw">Номинал инвертора, кВт</label><input id="deye-rated-kw" type="number" min="0.5" max="100" step="0.5" inputmode="decimal" placeholder="не задан" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="saveRatedKw(this.value)"><div class="hint" id="deye-rated-hint">Пусто — шкала 100 кВт.</div></div>
               <div class="fg"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
               <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
             </div>
@@ -972,24 +1014,63 @@ async function loadQrTopics() {
 }
 
 /* ---- overview ---- */
+const DEYE_RATED_KEY = 'deyeRatedKw';
+function deyeRatedW() {
+  let v = NaN;
+  try { v = parseFloat(localStorage.getItem(DEYE_RATED_KEY) || ''); } catch (_) {}
+  return (isFinite(v) && v > 0) ? v * 1000 : 100000;
+}
+function deyeRatedHint() {
+  const kw = deyeRatedW() / 1000;
+  setText('deye-rated-hint', 'Шкала дуг: ' + kw + ' кВт.');
+}
+function initRatedKw() {
+  const inp = document.getElementById('deye-rated-kw'); if (!inp) return;
+  try { inp.value = localStorage.getItem(DEYE_RATED_KEY) || ''; } catch (_) {}
+  deyeRatedHint();
+}
+function saveRatedKw(val) {
+  const v = parseFloat(String(val).replace(',', '.'));
+  const ok = isFinite(v) && v > 0;
+  try {
+    if (ok) localStorage.setItem(DEYE_RATED_KEY, String(Math.min(100, v)));
+    else localStorage.removeItem(DEYE_RATED_KEY);
+  } catch (_) {}
+  const inp = document.getElementById('deye-rated-kw');
+  if (inp) inp.value = ok ? String(Math.min(100, v)) : '';
+  deyeRatedHint();
+  refreshOverview();
+}
+function deyeClock() {
+  const el = document.getElementById('deye-clock'); if (!el) return;
+  const d = new Date();
+  const wd = d.toLocaleDateString('ru-RU', { weekday: 'short' });
+  el.textContent = d.toLocaleDateString('ru-RU') + ' ' + d.toTimeString().slice(0,5) + ' · ' + wd;
+}
 async function refreshOverview() {
   try {
     const [l, s, h] = await Promise.all([get('/api/live'), get('/status'), get('/api/history?points=120')]);
     applyStatus(s);
     const f = (l && l.fields) ? l.fields : {};
     const pv = Number(f.pv_power), grid = Number(f.grid_power), bat = Number(f.battery_power), load = Number(f.load_power);
-    setText('svg-pv', fmtW(f.pv_power));
-    setText('svg-grid', fmtW(f.grid_power));
-    setText('svg-bat', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : '%') + ' · ' + fmtW(f.battery_power));
-    setText('svg-load', fmtW(f.load_power));
-    setText('svg-gen', 'Генератор ' + fmtW(f.generator_power));
-    setText('svg-inv', f.inverter_status || (s.transport_connected ? 'Связь есть' : 'Нет связи'));
-    setText('svg-inv2', s.transport_name || '—');
-    const lp = $('line-pv'); if (lp) lp.setAttribute('class', 'link' + ((isFinite(pv) && pv > 0) ? ' on' : ''));
-    const ll = $('line-load'); if (ll) ll.setAttribute('class', 'link' + ((isFinite(load) && load > 0) ? ' on' : ''));
-    const lg = $('line-grid'); if (lg) lg.setAttribute('class', 'link' + ((isFinite(grid) && grid !== 0) ? (grid < 0 ? ' rev' : ' on') : ''));
-    const lb = $('line-bat'); if (lb) lb.setAttribute('class', 'link' + ((isFinite(bat) && bat !== 0) ? (bat < 0 ? ' rev' : ' on') : ''));
-    const lgen = $('line-gen'); if (lgen) lgen.setAttribute('class', 'link' + ((isFinite(Number(f.generator_power)) && Number(f.generator_power) > 0) ? ' on' : ''));
+    setText('deye-pv', fmtW(f.pv_power));
+    setText('deye-grid', fmtW(f.grid_power));
+    setText('deye-bat', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : '%'));
+    setText('deye-load', fmtW(f.load_power));
+    setText('deye-status', f.inverter_status || (s.transport_connected ? 'Связь есть' : 'Нет связи'));
+    const setCirc=(id,val,max)=>{const el=document.getElementById(id); if(!el) return; const v=Number(val); const pct=isNaN(v)?0:Math.max(0,Math.min(100,(Math.abs(v)/max)*100)); el.style.strokeDashoffset=100-pct;el.style.strokeOpacity=pct>0?1:0;};
+    // Rated inverter power is not in /api/live. Use the user setting (kW), or 100 kW by default.
+    const deyeMax = deyeRatedW();
+    setCirc('gauge-pv', f.pv_power, deyeMax);
+    setCirc('gauge-grid', f.grid_power, deyeMax);
+    setCirc('gauge-bat', f.battery_soc, 100);
+    setCirc('gauge-load', f.load_power, deyeMax);
+    // Flow arrows: battery and grid reverse on negative power (charge / export).
+    const setFlow=(id,arr,v,rev)=>{const el=document.getElementById(id); if(!el) return; el.removeAttribute('marker-start'); el.removeAttribute('marker-end'); const n=Number(v); const on=!isNaN(n)&&Math.abs(n)>20; el.style.opacity=on?1:0.25; const back=on&&rev&&n<0; el.classList.toggle('rev',back); if(on) el.setAttribute(back?'marker-start':'marker-end','url(#'+arr+')');};
+    setFlow('flow-pv','arrPv',f.pv_power,false);
+    setFlow('flow-bat','arrBat',f.battery_power,true);
+    setFlow('flow-grid','arrGrid',f.grid_power,true);
+    setFlow('flow-load','arrLoad',f.load_power,false);
     setText('m-pv-w', fmtW(f.pv_power));
     setText('m-pv-sub', 'PV1 ' + fmtV(f.pv1_voltage) + ' · PV2 ' + fmtV(f.pv2_voltage) + ' · PV3 ' + fmtV(f.pv3_voltage) + (num(f.pv_energy_today, 2) === '—' ? '' : ' · за день ' + num(f.pv_energy_today, 2) + ' кВт·ч'));
     setText('m-bat-soc', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : ' %'));
@@ -1052,6 +1133,7 @@ function fieldValue(el) { return el.type === 'checkbox' ? (el.checked ? '1' : ''
 function captureBaseline(form) {
   const b = {};
   form.querySelectorAll('input,select,textarea').forEach(el => {
+    if (el.closest('[data-local]')) return;
     const k = el.name || el.id; if (k) b[k] = fieldValue(el);
   });
   formBaselines[form.id] = b;
@@ -1627,6 +1709,9 @@ setInterval(refreshAll, 10000);
 setInterval(refreshCloudStatus, 8000);
 setInterval(() => { if ($('tab-sys-log').classList.contains('active')) loadLog(); }, 3000);
 setInterval(() => { if ($('tab-overview').classList.contains('active')) refreshOverview(); }, 10000);
+initRatedKw();
+setInterval(deyeClock, 15000);
+deyeClock();
 </script>
 </body>
 </html>
