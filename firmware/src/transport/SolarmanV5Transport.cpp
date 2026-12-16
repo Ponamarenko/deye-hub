@@ -2,6 +2,12 @@
 #include "SolarmanFrameChecks.h"
 #include <esp_task_wdt.h>
 
+// 1 = accept only the reply whose sequence byte matches the request just sent.
+// 0 = old behaviour (any of the last 8 sequences is accepted).
+#ifndef DEYE_STRICT_SEQ
+#define DEYE_STRICT_SEQ 1
+#endif
+
 SolarmanV5Transport::SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID)
   : inverterIP(ip), inverterSN(sn), slaveID(slaveID) {
 }
@@ -195,7 +201,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
   auto timeoutAndReset = [&]() -> bool {
     statTimeouts++;
     lastError = "Response timeout after " + String((unsigned)totalBytesRead) + " bytes";
-    Serial.printf("Solarman: %s\\n", lastError.c_str());
+    Serial.printf("Solarman: %s\n", lastError.c_str());
     connected = tcpClient.connected();
     return false;
   };
@@ -281,6 +287,22 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
+#if DEYE_STRICT_SEQ
+    // A Modbus reply has no start address, so a stale reply to an EARLIER request
+    // looks exactly like a valid answer to the current one. Accepting it hands
+    // the caller registers of another block (e.g. a garbage inverter serial).
+    // Keep reading until the reply that echoes our sequence byte arrives.
+    if (h[4] != seqLow) {
+      statLateDropped++;
+      static uint8_t lateLogged = 0;
+      if (lateLogged < 10) {
+        ++lateLogged;
+        Serial.printf("Solarman: stale reply dropped (seq %u, expected %u)\n",
+                      (unsigned)h[4], (unsigned)seqLow);
+      }
+      continue;
+    }
+#else
     // Late reply filter: check if response seq matches one of the last 8 sent requests
     bool seqMatchesRecent = false;
     for (int k = 0; k < 8; k++) {
@@ -309,6 +331,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
                       (unsigned)h[4], (unsigned)seqLow);
       }
     }
+
+#endif
 
     const uint32_t sn = h[6] | (static_cast<uint32_t>(h[7]) << 8) |
                         (static_cast<uint32_t>(h[8]) << 16) |

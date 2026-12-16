@@ -113,6 +113,7 @@ const int WDT_TIMEOUT_SEC = 60;  // Increased to 60s to accommodate slow operati
 
 // Supervisor state
 uint32_t lastSuccessfulPollMs = 0;
+volatile bool supervisorReconnectRequested = false;  // set by Watchdog, served by the poller
 uint8_t supervisorEscalation = 0;  // 0=none, 1=transport, 2=wifi, 3=mqtt, 4=reboot
 uint32_t rebootCount30min = 0;
 uint32_t firstRebootMs = 0;
@@ -328,7 +329,7 @@ void setup() {
     writerTask, "InverterWriter", 8192, NULL, 5, &writerTaskHandle, 0
   );
   const BaseType_t watchdogCreate = xTaskCreatePinnedToCore(
-    watchdogTask, "Watchdog", 2048, NULL, 3, &watchdogTaskHandle, 0
+    watchdogTask, "Watchdog", 4096, NULL, 3, &watchdogTaskHandle, 0
   );
   if (xTaskCreatePinnedToCore(scannerTask, "RegScanner", 8192, NULL, 2, NULL, 1) != pdPASS)
     Serial.println("WARNING: register scanner task could not be created");
@@ -342,7 +343,12 @@ void setup() {
   }
   
   // Initialize Task Watchdog AFTER tasks are created (no panic on first boot)
-  esp_task_wdt_init(WDT_TIMEOUT_SEC, false);
+  // DEYE_WDT_PANIC=1: a task that stops feeding the watchdog for WDT_TIMEOUT_SEC
+  // reboots the board. With 0 (default, as before) the hang is only logged.
+#ifndef DEYE_WDT_PANIC
+#define DEYE_WDT_PANIC 0
+#endif
+  esp_task_wdt_init(WDT_TIMEOUT_SEC, DEYE_WDT_PANIC != 0);
   esp_task_wdt_add(NULL);
   if (pollerTaskHandle) esp_task_wdt_add(pollerTaskHandle);
   if (writerTaskHandle) esp_task_wdt_add(writerTaskHandle);
@@ -408,6 +414,16 @@ void pollerTask(void* pvParameters) {
     if (currentPollInterval != pollIntervalMs) {
       pollIntervalMs = currentPollInterval;
       Serial.printf("Poller: poll interval updated to %u sec\n", pollIntervalMs / 1000);
+    }
+
+    // Requested by the Watchdog task: reconnect from the task that owns the socket.
+    if (supervisorReconnectRequested) {
+      supervisorReconnectRequested = false;
+      if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+        transport.reconnect();
+        xSemaphoreGive(transportMutex);
+        identified = false;
+      }
     }
 
     // The web UI is searching for loggers. Release our TCP connection: some
@@ -544,24 +560,17 @@ void pollerTask(void* pvParameters) {
           network.publishTelemetry(telemetry.as<JsonVariantConst>());
           ingest.submit(telemetry);
 
-          // Identify inverter on first successful read
-          if (!identified) {
-            if (deyeProtocol->identifyPublic()) {
+          // Identify inverter on first successful read. This talks to the
+          // logger, so it must hold transportMutex like every other reader.
+          if (!identified && xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+            const bool idOk = deyeProtocol->identifyPublic();
+            xSemaphoreGive(transportMutex);
+            if (idOk) {
               identified = true;
-              Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n", 
+              Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n",
                             deyeProtocol->getInverterSN(),
                             deyeProtocol->getDeviceType(),
-                            deyeProtocol->getCoarseDivisor()
-                            );
-              // TODO: Print raw register block for verification
-              uint16_t regs[16];
-              if (deyeProtocol->getTransport()->readHoldingRegisters(0x0000, 16, regs, 16)) {
-                String rawStr = "Raw regs 0x0000-0x000F: ";
-                for (int i = 0; i < 16; i++) {
-                  rawStr += "0x" + String(regs[i], HEX) + " ";
-                }
-                Serial.println(rawStr);
-              }
+                            deyeProtocol->getCoarseDivisor());
             }
           }
         } else {
@@ -838,20 +847,20 @@ void autoConfigTask(void* pvParameters){
       if(!autoConfigPolicy.mayChangeIp(autoConfigManualRequest)){
         autoConfigScanDiag.result="found";
         lastReason="Кандидат подтверждён, но inverter_auto=false; IP не изменён";
-        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
+        Serial.printf("AutoConfig: verified candidate %s SN=%u inverter_serial=%s; automatic IP change disabled\n",ip.c_str(),(unsigned)loggerSn,inverterSerial.c_str());
         verifiedNoChange=true;break;
       }
       Config updated=config.get();const bool changed=updated.inverter_ip!=ip;updated.inverter_ip=ip;
       updated.inverter_sn=effectiveSn;
       if(!config.save(updated)){
         lastReason="config save failed";
-        Serial.printf("AutoConfig: candidate %s rejected: %s\\n",ip.c_str(),lastReason.c_str());continue;
+        Serial.printf("AutoConfig: candidate %s rejected: %s\n",ip.c_str(),lastReason.c_str());continue;
       }
       const bool applied=transport.setInverterIP(ip);
       if(deyeProtocol)deyeProtocol->setTransport(transport.getTransport());
       RuntimeStats::noteDiscovery(true,ip,effectiveSn,"verified Solarman V5 + Modbus CRC");
       { String _l = "AutoConfig: logger verified " + ip + " SN=" + String(effectiveSn); RuntimeStats::noteLog(_l.c_str()); }
-      Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\\n",
+      Serial.printf("AutoConfig: VERIFIED logger %s SN=%u inverter_serial=%s applied=%u\n",
           ip.c_str(),(unsigned)effectiveSn,inverterSerial.c_str(),applied?1:0);
       xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
       autoConfigPolicy.configured(changed);
@@ -986,14 +995,26 @@ void watchdogTask(void* pvParameters) {
       const uint32_t nowMs = millis();
       const uint32_t heapInternal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
       if (heapInternal < 15000) supervisorReason = "low_heap_internal";
-      if (lastSuccessfulPollMs && nowMs - lastSuccessfulPollMs > 600000UL && supervisorEscalation < 4) {
+      // Healthy for 30 min: forget earlier supervisor reboots, otherwise after the
+      // 3rd one in the device's lifetime it would never recover by itself again.
+      if (lastSuccessfulPollMs && nowMs - lastSuccessfulPollMs < 60000UL && nowMs > 1800000UL && rebootCount30min > 0) {
+        Preferences supv;
+        if (supv.begin("supervisor", false)) { supv.putUInt("reboots", 0); supv.end(); }
+        rebootCount30min = 0;
+      }
+      // Also covers "never polled successfully since boot" (lastSuccessfulPollMs == 0),
+      // which previously disabled the supervisor completely. Not while a search runs.
+      const bool noPollTooLong = (nowMs - lastSuccessfulPollMs > 600000UL);
+      const bool haveTarget = !config.getInverterIP().isEmpty();
+      if (noPollTooLong && haveTarget && !DiscoveryGate::active() &&
+          WiFi.status() == WL_CONNECTED && supervisorEscalation < 4) {
         supervisorEscalation++;
         esp_task_wdt_reset();
         if (supervisorEscalation == 1) {
           supervisorReason = "transport_reconnect";
           Serial.println("Supervisor: no poll 10min, reconnecting transport");
           RuntimeStats::noteLog("Supervisor: transport reconnect");
-          transport.reconnect();
+          supervisorReconnectRequested = true;  // poller does it under transportMutex
         } else if (supervisorEscalation == 2) {
           supervisorReason = "wifi_reconnect";
           Serial.println("Supervisor: reconnecting Wi-Fi");
@@ -1001,8 +1022,7 @@ void watchdogTask(void* pvParameters) {
           WiFi.reconnect();
         } else if (supervisorEscalation == 3) {
           supervisorReason = "mqtt_reconnect";
-          Serial.println("Supervisor: asking network stack to reconnect MQTT");
-          network.loop();
+          Serial.println("Supervisor: MQTT reconnect is handled by the NetworkManager task");
         } else {
           if (rebootCount30min < 3) {
             supervisorReason = "no_poll_10min_reboot";

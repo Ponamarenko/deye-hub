@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: search task creation fallback stacks, v1.5.14)
+Last updated: 2026-12-15 (fork/esp32-portal: external stability patch reviewed and cherry-picked, v1.5.15)
+
+## Latest firmware work — 2026-12-15: external stability patch reviewed and cherry-picked (strict seq, serial confirm, supervisor fixes) (v1.5.15)
+
+- Owner forwarded an external audit (`deye-stability-fixes.patch` + patched source zip) diagnosing garbage-whose-serial intermittency, task races around the inverter socket, and dead watchdog/supervisor paths. Every claim was verified against this tree before applying anything. **The patch as-is is NOT applicable**: its DeyeProtocol.cpp hunk deletes the definitions of `readIdentityOnly`/`readSg02FamilyTelemetry`/`readSg04Lp3Telemetry` while the header declarations and `readTelemetry` dispatch remain — applying it wholesale breaks SG02LP1/LP3 telemetry at link time. Only the verified hunks were cherry-picked; profile functions untouched.
+- Applied: (1) strict V5 sequence matching in `readResponse` (`DEYE_STRICT_SEQ=1` default, `0` restores last-8 acceptance) — stale replies to earlier, wider blocks can no longer be taken as the current block's answer; (2) `identifyInverter` accepts a serial only if plausible (8–10 alphanumerics) and two consecutive reads agree, otherwise stays unidentified; (3) poller identification now runs under `transportMutex`, raw-register dump removed; (4) watchdog stack 2048→4096, supervisor transport reconnect delegated to the poller via `supervisorReconnectRequested` flag (watchdog no longer touches the socket or calls `network.loop()`), supervisor now also covers never-polled-since-boot (with target-IP/Wi-Fi/not-searching guards) and resets its NVS reboot counter after 30 min healthy; `esp_task_wdt_init` panic behaviour macro-gated `DEYE_WDT_PANIC` (default 0 = log only, unchanged); (5) `TransportManager::setInverterIP` adopts the newly saved SN into the live transport; (6) `build_type=release`, `CORE_DEBUG_LEVEL=INFO`; four literal `\n` Serial.printf fixes. Partitions layout unchanged (verified identical to the patched zip).
+- Owner-side advice carried into release notes: poll interval 15–30 s / timeout 5000 ms for LSW5, close other logger clients (Solarman app/HA/scripts), enter logger SN manually from the sticker, flash release assets from one build (OTA preferred over manual offsets).
+- Version 1.5.15. Local PASS: release ESP32-S3 build (flash 85.9%→76.2%), host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: watch Serial/live log for `stale reply dropped` and `Implausible/Unstable inverter serial` lines; if a logger ever fails strict-seq entirely, rebuild flag `DEYE_STRICT_SEQ=0` is the documented rollback.
 
 ## Latest firmware work — 2026-12-15: search task would not start — 16K stack allocation failure (v1.5.14)
 

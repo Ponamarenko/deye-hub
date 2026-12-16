@@ -88,6 +88,16 @@ bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
   return transport->writeMultipleRegisters(addr, &value, 1);
 }
 
+// A factory serial is 8..10 ASCII letters/digits. Anything else is a stale or
+// cached reply to a different block, not an identity.
+static bool plausibleInverterSerial(const String& s) {
+  if (s.length() < 8 || s.length() > 10) return false;
+  for (size_t i = 0; i < s.length(); i++) {
+    if (!isAlphaNumeric(s[i])) return false;
+  }
+  return true;
+}
+
 bool DeyeProtocol::identifyInverter() {
   if (!transport) {
     lastError = "No transport";
@@ -95,39 +105,61 @@ bool DeyeProtocol::identifyInverter() {
   }
 
   // Identity by serial first: it is the one block every tested logger answers
-  // reliably, while 0x0000 may come back as a wider cached block or as junk
-  // while the logger SN is still unknown.
-  String serial;
-  uint16_t snRegs[5];
-  if (!readBlock(REG_SERIAL, 5, snRegs)) {
-    lastError = "Failed to read serial: " + lastError;
-    return false;
-  }
-  {
-    // Device type is informational; a failure here must not abort the cycle.
-    uint16_t type = 0;
-    if (readBlock(REG_DEVICE_TYPE, 1, &type)) {
-      deviceType = type;
-    }
+  // reliably. The serial is accepted only when it looks like a serial AND two
+  // consecutive reads agree; otherwise `identified` stays false and the next
+  // cycle tries again (it used to latch the first reply, junk included).
+  auto readSerial = [&](String& out) -> bool {
+    uint16_t snRegs[5];
+    if (!readBlock(REG_SERIAL, 5, snRegs)) return false;
+    String t;
     for (int i = 0; i < 5; i++) {
-      char hi = (char)(snRegs[i] >> 8);
-      char lo = (char)(snRegs[i] & 0xFF);
-      if (hi >= 0x20 && hi < 0x7F) serial += hi;
-      if (lo >= 0x20 && lo < 0x7F) serial += lo;
+      const char hi = (char)(snRegs[i] >> 8);
+      const char lo = (char)(snRegs[i] & 0xFF);
+      if (hi >= 0x20 && hi < 0x7F) t += hi;
+      if (lo >= 0x20 && lo < 0x7F) t += lo;
     }
-    serial.trim();
+    t.trim();
+    out = t;
+    return true;
+  };
+
+  String first, second;
+  bool confirmed = false;
+  for (int attempt = 0; attempt < 3 && !confirmed; attempt++) {
+    if (!readSerial(first)) {
+      lastError = "Failed to read serial: " + lastError;
+      return false;
+    }
+    if (!plausibleInverterSerial(first)) {
+      lastError = "Implausible inverter serial '" + first + "' (stale reply?)";
+      vTaskDelay(pdMS_TO_TICKS(300));
+      continue;
+    }
+    if (!readSerial(second)) {
+      lastError = "Failed to re-read serial: " + lastError;
+      return false;
+    }
+    if (second == first) {
+      confirmed = true;
+    } else {
+      lastError = "Inverter serial unstable: '" + first + "' vs '" + second + "'";
+      vTaskDelay(pdMS_TO_TICKS(300));
+    }
+  }
+  if (!confirmed) return false;
+
+  // Device type is informational; a failure here must not abort the cycle.
+  uint16_t type = 0;
+  if (readBlock(REG_DEVICE_TYPE, 1, &type)) {
+    deviceType = type;
   }
 
-  serialNumber = serial;
-
-  bool numeric = serial.length() > 0;
-  for (size_t i = 0; i < serial.length(); i++) {
-    if (!isDigit(serial[i])) {
-      numeric = false;
-      break;
-    }
+  serialNumber = first;
+  bool numeric = true;
+  for (size_t i = 0; i < first.length(); i++) {
+    if (!isDigit(first[i])) { numeric = false; break; }
   }
-  inverterSN = numeric ? (uint32_t)strtoul(serial.c_str(), nullptr, 10) : 0;
+  inverterSN = numeric ? (uint32_t)strtoul(first.c_str(), nullptr, 10) : 0;
   identified = true;
 
   Serial.printf("DeyeProtocol: identified type=0x%04X serial='%s'\n",
