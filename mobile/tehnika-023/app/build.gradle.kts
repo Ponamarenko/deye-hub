@@ -28,7 +28,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "ua.tehnika.monitor"
+        applicationId = "com.deyehub.monitor"
         minSdk = 26
         targetSdk = 34
         versionCode = 39
@@ -75,6 +75,12 @@ dependencies {
     implementation("androidx.activity:activity:1.9.0")
     // EncryptedSharedPreferences for the MQTT password.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // QR scan
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("com.google.mlkit:barcode-scanning:17.2.0")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json in unit tests: the android.jar stub throws instead.

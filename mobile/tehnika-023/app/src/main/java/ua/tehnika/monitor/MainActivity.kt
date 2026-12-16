@@ -59,6 +59,7 @@ class MainActivity : Activity() {
     private val mqttWriteLock = Object()
     private val mqttSessionGen = AtomicLong(0)
     private val certPickRequest = 9001
+    private val qrScanRequest = 9002
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +100,17 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == qrScanRequest) {
+            if (resultCode == RESULT_OK) {
+                val text = data?.getStringExtra("qr") ?: ""
+                if (text.isNotEmpty()) {
+                    runOnUiThread {
+                        try { web.evaluateJavascript("if(window.onMqttQrScanned)window.onMqttQrScanned(" + JSONObject.quote(text) + ");", null) } catch (e: Exception) {}
+                    }
+                }
+            }
+            return
+        }
         if (requestCode != certPickRequest) return
         if (resultCode != RESULT_OK || data?.data == null) return
         try {
@@ -507,6 +519,12 @@ class MainActivity : Activity() {
                             return JSONObject().put("error", "Не вдалося відправити").toString()
                         }
                         JSONObject().put("cmd_id", cmdId).toString()
+                    }
+                    "mqttScanQr" -> {
+                        try {
+                            startActivityForResult(Intent(this@MainActivity, QrScanActivity::class.java), qrScanRequest)
+                        } catch (e: Exception) {}
+                        ""
                     }
                     "mqttPickCert" -> {
                         try {
