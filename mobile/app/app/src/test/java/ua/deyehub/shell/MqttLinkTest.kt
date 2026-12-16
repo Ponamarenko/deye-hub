@@ -30,8 +30,10 @@ class MqttLinkTest {
             listOf(
                 "deye/deye-1A2B3C/telemetry",
                 "deye/deye-1A2B3C/status",
+                "deye/deye-1A2B3C/cmd_ack",
                 "deye/+/telemetry",
-                "deye/+/status"
+                "deye/+/status",
+                "deye/+/cmd_ack"
             ),
             filters
         )
@@ -40,8 +42,9 @@ class MqttLinkTest {
     @Test
     fun emptySavedBoardStillGetsWildcards() {
         val filters = MqttLink.filters("deye", "")
-        assertEquals(2, filters.size)
+        assertEquals(3, filters.size)
         assertTrue(filters.contains("deye/+/telemetry"))
         assertTrue(filters.contains("deye/+/status"))
+        assertTrue(filters.contains("deye/+/cmd_ack"))
     }
 }

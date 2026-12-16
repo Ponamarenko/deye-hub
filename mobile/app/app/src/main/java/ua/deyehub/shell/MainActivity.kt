@@ -20,6 +20,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets
 import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import java.util.UUID
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
@@ -66,6 +68,8 @@ class MainActivity : Activity() {
     // One long-lived MQTT session instead of a new connection per poll.
     @Volatile private var mqttSessionRunning = false
     @Volatile private var mqttSocket: Socket? = null
+    @Volatile private var mqttOut: OutputStream? = null
+    private val mqttWriteLock = Object()
     private val mqttSessionGen = AtomicLong(0)
 
     private val assetLoader: WebViewAssetLoader by lazy {
@@ -622,10 +626,13 @@ class MainActivity : Activity() {
             mqttSocket = socket
             val out = socket.getOutputStream()
             val input = socket.getInputStream()
+            mqttOut = out
 
             fun send(bytes: ByteArray) {
-                out.write(bytes)
-                out.flush()
+                synchronized(mqttWriteLock) {
+                    out.write(bytes)
+                    out.flush()
+                }
             }
 
             val vh = ByteArrayOutputStream()
@@ -688,7 +695,12 @@ class MainActivity : Activity() {
                                     handleMqttPayload(id, text)
                                 } else {
                                     val statusId = MqttLink.deviceOf(prefix, topic, "status")
-                                    if (statusId != null) handleMqttStatus(statusId, text)
+                                    if (statusId != null) {
+                                        handleMqttStatus(statusId, text)
+                                    } else {
+                                        val ackId = MqttLink.deviceOf(prefix, topic, "cmd_ack")
+                                        if (ackId != null) handleMqttCmdAck(ackId, text)
+                                    }
                                 }
                             }
                         }
@@ -708,6 +720,7 @@ class MainActivity : Activity() {
         } finally {
             try { socket?.close() } catch (e: Exception) { }
             if (mqttSocket === socket) mqttSocket = null
+            if (mqttSocket === socket) mqttOut = null
         }
     }
 
@@ -820,6 +833,65 @@ class MainActivity : Activity() {
         }
         learnMqttDevice(deviceId)
         if (LinkState.ageSeconds() < 0L) postConn("connecting", "Хмара: плата онлайн, чекаю дані")
+    }
+
+    /** Publish a QoS 0 message on the current MQTT session. */
+    private fun publishMqtt(topic: String, payload: String): Boolean {
+        val out = mqttOut ?: return false
+        val socket = mqttSocket ?: return false
+        return try {
+            val body = ByteArrayOutputStream()
+            body.write(mqttLengthPrefixed(topic))
+            body.write(payload.toByteArray(StandardCharsets.UTF_8))
+            val packet = mqttPacket(3, 0, body.toByteArray())
+            synchronized(mqttWriteLock) {
+                out.write(packet)
+                out.flush()
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Send a command to the board over MQTT. Returns JSON with cmd_id. */
+    private fun sendMqttCommand(command: String, paramsJson: String): String {
+        val deviceId = str("mqtt_device")
+        val prefix = str("mqtt_topic_prefix", "deye")
+        if (command.isEmpty()) return JSONObject().put("error", "Порожня команда").toString()
+        if (deviceId.isEmpty()) return JSONObject().put("error", "Device ID не задано").toString()
+        if (str("mqtt_host").isEmpty()) return JSONObject().put("error", "MQTT не налаштований").toString()
+        if (sourceKind() != "mqtt") return JSONObject().put("error", "Джерело не MQTT").toString()
+        val cmdId = UUID.randomUUID().toString().replace("-", "").take(12)
+        val params = try { JSONObject(paramsJson.ifEmpty { "{}" }) } catch (e: Exception) { JSONObject() }
+        val cmd = JSONObject()
+            .put("cmd_id", cmdId)
+            .put("command", command)
+            .put("params", params)
+        val topic = MqttLink.cmdTopic(prefix, deviceId)
+        if (!publishMqtt(topic, cmd.toString())) {
+            return JSONObject().put("error", "Не вдалося відправити команду").toString()
+        }
+        return JSONObject().put("cmd_id", cmdId).toString()
+    }
+
+    /** Handle a retained/async cmd_ack from the board. */
+    private fun handleMqttCmdAck(deviceId: String, payload: String) {
+        try {
+            val root = JSONObject(payload)
+            val cmdId = root.optString("cmd_id", "")
+            val status = root.optString("status", "")
+            val error = root.optString("error", "")
+            val ack = JSONObject()
+                .put("cmd_id", cmdId)
+                .put("status", status)
+                .put("error", if (error.isEmpty() || error == "null") JSONObject.NULL else error)
+            if (root.has("addr")) ack.put("addr", root.opt("addr"))
+            if (root.has("value")) ack.put("value", root.opt("value"))
+            js("onMqttCmdAck", ack)
+        } catch (e: Exception) {
+            js("onMqttCmdAck", JSONObject().put("error", e.message ?: ""))
+        }
     }
 
     // ----------------------------------------------------------- discovery ----
@@ -1101,6 +1173,12 @@ class MainActivity : Activity() {
                             .put("updated", false)
                         js("onWifiScan", info)
                         ""
+                    }
+                    "mqttCmd" -> {
+                        val o = args.optJSONObject(0)
+                        val command = o?.optString("command", "") ?: ""
+                        val params = if (o != null && o.has("params")) o.opt("params").toString() else "{}"
+                        sendMqttCommand(command, params)
                     }
                     "scanQr" -> { scanCloudQr(); "" }
                     else -> ""

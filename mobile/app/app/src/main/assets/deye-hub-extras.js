@@ -72,7 +72,15 @@
     '#dhBody label.dh-check{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:.95rem}',
     '#dhBody label.dh-check input{width:auto}',
     '#dhMqttBox{display:flex;flex-direction:column;gap:12px}',
-    '#dhStatus{margin:0;min-height:1.2em;font-size:.85rem;color:var(--muted)}'
+    '#dhStatus{margin:0;min-height:1.2em;font-size:.85rem;color:var(--muted)}',
+    '#dhCmdDialog{width:min(560px,94vw);max-height:92vh;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:0;overflow:auto}',
+    '#dhCmdDialog::backdrop{background:rgba(0,0,0,.55)}',
+    '#dhCmdBody{display:flex;flex-direction:column;gap:12px;padding:18px 16px 22px}',
+    '#dhCmdBody h2{margin:0;font-size:1.15rem}',
+    '#dhCmdBody label{display:flex;flex-direction:column;gap:6px;font-size:.86rem;color:var(--muted)}',
+    '#dhCmdBody input,#dhCmdBody textarea{width:100%;box-sizing:border-box;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink);font:inherit;font-size:.85rem}',
+    '#dhCmdBody textarea{min-height:6em;font-family:ui-monospace,monospace}',
+    '#dhCmdResult{white-space:pre-wrap;overflow:auto;min-height:4em;font-family:ui-monospace,monospace;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.85rem}'
   ].join('\n');
 
   /* ---------------------------------------------------------------- UI ---- */
@@ -222,6 +230,58 @@
     if (anchor && anchor.parentNode) anchor.insertAdjacentElement('afterend', entry);
     else if ($('findInverter')) $('findInverter').insertAdjacentElement('beforebegin', entry);
     else document.body.appendChild(entry);
+
+    // ---- MQTT commands dialog ----
+    var cmdDialog = document.createElement('dialog');
+    cmdDialog.id = 'dhCmdDialog';
+    cmdDialog.setAttribute('aria-labelledby', 'dhCmdTitle');
+    cmdDialog.innerHTML = [
+      '<div id="dhCmdBody">',
+      '<h2 id="dhCmdTitle">Команди через MQTT</h2>',
+      '<label for="dhCmdCommand">Команда<input id="dhCmdCommand" autocomplete="off" placeholder="read_settings"></label>',
+      '<label for="dhCmdParams">Параметри (JSON)<textarea id="dhCmdParams" spellcheck="false" placeholder="{}"></textarea></label>',
+      '<button type="button" class="primary full" id="dhCmdSend">Відправити</button>',
+      '<div id="dhCmdResult" aria-live="polite">Відповідь з’явиться тут.</div>',
+      '<button type="button" class="secondary full" id="dhCmdClose">Закрити</button>',
+      '</div>'
+    ].join('');
+    document.body.appendChild(cmdDialog);
+
+    function openCmd() {
+      if (!cmdDialog.open) cmdDialog.showModal();
+      var r = $('dhCmdResult');
+      if (r) r.textContent = 'Відповідь з’явиться тут.';
+    }
+
+    $('dhCmdSend').onclick = function () {
+      var command = String($('dhCmdCommand').value || '').trim();
+      var params = String($('dhCmdParams').value || '').trim() || '{}';
+      if (!command) { $('dhCmdResult').textContent = 'Введи команду.'; return; }
+      var raw = call('mqttCmd', { command: command, params: params });
+      var res = {};
+      try { res = raw ? JSON.parse(raw) : {}; } catch (e) { res = {}; }
+      if (res.error) { $('dhCmdResult').textContent = 'Помилка: ' + res.error; return; }
+      $('dhCmdResult').textContent = 'Відправлено (cmd_id: ' + (res.cmd_id || '') + '). Чекаю відповідь…';
+    };
+    $('dhCmdClose').onclick = function () { cmdDialog.close(); };
+
+    // Button inside the Deye Hub dialog.
+    var cmdEntry = document.createElement('button');
+    cmdEntry.type = 'button';
+    cmdEntry.className = 'secondary full';
+    cmdEntry.textContent = 'Команди через MQTT';
+    cmdEntry.style.marginTop = '10px';
+    cmdEntry.onclick = openCmd;
+    if ($('dhConnect')) $('dhConnect').insertAdjacentElement('afterend', cmdEntry);
+    else if ($('dhBody')) $('dhBody').appendChild(cmdEntry);
+
+    window.onMqttCmdAck = function (ack) {
+      var box = $('dhCmdResult');
+      if (!box) return;
+      if (!ack) { box.textContent = 'Порожня відповідь.'; return; }
+      if (ack.error) { box.textContent = 'Помилка: ' + ack.error; return; }
+      box.textContent = JSON.stringify(ack, null, 2);
+    };
 
     window.onDeyeQr = function (result) {
       if (!result) { setStatus('QR-код не прочитано.'); return; }

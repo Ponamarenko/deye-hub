@@ -14,15 +14,21 @@ object MqttLink {
 
     fun statusTopic(prefix: String, device: String): String = "$prefix/$device/status"
 
+    fun cmdTopic(prefix: String, device: String): String = "$prefix/$device/cmd"
+
+    fun cmdAckTopic(prefix: String, device: String): String = "$prefix/$device/cmd_ack"
+
     /** Exact filters for the saved board plus wildcards for an unknown board. */
     fun filters(prefix: String, device: String): List<String> {
         val out = ArrayList<String>()
         if (device.isNotEmpty()) {
             out.add(telemetryTopic(prefix, device))
             out.add(statusTopic(prefix, device))
+            out.add(cmdAckTopic(prefix, device))
         }
         out.add("$prefix/+/telemetry")
         out.add("$prefix/+/status")
+        out.add("$prefix/+/cmd_ack")
         return out
     }
 
