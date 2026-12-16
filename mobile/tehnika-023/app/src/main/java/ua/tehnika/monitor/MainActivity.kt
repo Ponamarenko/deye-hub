@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private val mqttSessionGen = AtomicLong(0)
     private val certPickRequest = 9001
     private val qrScanRequest = 9002
+    private val discoveryGen = AtomicLong(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -393,6 +394,169 @@ class MainActivity : Activity() {
         } catch (e: Exception) {}
     }
 
+    // ---------------- Discovery ----------------
+
+    private fun localSubnet(): Pair<String, Int>? {
+        try {
+            for (iface in java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                for (addr in iface.interfaceAddresses) {
+                    val a = addr.address
+                    if (a is java.net.Inet4Address && !a.isLoopbackAddress) {
+                        val prefix = addr.networkPrefixLength.toInt()
+                        val ip = a.hostAddress ?: continue
+                        val bits = if (prefix in 1..30) prefix else 24
+                        val base = ip.split(".").map { it.toInt() }.toIntArray()
+                        val hostBits = 32 - bits
+                        val mask = if (hostBits >= 32) 0 else (-1 shl hostBits)
+                        val ipInt = (base[0] shl 24) or (base[1] shl 16) or (base[2] shl 8) or base[3]
+                        val net = ipInt and mask
+                        return Pair(
+                            "${(net shr 24) and 255}.${(net shr 16) and 255}.${(net shr 8) and 255}.${net and 255}",
+                            bits
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) { }
+        return null
+    }
+
+    private fun probeTcp(host: String, port: Int, timeoutMs: Int): Boolean {
+        var s: java.net.Socket? = null
+        return try {
+            s = java.net.Socket()
+            s.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(host), port), timeoutMs)
+            true
+        } catch (e: Exception) { false } finally { try { s?.close() } catch (e: Exception) { } }
+    }
+
+    private fun emitLanScan(requestId: String, transport: String, phase: String, text: String, items: org.json.JSONArray, checked: Int, total: Int, timeLimited: Boolean) {
+        val info = org.json.JSONObject()
+        info.put("requestId", requestId)
+        info.put("transport", transport)
+        info.put("phase", phase)
+        info.put("text", text)
+        info.put("items", items)
+        info.put("checked", checked)
+        info.put("total", total)
+        info.put("timeLimited", timeLimited)
+        val subnet = localSubnet()
+        if (subnet != null) info.put("network", "${subnet.first}/${subnet.second}")
+        runOnUiThread {
+            try { web.evaluateJavascript("if(window.onLanScan)window.onLanScan(" + info.toString() + ");", null) } catch (e: Exception) {}
+        }
+    }
+
+    private fun startDiscovery(requestId: String, port: Int) {
+        val gen = discoveryGen.incrementAndGet()
+        executor.execute {
+            val items = org.json.JSONArray()
+            val seen = mutableSetOf<String>()
+            try {
+                emitLanScan(requestId, "v5", "scanning", "Перевіряю поточну мережу…", items, 0, 0, true)
+                val subnet = localSubnet()
+                if (subnet == null) {
+                    emitLanScan(requestId, "v5", "error", "Не вдалося визначити локальну мережу", items, 0, 0, false)
+                    return@execute
+                }
+                val (base, bits) = subnet
+                val parts = base.split(".").map { it.toInt() }
+                val total = (1 shl (32 - bits)) - 2
+                val count = if (total > 0) total else 254
+                val found = java.util.Collections.synchronizedList(mutableListOf<String>())
+                val workers = 16
+                var checked = 0
+                var i = 1
+                while (i <= count && i < 255) {
+                    if (gen != discoveryGen.get()) return@execute
+                    val batch = (i until minOf(i + workers, count + 1)).toList()
+                    val threads = batch.map { h ->
+                        val host = "${parts[0]}.${parts[1]}.${parts[2]}.$h"
+                        Thread { if (probeTcp(host, port, 450)) found.add(host) }
+                    }
+                    threads.forEach { it.start() }
+                    threads.forEach { it.join() }
+                    checked += batch.size
+                    emitLanScan(requestId, "v5", "scanning", "Сканування…", items, checked, count, true)
+                    i += workers
+                }
+                for (host in ArrayList(found)) {
+                    if (!seen.add(host)) continue
+                    val item = org.json.JSONObject()
+                    item.put("host", host)
+                    item.put("ip", host)
+                    item.put("kind", "possible")
+                    item.put("name", "")
+                    item.put("source", "tcp")
+                    item.put("port", port)
+                    items.put(item)
+                }
+                emitLanScan(requestId, "v5", "done", "Пошук завершено", items, checked, count, false)
+            } catch (e: Exception) {
+                emitLanScan(requestId, "v5", "error", e.message ?: "Помилка пошуку", items, 0, 0, false)
+            }
+        }
+    }
+
+    private fun startModbusDiscovery(requestId: String) {
+        val gen = discoveryGen.incrementAndGet()
+        executor.execute {
+            val items = org.json.JSONArray()
+            val seen = mutableSetOf<String>()
+            try {
+                emitLanScan(requestId, "tcp", "scanning", "Перевіряю поточну мережу…", items, 0, 0, true)
+                val subnet = localSubnet()
+                if (subnet == null) {
+                    emitLanScan(requestId, "tcp", "error", "Не вдалося визначити локальну мережу", items, 0, 0, false)
+                    return@execute
+                }
+                val (base, bits) = subnet
+                val parts = base.split(".").map { it.toInt() }
+                val total = (1 shl (32 - bits)) - 2
+                val count = if (total > 0) total else 254
+                val ports = listOf(8899, 502)
+                val workers = 16
+                var checked = 0
+                var i = 1
+                while (i <= count && i < 255) {
+                    if (gen != discoveryGen.get()) return@execute
+                    val batch = (i until minOf(i + workers, count + 1)).toList()
+                    val threads = batch.flatMap { h ->
+                        val host = "${parts[0]}.${parts[1]}.${parts[2]}.$h"
+                        ports.map { p ->
+                            Thread {
+                                if (probeTcp(host, p, 400)) {
+                                    synchronized(items) {
+                                        val key = "$host:$p"
+                                        if (seen.add(key)) {
+                                            val item = org.json.JSONObject()
+                                            item.put("host", host)
+                                            item.put("ip", host)
+                                            item.put("port", p)
+                                            item.put("kind", "possible")
+                                            item.put("name", "")
+                                            item.put("source", "port")
+                                            items.put(item)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    threads.forEach { it.start() }
+                    threads.forEach { it.join() }
+                    checked += batch.size
+                    emitLanScan(requestId, "tcp", "scanning", "Сканування…", items, checked, count, true)
+                    i += workers
+                }
+                emitLanScan(requestId, "tcp", "done", "Пошук завершено", items, checked, count, false)
+            } catch (e: Exception) {
+                emitLanScan(requestId, "tcp", "error", e.message ?: "Помилка пошуку", items, 0, 0, false)
+            }
+        }
+    }
+
     private fun startMqttSession() {
         if (mqttSessionRunning) return
         val deviceId = str("mqtt_device")
@@ -494,7 +658,18 @@ class MainActivity : Activity() {
                     "setDemo" -> { "" }
                     "setAppFontSize" -> { "" }
                     "openSettings", "grantLocalNetwork", "openWifiSettings" -> { "" }
-                    "discover", "discoverModbus", "stopDiscovery" -> { "" }
+                    "discover" -> {
+                        val o = args.optJSONObject(0)
+                        val port = o?.optString("port", "8899")?.toIntOrNull() ?: 8899
+                        startDiscovery(o?.optString("requestId", "") ?: "", port)
+                        ""
+                    }
+                    "discoverModbus" -> {
+                        val o = args.optJSONObject(0)
+                        startModbusDiscovery(o?.optString("requestId", "") ?: "")
+                        ""
+                    }
+                    "stopDiscovery" -> { discoveryGen.incrementAndGet(); "" }
                     "deleteSavedConnection", "confirmConnection", "cancelPermission" -> { "" }
                     "startGroup", "stopGroup", "startIndicatorPreview", "stopIndicatorPreview", "startSettingsPreview", "setIndicatorTile" -> { "" }
                     "openExternal" -> { val u = args.optString(0); if (u.isNotEmpty()) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: Exception) {}; "" }
@@ -521,18 +696,20 @@ class MainActivity : Activity() {
                         JSONObject().put("cmd_id", cmdId).toString()
                     }
                     "mqttScanQr" -> {
-                        try {
-                            startActivityForResult(Intent(this@MainActivity, QrScanActivity::class.java), qrScanRequest)
-                        } catch (e: Exception) {}
+                        runOnUiThread {
+                            try { startActivityForResult(Intent(this@MainActivity, QrScanActivity::class.java), qrScanRequest) } catch (e: Exception) {}
+                        }
                         ""
                     }
                     "mqttPickCert" -> {
-                        try {
-                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                            intent.addCategory(Intent.CATEGORY_OPENABLE)
-                            intent.type = "*/*"
-                            startActivityForResult(intent, certPickRequest)
-                        } catch (e: Exception) {}
+                        runOnUiThread {
+                            try {
+                                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                intent.addCategory(Intent.CATEGORY_OPENABLE)
+                                intent.type = "*/*"
+                                startActivityForResult(intent, certPickRequest)
+                            } catch (e: Exception) {}
+                        }
                         ""
                     }
                     else -> ""

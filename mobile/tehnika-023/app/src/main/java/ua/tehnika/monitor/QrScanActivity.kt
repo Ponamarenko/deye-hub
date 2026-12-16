@@ -1,6 +1,7 @@
 package ua.tehnika.monitor
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.FrameLayout
@@ -77,8 +78,8 @@ class QrScanActivity : ComponentActivity() {
                                 val raw = b.rawValue
                                 if (!raw.isNullOrBlank()) {
                                     finished = true
-                                    val intent = intent.apply { putExtra("qr", raw) }
-                                    setResult(RESULT_OK, intent)
+                                    val result = Intent().putExtra("qr", raw)
+                                    setResult(RESULT_OK, result)
                                     finish()
                                     return@addOnSuccessListener
                                 }
