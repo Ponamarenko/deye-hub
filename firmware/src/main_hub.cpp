@@ -70,6 +70,12 @@ struct Live {
 };
 static Live live;
 
+// Last snapshot for the phone app: GET /status and GET /api/live.
+static String liveTelemetryJson;
+static String liveFieldsJson = "null";
+static uint32_t liveUpdatedMs = 0;
+static bool lastPollOk = false;
+
 static char t_pv[20] = "--";
 static char t_soc[20] = "--";
 static char t_bat[20] = "--";
@@ -121,14 +127,14 @@ static void refreshTexts() {
 }
 
 static void applyTelemetry(JsonDocument& telemetry) {
-  // buildLiveFields returns the flat card fields (pv_power, battery_soc, ...).
-  static String flatJson;
-  flatJson = "";
-  serializeJson(telemetry, flatJson);
-  flatJson = buildLiveFields(flatJson);
+  // Keep the nested snapshot and the flat card fields (pv_power, battery_soc,
+  // ...) for the phone app; no second register read.
+  liveTelemetryJson = "";
+  serializeJson(telemetry, liveTelemetryJson);
+  liveFieldsJson = buildLiveFields(liveTelemetryJson);
 
   DynamicJsonDocument doc(2048);
-  if (deserializeJson(doc, flatJson)) return;
+  if (deserializeJson(doc, liveFieldsJson)) return;
 
   live.pv = doc["pv_power"] | NAN;
   live.pvToday = doc["pv_energy_today"] | NAN;
@@ -144,6 +150,8 @@ static void applyTelemetry(JsonDocument& telemetry) {
   // Alarm is not part of the flat card fields; read it from the snapshot.
   copyText(live.alarm, sizeof(live.alarm), telemetry["alarm"], "--");
 
+  liveUpdatedMs = millis();
+  lastPollOk = true;
   refreshTexts();
 }
 
@@ -154,6 +162,7 @@ static void pollTelemetry(bool slowCycle) {
   telemetry.clear();
   deye->setPowerScaleSetting(config.getPowerScale());
   if (!deye->readTelemetry(telemetry, slowCycle)) {
+    lastPollOk = false;
     Serial.printf("Poll failed: %s\n", deye->getLastError());
     return;
   }
@@ -436,9 +445,65 @@ static void handleSetupSave() {
   }
 }
 
+// GET /status — the same few fields the phone app reads from firmware v1.
+static void handleStatusJson() {
+  const Config& cfg = config.get();
+  DynamicJsonDocument doc(1536);
+  doc["device_id"] = cfg.mqtt_client_id;
+  doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["fw_build"] = "gyverhub";
+  doc["wifi_connected"] = (WiFi.status() == WL_CONNECTED);
+  doc["ip"] = WiFi.localIP().toString();
+  doc["rssi"] = WiFi.RSSI();
+  doc["transport_name"] = transport.getTransportName();
+  doc["transport_connected"] = transport.isConnected();
+  doc["transport_error"] = transport.getLastError();
+  doc["inverter_ip"] = cfg.inverter_ip;
+  doc["logger_sn"] = (uint32_t)cfg.inverter_sn;
+  doc["poll_interval_sec"] = cfg.poll_interval_sec;
+  doc["read_only"] = cfg.read_only;
+  doc["local_lock"] = cfg.local_lock;
+  doc["writes_enabled"] = !cfg.read_only && !cfg.local_lock;
+  doc["uptime"] = millis() / 1000;
+  doc["telemetry_age_sec"] =
+      liveUpdatedMs ? (long)((millis() - liveUpdatedMs) / 1000UL) : -1L;
+
+  JsonObject poll = doc.createNestedObject("poll");
+  poll["last_ok"] = lastPollOk;
+  poll["last_error"] = transport.getLastError();
+
+  String out;
+  serializeJson(doc, out);
+  setupServer.sendHeader("Cache-Control", "no-store");
+  setupServer.send(200, "application/json; charset=utf-8", out);
+}
+
+// GET /api/live — flat fields for the card, missing values stay null.
+static void handleLiveJson() {
+  const bool has = liveUpdatedMs != 0 && !liveTelemetryJson.isEmpty();
+  const long ageMs = has ? (long)(millis() - liveUpdatedMs) : -1L;
+
+  String out;
+  out.reserve(liveFieldsJson.length() + liveTelemetryJson.length() + 160);
+  out += "{\"age_ms\":";
+  out += ageMs;
+  out += ",\"stale\":";
+  out += (!has || ageMs > 30000L) ? "true" : "false";
+  out += ",\"telemetry\":";
+  out += has ? liveTelemetryJson : String("null");
+  out += ",\"fields\":";
+  out += liveFieldsJson;
+  out += "}";
+
+  setupServer.sendHeader("Cache-Control", "no-store");
+  setupServer.send(200, "application/json; charset=utf-8", out);
+}
+
 static void startSetupServer() {
   setupServer.on("/", HTTP_GET, []() { setupServer.send(200, "text/html", setupPage()); });
   setupServer.on("/save", HTTP_POST, handleSetupSave);
+  setupServer.on("/status", HTTP_GET, []() { handleStatusJson(); });
+  setupServer.on("/api/live", HTTP_GET, []() { handleLiveJson(); });
   setupServer.begin();
 }
 

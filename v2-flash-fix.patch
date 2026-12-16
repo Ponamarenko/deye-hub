@@ -1,0 +1,104 @@
+diff --git a/.github/workflows/firmware-build.yml b/.github/workflows/firmware-build.yml
+index 2787cbc..7cc8fc5 100644
+--- a/.github/workflows/firmware-build.yml
++++ b/.github/workflows/firmware-build.yml
+@@ -102,10 +102,13 @@ jobs:
+           python3 tools/patch_bootloader.py release/bootloader.bin
+           ESPT=$(ls ~/.platformio/packages/tool-esptoolpy*/esptool.py 2>/dev/null | sort | tail -1)
+           test -n "$ESPT"
+-          python3 "$ESPT" --chip esp32s3 merge_bin -o release/firmware-merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 release/bootloader.bin 0x8000 release/partitions.bin 0x10000 release/firmware.bin
+-          python3 -c "m=open('release/firmware-merged.bin','rb').read(); f=open('release/firmware.bin','rb').read(); assert m[0x10000:0x10000+len(f)]==f, 'app segment mismatch in merged image'; assert b'setup[1]' in f, 'setup markers missing in firmware.bin'; assert b'2.0.3' in f, 'version string missing'; print('merged/app consistency OK')"
++          APP_OFFSET=$(python3 -c "p=open('release/partitions.bin','rb').read(); print(hex(next(int.from_bytes(p[i+4:i+8],'little') for i in range(0,len(p),32) if p[i:i+2]==bytes((0xAA,0x50)) and p[i+12:i+16]==b'app0')))")
++          test -n "$APP_OFFSET"
++          echo "App offset from partition table: $APP_OFFSET"
++          python3 "$ESPT" --chip esp32s3 merge_bin -o release/firmware-merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 release/bootloader.bin 0x8000 release/partitions.bin "$APP_OFFSET" release/firmware.bin
++          APP_OFFSET="$APP_OFFSET" VERSION="$VERSION" python3 -c "import os; m=open('release/firmware-merged.bin','rb').read(); f=open('release/firmware.bin','rb').read(); o=int(os.environ['APP_OFFSET'],16); assert m[o:o+len(f)]==f, 'app segment mismatch in merged image'; assert b'setup[1]' in f, 'setup markers missing in firmware.bin'; assert os.environ['VERSION'].encode() in f, 'version string missing'; print('merged/app consistency OK at', hex(o))"
+           (cd release && sha256sum firmware.bin bootloader.bin partitions.bin firmware-merged.bin > SHA256SUMS.txt)
+-          NOTES="Deye Hub v2.0.3 recovery package from branch v2 (commit ${{ github.sha }}). For full recovery after erase_flash, flash firmware-merged.bin at 0x0 with --flash-mode dio --flash-freq 40m --flash-size 4MB. Do NOT flash firmware.bin alone after erase_flash: it is only the application image. Alternative: bootloader.bin at 0x0, partitions.bin at 0x8000, firmware.bin at 0x10000. App offset 0x10000 is the actual min_spiffs.csv layout used by this build; firmware/partitions.csv is not selected by PlatformIO."
++          NOTES="Deye Hub $VERSION recovery package from branch v2 (commit ${{ github.sha }}). For full recovery, flash firmware-merged.bin at 0x0 with --flash-mode dio --flash-freq 40m --flash-size 4MB. Do NOT flash firmware.bin alone: it is only the application image. Alternative: bootloader.bin at 0x0, partitions.bin at 0x8000, firmware.bin at the app offset from partitions.bin (0x20000 with firmware/partitions.csv)."
+           if gh release view "$TAG" >/dev/null 2>&1; then
+             gh release upload "$TAG" release/firmware.bin release/bootloader.bin release/partitions.bin release/firmware-merged.bin release/SHA256SUMS.txt --clobber
+           else
+diff --git a/firmware/include/version.h b/firmware/include/version.h
+index d83fb98..e1695c9 100644
+--- a/firmware/include/version.h
++++ b/firmware/include/version.h
+@@ -2,4 +2,4 @@
+ 
+ // Single source of truth for the firmware version.
+ // Bump this on every release: OTA page, /status and the boot banner read it.
+-#define DEYE_HUB_VERSION "2.0.3"
++#define DEYE_HUB_VERSION "2.0.4"
+diff --git a/firmware/platformio.ini b/firmware/platformio.ini
+index 4d20634..4fe0ebe 100644
+--- a/firmware/platformio.ini
++++ b/firmware/platformio.ini
+@@ -19,7 +19,7 @@ build_type = debug
+ ; release bootloader.bin to DIO / 40 MHz.
+ board_build.flash_mode = qio
+ board_build.f_flash = 80000000L
+-board_build.partitions = min_spiffs.csv
++board_build.partitions = partitions.csv
+ 
+ ; Build flags for ESP32-S3 SuperMini
+ build_flags = 
+@@ -82,7 +82,7 @@ upload_flags =
+   --auth=your_ota_password
+ 
+ ; OTA settings
+-; board_build.partitions = min_spiffs.csv  (already set above)
++; board_build.partitions = partitions.csv  (already set above)
+ 
+ ; Custom partition table for 4MB flash with OTA
+ ; See partitions.csv for details
+diff --git a/firmware/src/v2/ui_builder.cpp b/firmware/src/v2/ui_builder.cpp
+index 779874a..74ec44d 100644
+--- a/firmware/src/v2/ui_builder.cpp
++++ b/firmware/src/v2/ui_builder.cpp
+@@ -80,6 +80,31 @@ static void applyCloudConfig() {
+   }
+ }
+ 
++// Wi-Fi: fields above write to /deye_v2.cfg, this applies them at once.
++static String wifiStateText() {
++  if (WiFi.isConnected()) return WiFi.SSID() + " -> http://" + WiFi.localIP().toString() + "/";
++  if (settings.wifiSsid.isEmpty()) return String("Сеть не задана: плата работает как точка доступа");
++  return String("Нет связи с ") + settings.wifiSsid + ", status " + String((int)WiFi.status());
++}
++
++static void applyWifiConfig() {
++  auto sv = cfg.get("wifi_ssid");
++  auto pv = cfg.get("wifi_pass");
++  String ssid = sv ? sv.toString() : String();
++  ssid.trim();
++  settings.wifiSsid = ssid;
++  settings.wifiPass = pv ? pv.toString() : String();
++  auto av = cfg.get("ap_always_on");
++  settings.apAlwaysOn = av && av.toString() == "1";
++  auto fv = cfg.get("fallback_ap");
++  settings.fallbackAp = !fv || fv.toString() == "1";
++  if (ssid.isEmpty()) { sysLog.println("Wi-Fi: SSID empty, stay in AP mode"); return; }
++  sysLog.println("Wi-Fi: connecting to " + ssid);
++  WiFi.disconnect(false, false);
++  WiFi.mode(WIFI_AP_STA);
++  WiFi.begin(ssid.c_str(), settings.wifiPass.c_str());
++}
++
+ static String fmtW(bool valid, float v) { return valid ? String(v, 0) + " W" : String("Нет данных"); }
+ static String fmtV(bool valid, float v) { return valid ? String(v, 1) + " V" : String("Нет данных"); }
+ 
+@@ -161,7 +186,13 @@ void uiBuild(gh::Builder& b) {
+       b.Switch_("grid_charge", &settings.invGridCharge).label("Заряд от сети").disabled(true);
+       break;
+     }
+-    case 3: {  // Подключение — cloud + QR + import/export
++    case 3: {  // Подключение — Wi-Fi + cloud + QR + import/export
++      b.Input_("wifi_ssid", &cfg).label("Wi-Fi SSID (домашняя сеть)");
++      b.Pass_("wifi_pass", &cfg).label("Wi-Fi пароль");
++      b.Switch_("ap_always_on", &cfg).label("Точка доступа всегда включена");
++      b.Switch_("fallback_ap", &cfg).label("Резервная точка доступа");
++      b.Button_("wifi_apply").label("Подключить к Wi-Fi").attach([](){ applyWifiConfig(); });
++      b.Display_("wifi_state", wifiStateText()).label("Wi-Fi").rows(2);
+       b.Switch_("mqtt_en", &cfg).label("Облачный клиент");
+       b.Select_("cloud_preset", &cfg).text("Свой сервер;EMQX Cloud;HiveMQ Cloud;Flespi;Публичный").attach([](gh::Build& bb){
+         applyCloudPreset(bb.value.toInt());

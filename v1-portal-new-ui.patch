@@ -1,0 +1,1171 @@
+diff --git a/firmware/src/web/PortalPage.h b/firmware/src/web/PortalPage.h
+index 3bb14b6..32cc571 100644
+--- a/firmware/src/web/PortalPage.h
++++ b/firmware/src/web/PortalPage.h
+@@ -3,235 +3,960 @@
+ 
+ // Self-contained LAN portal. Kept in PROGMEM; no LittleFS upload is required.
+ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
+-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080d18"><title>Deye Hub</title>
++<!DOCTYPE html>
++<html lang="ru">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width, initial-scale=1.0">
++<title>Deye Hub</title>
+ <style>
+-:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#162238;--line:#263650;--txt:#edf3ff;--muted:#91a2bd;--gold:#f5b942;--green:#25c58a;--blue:#5b9cff;--red:#ff6b75}
+-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -15%,#1b3150 0,transparent 42%),var(--bg);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+-button,a{font:inherit}a{color:inherit;text-decoration:none}.shell{max-width:1440px;margin:auto;min-height:100vh;display:grid;grid-template-columns:238px 1fr}
+-aside{padding:26px 16px;border-right:1px solid var(--line);background:#0a1120cc;display:flex;flex-direction:column;gap:24px}.brand{display:flex;align-items:center;gap:12px;padding:0 10px}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#f8c85e,#d88a1f);display:grid;place-items:center;color:#172033;font-weight:900}.brand b{font-size:17px;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+-nav{display:grid;gap:6px}.nav{border:1px solid transparent;background:transparent;color:var(--muted);padding:12px 13px;border-radius:11px;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center}.nav:hover,.nav.active{background:var(--panel2);border-color:var(--line);color:var(--txt)}.nav.active{box-shadow:inset 3px 0 var(--gold)}.nav i{width:20px;text-align:center;font-style:normal;font-size:17px}
+-.sidefoot{margin-top:auto;color:var(--muted);font-size:12px;padding:10px}
+-main{min-width:0;padding:26px clamp(16px,3vw,42px) 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:28px}.eyebrow{color:var(--muted);font-size:12px;letter-spacing:1.5px;text-transform:uppercase}.top h1{font-size:clamp(23px,3vw,32px);margin:4px 0 0}.topright{display:flex;gap:10px;align-items:center}.chip{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:8px 12px;color:var(--muted);font-size:12px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px}
+-.page{display:none}.page.active{display:block}.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}.card{background:linear-gradient(150deg,#141f32,#101827);border:1px solid var(--line);border-radius:17px;padding:19px;min-width:0;box-shadow:0 10px 30px #0002}.span3{grid-column:span 3}.span4{grid-column:span 4}.span5{grid-column:span 5}.span6{grid-column:span 6}.span7{grid-column:span 7}.span8{grid-column:span 8}.span12{grid-column:span 12}
+-.cardhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:14px}.card h3{font-size:14px;color:var(--muted);font-weight:600;margin:0}.value{font-size:clamp(26px,3vw,38px);font-weight:700;letter-spacing:-1px;margin:8px 0}.unit{font-size:14px;color:var(--muted);font-weight:500}.hint{font-size:12px;color:var(--muted)}.gold{color:var(--gold)}.green{color:var(--green)}.blue{color:var(--blue)}
+-.metricline{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ffffff0d;font-size:13px}.metricline:last-child{border:0}.metricline span:first-child{color:var(--muted)}
+-.statuspill{border-radius:99px;padding:5px 9px;font-size:11px;background:#263247;color:var(--muted)}.statuspill.ok{background:#123b32;color:#6be0b2}.statuspill.warn{background:#47371b;color:#f4c66b}.statuspill.bad{background:#49232b;color:#ff929b}
+-.actions{display:flex;flex-wrap:wrap;gap:9px}.btn{border:1px solid var(--line);background:#1b2a42;color:var(--txt);padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px}.btn.primary{background:linear-gradient(135deg,#e9b64e,#c98b2c);border:0;color:#1a2433}.btn.danger{background:#48232b;border-color:#71343d}.btn:disabled{opacity:.45;cursor:not-allowed}
+-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111e;border:1px solid var(--line);border-radius:11px;padding:13px;color:#b9c9e2;font:12px ui-monospace,monospace;max-height:440px;overflow:auto;margin:0}
+-.sectiontitle{font-size:19px;margin:0 0 5px}.sectiondesc{color:var(--muted);font-size:13px;margin:0 0 18px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #ffffff0d}.row:last-child{border:0}.row strong{display:block;font-size:14px}.row small{color:var(--muted);font-size:12px}
+-.menu-toggle{display:none}.menu-scrim{display:none}.link{color:#f3c35e;text-decoration:underline;text-underline-offset:3px}.fieldgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:grid;gap:6px}.field.full{grid-column:1/-1}.field label{font-size:12px;color:var(--muted)}.field input,.field select,.field textarea{width:100%;min-width:0;background:#09111e;border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:11px;font:inherit}.field input:focus,.field select:focus,.field textarea:focus{outline:1px solid var(--gold);border-color:var(--gold)}.toggle{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13px}.toggle input{accent-color:var(--gold);width:17px;height:17px}.formactions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}.formstatus{font-size:12px;color:var(--muted);min-height:18px}.progress{width:100%;height:12px;accent-color:var(--gold);display:none}.statusline{font-size:12px;color:var(--muted);min-height:20px;margin-top:10px}.statusline.bad{color:var(--red)}.statusline.good{color:var(--green)}.field textarea{width:100%;min-height:130px;background:#09111e;border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:11px;font:12px ui-monospace,monospace}.field input[type=checkbox]{width:auto;accent-color:var(--gold)}.topicgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.topic{background:#09111e;border:1px solid var(--line);border-radius:9px;padding:10px;font:12px ui-monospace,monospace;overflow-wrap:anywhere}.notice{border:1px solid #735a2c;background:#382d1a;color:#f5d28a;border-radius:12px;padding:13px;font-size:13px;line-height:1.5;margin-bottom:15px}
+-@media(max-width:900px){.shell{grid-template-columns:1fr}aside{display:flex;position:fixed;z-index:30;top:0;bottom:0;left:0;width:min(300px,84vw);padding:22px 15px;background:#0a1120;box-shadow:18px 0 48px #0009;transform:translateX(-105%);transition:transform .22s ease;overflow-y:auto;overscroll-behavior:contain}body.menu-open aside{transform:translateX(0)}body.menu-open{overflow:hidden}.menu-scrim{display:block;position:fixed;z-index:29;inset:0;background:#020611a8;backdrop-filter:blur(2px);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}body.menu-open .menu-scrim{opacity:1;visibility:visible}main{padding:14px 14px calc(28px + env(safe-area-inset-bottom))}.menu-toggle{display:inline-flex!important;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--txt);font-size:21px;cursor:pointer}.top{justify-content:flex-start;gap:12px;margin-bottom:20px}.top>div:nth-child(2){flex:1}.topright{margin-left:auto}.span3,.span4,.span5,.span6,.span7,.span8{grid-column:span 6}}
+-@media(max-width:560px){.fieldgrid{grid-template-columns:1fr}.topicgrid{grid-template-columns:1fr}.row{flex-wrap:wrap}.topright{flex-wrap:wrap}.span3,.span4,.span5,.span6,.span7,.span8,.span12{grid-column:span 12}.value{font-size:31px}.card{padding:16px}.topright{gap:5px}.topright .chip{padding:7px 9px}}
+-</style></head><body><div class="shell">
+-<aside><div class="brand"><div class="logo">D</div><div><b>DEYE HUB</b><small>ENERGY MANAGEMENT</small></div></div>
+-<nav id="sidenav"><button class="nav active" data-page="overview"><i>◫</i>Обзор</button><button class="nav" data-page="diagnostics"><i>⌁</i>Диагностика</button><button class="nav" data-page="firmware"><i>⇧</i>Прошивка</button><button class="nav" data-page="wifi"><i>◉</i>Wi‑Fi и сеть</button><button class="nav" data-page="inverter"><i>ϟ</i>Инвертор / Транспорт / Опрос</button><button class="nav" data-page="server"><i>⌁</i>Серверы / Облако</button><button class="nav" data-page="security"><i>◇</i>Безопасность</button></nav>
+-<div class="sidefoot">Локальный портал устройства<br><span id="sidever">Загрузка версии…</span></div></aside>
+-<div class="menu-scrim" id="menuScrim" onclick="closeMenu()" aria-hidden="true"></div><main><header class="top"><button class="menu-toggle" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false" onclick="toggleMenu()">☰</button><div><div class="eyebrow">Мониторинг энергосистемы</div><h1 id="pagetitle">Обзор системы</h1></div><div class="topright"><span class="chip" id="wifi"><span class="dot"></span>Wi‑Fi</span><span class="chip" id="clock">Аптайм —</span><span class="chip" id="localClock">—</span><button class="btn" onclick="refreshAll()">↻</button></div></header>
+-<section class="page active" id="page-overview"><div class="grid">
+-<div class="card span3"><div class="cardhead"><h3>Солнечная генерация</h3><span class="gold">☀</span></div><div class="value gold" id="pv">— <span class="unit">W</span></div><div class="hint">Текущая мощность PV</div></div>
+-<div class="card span3"><div class="cardhead"><h3>Батарея</h3><span class="green">▰</span></div><div class="value green" id="soc">— <span class="unit">%</span></div><div class="hint" id="batteryhint">Состояние заряда</div></div>
+-<div class="card span3"><div class="cardhead"><h3>Сеть</h3><span class="blue">⇄</span></div><div class="value blue" id="grid">— <span class="unit">W</span></div><div class="hint">Обмен с сетью</div></div>
+-<div class="card span3"><div class="cardhead"><h3>Нагрузка</h3><span>⌂</span></div><div class="value" id="load">— <span class="unit">W</span></div><div class="hint">Текущая нагрузка</div></div>
+-<div class="card span7"><div class="cardhead"><h3>Состояние устройства</h3><span class="statuspill" id="fresh">Ожидание</span></div><div class="metricline"><span>Прошивка</span><b id="fw">—</b></div><div class="metricline"><span>Транспорт</span><b id="transport">—</b></div><div class="metricline"><span>IP адрес</span><b id="ip">—</b></div><div class="metricline"><span>Последнее обновление</span><b id="age">—</b></div></div>
+-<div class="card span5"><div class="cardhead"><h3>Быстрые действия</h3></div><div class="actions"><button class="btn primary" onclick="refreshAll()">Обновить данные</button><button class="btn" onclick="go('diagnostics')">Диагностика</button><button class="btn" onclick="go('wifi')">Настройки</button></div><p class="hint" style="margin-top:15px">Данные берутся из текущего кэша прошивки. Недоступные значения отображаются прочерком.</p></div>
+-</div></section>
+-<section class="page" id="page-diagnostics"><h2 class="sectiontitle">Диагностика</h2><p class="sectiondesc">Состояние Wi‑Fi, транспорта, опроса, автопоиска, MQTT и OTA из самой прошивки.</p>
+-<div class="card span12"><div class="cardhead"><h3>Сканер регистров инвертора</h3><span class="hint">Пошаговое чтение всех известных регистров (LP1 + LP3) для диагностики карты регистров</span></div>
+-<div class="actions" style="margin-bottom:14px"><button class="btn primary" id="scanStartBtn" onclick="startRegisterScan()">▶ Начать сканирование</button><button class="btn danger" id="scanStopBtn" onclick="stopRegisterScan()" disabled>■ Остановить</button><button class="btn" id="scanExportBtn" onclick="exportRegisterScan()" disabled>⤓ Экспорт CSV</button><button class="btn" id="scanExportJsonBtn" onclick="exportRegisterScan('json')" disabled>⤓ Экспорт JSON</button><button class="btn" id="scanVerifyBtn" onclick="verifyRegisterScan()" disabled>✓ Verify</button><button class="btn" onclick="loadModelReport()">Отчёт о модели</button></div>
+-<div class="row"><div><strong>Прогресс:</strong> <span id="scanProgress">—</span></div><div><strong>Успешно:</strong> <span id="scanOk" class="green">0</span></div><div><strong>Ошибок:</strong> <span id="scanFail" class="red">0</span></div></div>
+-<div class="card span12" style="margin-top:12px;max-height:400px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead style="position:sticky;top:0;background:#0a1120"><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px">Адрес</th><th style="text-align:left;padding:6px">Имя</th><th style="text-align:left;padding:6px">Категория</th><th style="text-align:left;padding:6px">Raw</th><th style="text-align:left;padding:6px">Calculated</th><th style="text-align:left;padding:6px">Ед.</th><th style="text-align:left;padding:6px">Формула</th><th style="text-align:left;padding:6px">Статус</th></tr></thead><tbody id="scanTable"></tbody></table></div></div>
+-
+-<div class="actions" style="margin-top:16px;margin-bottom:14px"><button class="btn primary" onclick="loadDiagnostics()">Обновить диагностику</button></div>
+-<div class="grid"><div class="card span12"><div class="cardhead"><h3>Системный статус</h3><span class="statuspill" id="diagstate">—</span></div><pre id="diagjson">Загрузка…</pre></div></div><div class="grid" style="margin-top:14px"><div class="card span6"><div class="cardhead"><h3>Опрос и настройки</h3></div><div class="row"><div><strong>Обновить настройки инвертора</strong><small>Запросить чтение поддерживаемых параметров</small></div><button class="btn primary" onclick="refreshSettings()">Запросить</button></div><pre id="settingsresult" style="margin-top:12px">Статус запроса появится здесь.</pre></div>
+-<div class="card span6"><div class="cardhead"><h3>Поиск логгера</h3></div><div class="row"><div><strong>Автопоиск Solarman V5</strong><small>Поиск по локальной сети; серийники логгера и инвертора будут вытащены автоматически</small></div><button class="btn primary" onclick="discover()">Начать</button></div><div class="field" style="margin:10px 0"><label for="discoverSn">SN логгера с наклейки (если знаете)</label><input id="discoverSn" placeholder="Например, 3576343262" inputmode="numeric"></div><div class="row"><div><strong>Отменить поиск</strong><small>Остановить текущую задачу поиска</small></div><button class="btn" onclick="cancelDiscovery()">Отменить</button></div><pre id="discoverresult" style="margin-top:12px">Состояние поиска не загружено.</pre></div></div></section>
+-<section class="page" id="page-firmware"><h2 class="sectiontitle">Прошивка и восстановление</h2><p class="sectiondesc">Обновление прошивки и ручное переключение между OTA-разделами.</p><div class="notice">Не отключайте питание во время обновления. Переключение раздела перезагрузит устройство.</div><div class="grid"><div class="card span12"><div class="cardhead"><h3>Загрузка прошивки</h3><span class="hint">OTA · основной / аварийный слот</span></div><div class="metricline"><span>Свободное место</span><b id="otafree">—</b></div>
+-<form id="otaForm"><div class="field"><label for="otaFile">Файл прошивки (.bin)</label><input id="otaFile" type="file" accept=".bin,application/octet-stream" required></div>
+-<progress id="otaProgress" class="progress" max="100" value="0"></progress>
+-<div class="actions"><button class="btn primary" id="otaSubmit" type="submit">Загрузить и прошить</button></div>
+-<div class="statusline" id="otaStatus" role="status">Выберите firmware.bin из проверенной сборки.</div></form></div><div class="card span6"><div class="cardhead"><h3>Аварийный раздел</h3><span class="statuspill" id="otastate">Проверка…</span></div><div class="metricline"><span>Активный раздел</span><b id="running">—</b></div><div class="metricline"><span>Другой раздел</span><b id="nextslot">—</b></div><div class="metricline"><span>Версия</span><b id="otaver">—</b></div><button class="btn danger" id="switchslot" style="margin-top:14px" onclick="switchSlot()" disabled>Загрузиться с другого раздела</button></div></div></section>
+-<form id="deviceConfigForm"><section class="page" id="page-wifi"><h2 class="sectiontitle">Wi‑Fi и сеть</h2><p class="sectiondesc">Подключение к домашней сети и адресация устройства.</p><div class="card span12"><div class="fieldgrid"><div class="field"><label for="cfg_wifi_ssid">Wi‑Fi · SSID</label><input id="cfg_wifi_ssid" name="wifi_ssid" required maxlength="32"></div><div class="field"><label for="cfg_wifi_password">Новый пароль Wi‑Fi</label><input id="cfg_wifi_password" name="wifi_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></div><div class="field"><label for="cfg_hostname">Имя устройства</label><input id="cfg_hostname" name="hostname" maxlength="32"></div><div class="field"><label for="cfg_static_ip">Статический IP (пусто = DHCP)</label><input id="cfg_static_ip" name="static_ip" placeholder="192.168.1.50"></div><div class="field"><label for="cfg_gateway">Шлюз</label><input id="cfg_gateway" name="gateway" placeholder="192.168.1.1"></div><div class="field"><label for="cfg_subnet">Маска подсети</label><input id="cfg_subnet" name="subnet" placeholder="255.255.255.0"></div><div class="field"><label for="cfg_dns1">DNS</label><input id="cfg_dns1" name="dns1" placeholder="1.1.1.1"></div></div><input type="hidden" name="full_config" value="1"><div class="formactions"><button class="btn primary cfg-save" type="submit">Сохранить настройки и перезагрузить</button><button class="btn" type="button" onclick="loadDeviceConfig()">Обновить поля</button></div><div class="formstatus cfg-status">Загрузка конфигурации…</div></div></section><section class="page " id="page-inverter"><h2 class="sectiontitle">Инвертор / Транспорт / Опрос</h2><p class="sectiondesc">Модель инвертора, канал связи и периодичность опроса.</p><div class="card span12"><div class="fieldgrid"><div class="field"><label for="cfg_inverter_model">Модель инвертора</label><select id="cfg_inverter_model" name="inverter_model">
+-<option value="unknown_model">Не выбрана / только идентификация</option><option value="sg01lp1_eu">SUN-xxK-SG01LP1-EU</option><option value="sg02lp1_am2">SUN-xxK-SG02LP1-AM2</option><option value="sg02lp1_am3">SUN-xxK-SG02LP1-EU-AM3</option><option value="sg03lp1_eu">SUN-xxK-SG03LP1-EU</option><option value="sg04lp1_sm1">SUN-xxK-SG04LP1-SM1</option><option value="sg04lp1_sm2">SUN-xxK-SG04LP1-SM2</option><option value="sg05lp1_eu">SUN-xxK-SG05LP1-EU</option><option value="sg06lp1_sm1">SUN-xxK-SG06LP1-SM1</option><option value="sg06lp1_sm2">SUN-xxK-SG06LP1-SM2</option><option value="sg01lp1_us">SUN-xxK-SG01LP1-US</option><option value="sg04lp3_eu">SUN-xxK-SG04LP3-EU</option><option value="sg05lp3_sm2">SUN-xxK-SG05LP3-SM2</option><option value="sg01hp3_am2">SUN-xxK-SG01HP3-AM2</option><option value="sg02hp3_am3">SUN-xxK-SG02HP3-AM3</option><option value="sg02lp1_family">Семейство SG02LP1 (кандидат)</option><option value="legacy_map">Старая карта регистров (кандидат)</option>
+-</select></div><div class="field"><label for="cfg_inverter_ip">IP логгера / инвертора</label><input id="cfg_inverter_ip" name="inverter_ip" placeholder="192.168.1.100"></div><div class="field"><label for="cfg_inverter_sn">Серийный номер инвертора</label><input id="cfg_inverter_sn" name="inverter_sn" inputmode="numeric" pattern="[0-9]*"></div><div class="field"><label for="cfg_modbus_slave_id">Modbus Unit ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" min="1" max="247"></div></div><div class="row"><label class="toggle"><input type="checkbox" id="cfg_inverter_auto" name="inverter_auto"> Автоматически определять IP логгера</label></div></div><div class="card span12"><div class="cardhead"><h3>Транспорт</h3></div><div class="fieldgrid"><div class="field"><label for="cfg_transport_mode">Протокол</label><select id="cfg_transport_mode" name="transport_mode"><option value="0">BLE · WiBLE</option><option value="1">Wi‑Fi · Solarman V5</option><option value="2">RS-485</option></select></div><div class="field"><label for="cfg_transport_timeout_ms">Таймаут (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div><div class="field"><label for="cfg_poll_interval_sec">Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="5" max="300" value="30"></div><div class="field"><label for="cfg_poll_cold_every">Холодный блок каждые N циклов (0 = авто)</label><input id="cfg_poll_cold_every" name="poll_cold_every" type="number" min="0" max="100" value="0"></div></div><input type="hidden" name="full_config" value="1"><div class="formactions"><button class="btn primary cfg-save" type="submit">Сохранить настройки и перезагрузить</button><button class="btn" type="button" onclick="loadDeviceConfig()">Обновить поля</button></div><div class="formstatus cfg-status">Загрузка конфигурации…</div></div></section><section class="page " id="page-server"><h2 class="sectiontitle">Серверы / Облако</h2><p class="sectiondesc">Серверы приёма данных, OTA и MQTT/облако.</p><div class="card span12"><div class="fieldgrid"><div class="field full"><label for="cfg_ingest_url">HTTP сервер приёма данных</label><input id="cfg_ingest_url" name="ingest_url" type="url" placeholder="https://example.com/ingest"></div><div class="field"><label for="cfg_ota_manifest_url">OTA manifest URL</label><input id="cfg_ota_manifest_url" name="ota_manifest_url" type="url"></div></div><input type="hidden" name="full_config" value="1"><div class="formactions"><button class="btn primary cfg-save" type="submit">Сохранить настройки и перезагрузить</button><button class="btn" type="button" onclick="loadDeviceConfig()">Обновить поля</button></div><div class="formstatus cfg-status">Загрузка конфигурации…</div></div></form><div class="card span12"><div class="cardhead"><h3>MQTT / EMQX Cloud</h3><span id="cloudState" class="statuspill">Проверка…</span></div><form id="cloudForm"><div class="fieldgrid">
+-<div class="field full"><label for="mqtt_server">Адрес брокера</label><input id="mqtt_server" name="mqtt_server" required></div>
+-<div class="field"><label for="mqtt_port">Порт</label><input id="mqtt_port" name="mqtt_port" type="number" min="1" max="65535" required></div>
+-<div class="field"><label for="mqtt_use_tls">TLS</label><select id="mqtt_use_tls" name="mqtt_use_tls"><option value="1">Включён</option><option value="0">Выключен</option></select></div>
+-<div class="field full"><label for="mqtt_client_id">Client ID</label><input id="mqtt_client_id" name="mqtt_client_id" required></div>
+-<div class="field"><label for="mqtt_username">Username</label><input id="mqtt_username" name="mqtt_username"></div>
+-<div class="field"><label for="mqtt_password">Новый пароль</label><input id="mqtt_password" name="mqtt_password" type="password" placeholder="Пусто — сохранить прежний"></div>
+-<div class="field full"><label class="toggle"><input type="checkbox" name="clear_password" value="1"> Очистить сохранённый пароль</label><label class="toggle"><input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure" value="1"> TLS без проверки сертификата (небезопасно)</label></div>
+-<div class="field full"><label for="ca_pem">CA-сертификат PEM</label><textarea id="ca_pem" name="ca_pem"></textarea><label class="toggle"><input type="checkbox" name="clear_ca" value="1"> Удалить CA</label><div class="hint" id="caState">CA не загружен</div></div>
+-</div><div class="actions"><button class="btn primary" id="saveBtn" type="submit">Сохранить и перезагрузить</button><button class="btn" id="refreshBtn" type="button" onclick="loadCloud()">Обновить</button></div><div class="statusline" id="result" role="status"></div></form>
+-<div class="card" id="qrCard" style="margin-top:12px"><h3>MQTT и QR-подключение</h3><div class="row"><span id="connection">Проверка…</span><button class="btn" id="qrBtn" type="button" disabled onclick="showCloudQr()">Сформировать QR</button></div>
+-<div id="qrBox" hidden><div id="qrCanvas" style="display:inline-block;background:#fff;padding:12px;border-radius:12px"></div><button class="btn" id="qrHide" type="button" onclick="hideCloudQr()">Скрыть QR</button></div><div id="qrStatus" class="statusline"></div>
+-<div class="topicgrid"><div class="topic" id="t-telemetry"></div><div class="topic" id="t-status"></div><div class="topic" id="t-settings"></div><div class="topic" id="t-ack"></div><div class="topic" id="t-cmd"></div><div class="topic" id="t-config"></div></div></div></div></section><section class="page" id="page-security"><h2 class="sectiontitle">Безопасность</h2><p class="sectiondesc">Состояние защитных механизмов Deye Hub.</p><div class="card span12"><div class="row"><div><strong>read_only</strong><small id="readonlyState">Загрузка…</small></div><button class="btn" id="unlockReadOnly" disabled onclick="unlockSecurity('read_only')">Снять read_only</button></div>
+-<div class="row"><div><strong>local_lock</strong><small id="localLockState">Загрузка…</small></div><button class="btn" id="unlockLocalLock" disabled onclick="unlockSecurity('local_lock')">Снять локальную блокировку</button></div>
+-<div class="row"><div><strong>Профиль записи</strong><b id="profileWriteState">—</b></div><b id="writeState" class="statuspill bad">—</b></div><div class="metricline"><span>Флаг writes_enabled (/status)</span><b id="writesFlag">—</b></div><div class="metricline"><span>Модель / профиль</span><b id="securityModel">—</b></div><div class="metricline"><span>Транспорт</span><b id="securityTransport">—</b></div><div class="metricline"><span>Связь транспорта</span><b id="securityTransportConnected">—</b></div><div class="metricline"><span>Активный раздел</span><b id="securityPartition">—</b></div><pre id="blockedReasons"></pre>
+-<button class="btn danger" id="unlockWrites" disabled onclick="unlockSecurity('all')">Снять read_only / local_lock</button><div class="statusline" id="securityResult"></div>
+-<p class="hint">Обычное сохранение настроек Portal снова включает read_only. После сохранения при необходимости снимите его здесь кнопкой «Снять read_only». Снятие read_only/local_lock не разрешает запись в инвертор: профиль, WriteGuard, whitelist, диапазоны и readback остаются отдельными блокировками. Изменение параметров инвертора опасно.</p></div></section>
+-</main></div>
++  :root {
++    --bg: #0f172a; --sidebar: #111827; --card: #1e293b; --card-alt: #162032;
++    --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
++    --accent-hover: #2563eb; --green: #10b981; --yellow: #f59e0b; --red: #ef4444;
++    --purple: #8b5cf6;
++  }
++  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
++  body { background: var(--bg); color: var(--text); display: flex; min-height: 100vh; overflow-x: hidden; font-size: 14px; }
++  .sidebar { width: 245px; background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; transition: transform .25s ease; z-index: 100; flex-shrink: 0; }
++  .logo { height: 60px; padding: 0 20px; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
++  .logo svg { color: var(--accent); }
++  .nav { padding: 14px 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
++  .nav-btn { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 8px; background: transparent; border: none; color: var(--muted); font-size: .92rem; cursor: pointer; text-align: left; transition: all .15s; }
++  .nav-btn:hover { background: rgba(255,255,255,.05); color: var(--text); }
++  .nav-btn.active { background: var(--accent); color: #fff; font-weight: 500; }
++  .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
++  .sidefoot { padding: 14px 20px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); }
++  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
++  .topbar { min-height: 60px; border-bottom: 1px solid var(--border); padding: 8px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: rgba(17,24,39,.9); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 50; }
++  .topbar-left { display: flex; align-items: center; gap: 12px; }
++  .menu-toggle { display: none; background: none; border: none; color: var(--text); cursor: pointer; padding: 4px; }
++  .status-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
++  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; padding: 5px 10px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); white-space: nowrap; }
++  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
++  .dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
++  .dot.warn { background: var(--yellow); }
++  .icon-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: .2s; }
++  .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
++  .spin { animation: spin .6s linear; }
++  @keyframes spin { 100% { transform: rotate(360deg); } }
++  .content { padding: 20px; max-width: 1280px; width: 100%; margin: 0 auto; }
++  .tab { display: none; animation: fadeIn .2s ease; }
++  .tab.active { display: block; }
++  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
++  .section-title { font-size: 1rem; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
++  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 20px; }
++  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
++  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; min-width: 0; }
++  .card-hdr { font-size: .85rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
++  .metric-val { font-size: 1.7rem; font-weight: 700; margin-bottom: 4px; }
++  .metric-sub { font-size: .82rem; color: var(--muted); }
++  .flow-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 20px; overflow-x: auto; }
++  .flow-svg { width: 100%; min-width: 560px; height: 210px; display: block; }
++  .flow-line { stroke: var(--border); stroke-width: 3; fill: none; }
++  .flow-active { stroke: var(--green); stroke-width: 3; fill: none; stroke-dasharray: 8 6; animation: dash 1s linear infinite; }
++  .flow-rev { stroke: var(--yellow); stroke-width: 3; fill: none; stroke-dasharray: 8 6; animation: dashRev 1s linear infinite; }
++  @keyframes dash { to { stroke-dashoffset: -14; } }
++  @keyframes dashRev { to { stroke-dashoffset: 14; } }
++  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
++  .fg { margin-bottom: 12px; }
++  .fg label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; }
++  input[type="text"], input[type="number"], input[type="password"], input[type="time"], select, textarea {
++    width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
++    background: var(--bg); color: var(--text); font-size: .9rem; outline: none;
++  }
++  textarea { min-height: 110px; font: 12px Consolas, monospace; resize: vertical; }
++  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
++  .btn { background: var(--accent); color: #fff; border: none; padding: 9px 16px; border-radius: 6px; font-size: .88rem; font-weight: 500; cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px; }
++  .btn:hover { background: var(--accent-hover); }
++  .btn:disabled { opacity: .45; cursor: not-allowed; }
++  .btn-sec { background: var(--card-alt); border: 1px solid var(--border); color: var(--text); }
++  .btn-sec:hover { border-color: var(--accent); background: var(--card-alt); }
++  .btn-danger { background: var(--red); }
++  .btn-sm { padding: 5px 10px; font-size: .8rem; }
++  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
++  .row-between { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); gap: 10px; }
++  .row-between:last-child { border-bottom: none; }
++  .switch { position: relative; display: inline-block; width: 42px; height: 22px; flex-shrink: 0; }
++  .switch input { opacity: 0; width: 0; height: 0; }
++  .slider { position: absolute; cursor: pointer; inset: 0; background: #334155; border-radius: 22px; transition: .2s; }
++  .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
++  input:checked + .slider { background: var(--accent); }
++  input:checked + .slider:before { transform: translateX(20px); }
++  .tbl-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
++  table { width: 100%; border-collapse: collapse; min-width: 520px; }
++  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: .85rem; }
++  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--card); }
++  .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
++  .f-btn { background: var(--bg); border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: .78rem; }
++  .f-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
++  .console { background: #070b14; border: 1px solid var(--border); border-radius: 6px; padding: 10px; height: 240px; overflow-y: auto; font-family: Consolas, monospace; font-size: .8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
++  .log-ERR { color: #f87171; } .log-WARN { color: #fbbf24; } .log-INFO { color: #34d399; } .log-OK { color: #38bdf8; }
++  .progress-wrap { width: 100%; height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; margin-top: 10px; border: 1px solid var(--border); display: none; }
++  .progress-bar { height: 100%; width: 0%; background: var(--green); transition: width .2s; }
++  .qr-box { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
++  #qr-canvas { background: #fff; padding: 8px; border-radius: 8px; width: 150px; height: 150px; display: none; }
++  .topic-list { font-family: Consolas, monospace; font-size: .8rem; color: var(--muted); background: var(--bg); padding: 10px; border-radius: 6px; border: 1px solid var(--border); flex: 1; min-width: 220px; white-space: pre-wrap; }
++  .pill { display: inline-block; font-size: .75rem; padding: 4px 9px; border-radius: 99px; background: var(--card-alt); border: 1px solid var(--border); color: var(--muted); }
++  .pill.ok { color: var(--green); border-color: #1b5e4a; } .pill.warn { color: var(--yellow); border-color: #6b4e15; } .pill.bad { color: var(--red); border-color: #6b2229; }
++  .metric-line { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
++  .metric-line:last-child { border-bottom: none; }
++  .metric-line span { color: var(--muted); }
++  .status-line { font-size: .82rem; color: var(--muted); min-height: 18px; margin-top: 8px; }
++  .status-line.bad { color: var(--red); } .status-line.good { color: var(--green); }
++  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 500; opacity: 0; transition: .25s; pointer-events: none; z-index: 200; }
++  .toast.show { opacity: 1; }
++  .notice { font-size: .82rem; color: var(--muted); margin-top: 10px; line-height: 1.4; }
++  .scrim { display: none; }
++  @media (max-width: 768px) {
++    .sidebar { position: fixed; inset: 0 auto 0 0; transform: translateX(-100%); }
++    .sidebar.open { transform: translateX(0); }
++    .menu-toggle { display: block; }
++    .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 90; }
++    .content { padding: 14px; }
++  }
++</style>
++</head>
++<body>
++<aside class="sidebar" id="sidebar">
++  <div class="logo">
++    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
++    <span>Deye Hub</span>
++  </div>
++  <nav class="nav">
++    <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview', this)">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
++      Обзор
++    </button>
++    <button class="nav-btn" data-tab="inverter" onclick="switchTab('inverter', this)">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
++      Инвертор
++    </button>
++    <button class="nav-btn" data-tab="bridge" onclick="switchTab('bridge', this)">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
++      Мост
++    </button>
++    <button class="nav-btn" data-tab="system" onclick="switchTab('system', this)">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
++      Система
++    </button>
++  </nav>
++  <div class="sidefoot">Версия: <b id="sidever">—</b><br><span id="sideip">—</span></div>
++</aside>
++<div class="scrim" id="scrim" onclick="closeMenu()"></div>
++
++<div class="main">
++  <header class="topbar">
++    <div class="topbar-left">
++      <button class="menu-toggle" onclick="toggleMenu()">
++        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
++      </button>
++      <strong id="page-title" style="font-size:1.05rem">Обзор</strong>
++    </div>
++    <div class="status-group">
++      <div class="badge"><span class="dot" id="dot-deye"></span>Deye: <b id="st-deye">—</b></div>
++      <div class="badge"><span class="dot" id="dot-wifi"></span>Wi-Fi: <b id="st-wifi">—</b></div>
++      <div class="badge"><span class="dot" id="dot-mqtt"></span>MQTT: <b id="st-mqtt">—</b></div>
++      <span class="badge" id="st-uptime">—</span>
++      <button class="icon-btn" title="Обновить" onclick="refreshAll(true)">↻</button>
++    </div>
++  </header>
++
++  <div class="content">
++    <!-- ============ ОБЗОР ============ -->
++    <div id="tab-overview" class="tab active">
++      <div class="flow-box">
++        <div class="card-hdr">Потоки энергии в реальном времени</div>
++        <svg class="flow-svg" viewBox="0 0 680 210">
++          <path d="M 140 50 L 300 105" class="flow-line" id="line-pv"/>
++          <path d="M 140 160 L 300 105" class="flow-line" id="line-grid"/>
++          <path d="M 380 105 L 540 50" class="flow-line" id="line-bat"/>
++          <path d="M 380 105 L 540 160" class="flow-line" id="line-load"/>
++          <path d="M 340 140 L 340 185" class="flow-line"/>
++          <rect x="20" y="20" width="120" height="56" rx="8" fill="#162032" stroke="#f59e0b" stroke-width="1.5"/>
++          <text x="80" y="42" fill="#94a3b8" font-size="11" text-anchor="middle">СОЛНЦЕ (PV)</text>
++          <text x="80" y="63" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle" id="svg-pv">—</text>
++          <rect x="20" y="132" width="120" height="56" rx="8" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
++          <text x="80" y="154" fill="#94a3b8" font-size="11" text-anchor="middle">СЕТЬ (GRID)</text>
++          <text x="80" y="175" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle" id="svg-grid">—</text>
++          <rect x="290" y="70" width="100" height="70" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
++          <text x="340" y="100" fill="#3b82f6" font-size="13" font-weight="bold" text-anchor="middle">DEYE</text>
++          <text x="340" y="118" fill="#94a3b8" font-size="11" text-anchor="middle" id="svg-inv">—</text>
++          <rect x="540" y="20" width="120" height="56" rx="8" fill="#162032" stroke="#10b981" stroke-width="1.5"/>
++          <text x="600" y="42" fill="#94a3b8" font-size="11" text-anchor="middle">БАТАРЕЯ (АКБ)</text>
++          <text x="600" y="63" fill="#10b981" font-size="15" font-weight="bold" text-anchor="middle" id="svg-bat">—</text>
++          <rect x="540" y="132" width="120" height="56" rx="8" fill="#162032" stroke="#8b5cf6" stroke-width="1.5"/>
++          <text x="600" y="154" fill="#94a3b8" font-size="11" text-anchor="middle">ДОМ (LOAD)</text>
++          <text x="600" y="175" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle" id="svg-load">—</text>
++          <rect x="280" y="182" width="120" height="24" rx="5" fill="#162032" stroke="#334155"/>
++          <text x="340" y="198" fill="#94a3b8" font-size="11" text-anchor="middle" id="svg-gen">GEN: —</text>
++        </svg>
++      </div>
++
++      <div class="grid">
++        <div class="card">
++          <div class="card-hdr">Солнечные панели (PV)</div>
++          <div class="metric-val" id="m-pv-w">—</div>
++          <div class="metric-sub" id="m-pv-sub">—</div>
++        </div>
++        <div class="card">
++          <div class="card-hdr">Аккумулятор (АКБ)</div>
++          <div class="metric-val" style="color:var(--green)" id="m-bat-soc">—</div>
++          <div class="metric-sub" id="m-bat-sub">—</div>
++        </div>
++        <div class="card">
++          <div class="card-hdr">Городская сеть</div>
++          <div class="metric-val" id="m-grid-w">—</div>
++          <div class="metric-sub" id="m-grid-sub">—</div>
++        </div>
++        <div class="card">
++          <div class="card-hdr">Нагрузка дома</div>
++          <div class="metric-val" id="m-load-w">—</div>
++          <div class="metric-sub" id="m-load-sub">—</div>
++        </div>
++      </div>
++
++      <div class="grid-2">
++        <div class="card">
++          <div class="card-hdr"><span>История мощности</span><span class="pill" id="trend-state">—</span></div>
++          <canvas id="trend" height="180" style="width:100%;display:block"></canvas>
++          <div class="metric-sub" style="margin-top:8px">PV · Нагрузка · Сеть · АКБ (данные копятся по одной точке в минуту)</div>
++        </div>
++        <div class="card">
++          <div class="card-hdr"><span>Состояние устройства</span><span class="pill" id="fresh-state">—</span></div>
++          <div class="metric-line"><span>Инвертор</span><b id="ov-state">—</b></div>
++          <div class="metric-line"><span>Серийный номер</span><b id="ov-serial">—</b></div>
++          <div class="metric-line"><span>Прошивка</span><b id="ov-fw">—</b></div>
++          <div class="metric-line"><span>Транспорт</span><b id="ov-transport">—</b></div>
++          <div class="metric-line"><span>IP адрес</span><b id="ov-ip">—</b></div>
++          <div class="metric-line"><span>Возраст данных</span><b id="ov-age">—</b></div>
++          <div class="actions" style="margin-top:14px">
++            <button class="btn" onclick="refreshAll(true)">Обновить</button>
++            <button class="btn btn-sec" onclick="openTab('inverter')">Настройки инвертора</button>
++            <button class="btn btn-sec" onclick="openTab('bridge')">Мост и сеть</button>
++          </div>
++        </div>
++      </div>
++    </div>
++
++    <!-- ============ ИНВЕРТОР ============ -->
++    <div id="tab-inverter" class="tab">
++      <div class="grid-2">
++        <div class="card">
++          <div class="card-hdr"><span>Настройки инвертора</span><span class="pill" id="set-state">—</span></div>
++          <div id="set-body">
++            <div class="metric-line"><span>Данные ещё не запрошены</span><b>—</b></div>
++          </div>
++          <div class="actions" style="margin-top:12px">
++            <button class="btn" onclick="refreshSettings()">Запросить из инвертора</button>
++          </div>
++          <div class="status-line" id="set-status"></div>
++          <div class="notice">Чтение настроек только показывает текущие значения. Запись параметров управляется блокираторами и профилем инвертора.</div>
++        </div>
++        <div class="card">
++          <div class="card-hdr"><span>Безопасность записи</span><span class="pill" id="write-state">—</span></div>
++          <div class="metric-line"><span>read_only</span><b id="ro-state">—</b></div>
++          <div class="metric-line"><span>local_lock</span><b id="ll-state">—</b></div>
++          <div class="metric-line"><span>writes_enabled</span><b id="we-state">—</b></div>
++          <div class="metric-line"><span>Модель / профиль</span><b id="sec-profile">—</b></div>
++          <div class="metric-line"><span>Раздел</span><b id="sec-part">—</b></div>
++          <div class="actions" style="margin-top:12px">
++            <button class="btn btn-sec btn-sm" id="unlock-ro" onclick="unlockSecurity('read_only')">Снять read_only</button>
++            <button class="btn btn-sec btn-sm" id="unlock-ll" onclick="unlockSecurity('local_lock')">Снять local_lock</button>
++            <button class="btn btn-danger btn-sm" id="unlock-all" onclick="unlockSecurity('all')">Снять оба</button>
++          </div>
++          <div class="status-line" id="sec-status"></div>
++          <div class="notice">Снятие блокировок не разрешает запись само по себе: профиль, WriteGuard, whitelist, диапазоны и readback проверяются отдельно. После сохранения настроек портала read_only снова включается.</div>
++        </div>
++      </div>
++
++      <div class="card">
++        <div class="card-hdr"><span>Сканер регистров инвертора</span><span class="pill" id="scan-state">—</span></div>
++        <div class="actions" style="margin-bottom:12px">
++          <button class="btn" id="scan-start" onclick="startScan()">▶ Начать сканирование</button>
++          <button class="btn btn-danger" id="scan-stop" onclick="stopScan()" disabled>■ Остановить</button>
++          <button class="btn btn-sec" id="scan-verify" onclick="verifyScan()" disabled>✓ Verify</button>
++          <a class="btn btn-sec" id="scan-csv" href="/api/diagnostic/scan/export?format=csv">⤓ CSV</a>
++          <a class="btn btn-sec" id="scan-json" href="/api/diagnostic/scan/export?format=json">⤓ JSON</a>
++        </div>
++        <div class="metric-sub" id="scan-progress">—</div>
++        <div class="tbl-wrap" style="margin-top:10px">
++          <table>
++            <thead><tr><th>Адрес</th><th>Имя</th><th>Категория</th><th>Raw</th><th>Значение</th><th>Ед.</th><th>Статус</th></tr></thead>
++            <tbody id="scan-table"></tbody>
++          </table>
++        </div>
++      </div>
++    </div>
++
++    <!-- ============ МОСТ ============ -->
++    <div id="tab-bridge" class="tab">
++      <form id="deviceConfigForm" onsubmit="saveDeviceConfig(event)">
++        <div class="grid-2">
++          <div class="card">
++            <div class="card-hdr">Связь с Deye (транспорт)</div>
++            <div class="form-grid">
++              <div class="fg"><label>Протокол подключения</label>
++                <select id="cfg_transport_mode" name="transport_mode">
++                  <option value="1">Wi-Fi · Solarman V5 (TCP 8899)</option>
++                  <option value="2">RS-485 Modbus RTU (UART)</option>
++                  <option value="0">BLE · WiBLE</option>
++                </select></div>
++              <div class="fg"><label>Модель инвертора</label>
++                <select id="cfg_inverter_model" name="inverter_model">
++                  <option value="legacy_map">Старая карта регистров (кандидат)</option>
++                  <option value="sg02lp1_family">Семейство SG02LP1 (кандидат)</option>
++                  <option value="unknown_model">Не выбрана / только идентификация</option>
++                  <option value="sg01lp1_eu">SUN-xxK-SG01LP1-EU</option>
++                  <option value="sg02lp1_am2">SUN-xxK-SG02LP1-AM2</option>
++                  <option value="sg02lp1_am3">SUN-xxK-SG02LP1-EU-AM3</option>
++                  <option value="sg03lp1_eu">SUN-xxK-SG03LP1-EU</option>
++                  <option value="sg04lp1_sm1">SUN-xxK-SG04LP1-SM1</option>
++                  <option value="sg04lp1_sm2">SUN-xxK-SG04LP1-SM2</option>
++                  <option value="sg05lp1_eu">SUN-xxK-SG05LP1-EU</option>
++                  <option value="sg06lp1_sm1">SUN-xxK-SG06LP1-SM1</option>
++                  <option value="sg06lp1_sm2">SUN-xxK-SG06LP1-SM2</option>
++                  <option value="sg01lp1_us">SUN-xxK-SG01LP1-US</option>
++                  <option value="sg04lp3_eu">SUN-xxK-SG04LP3-EU</option>
++                  <option value="sg05lp3_sm2">SUN-xxK-SG05LP3-SM2</option>
++                  <option value="sg01hp3_am2">SUN-xxK-SG01HP3-AM2</option>
++                  <option value="sg02hp3_am3">SUN-xxK-SG02HP3-AM3</option>
++                </select></div>
++              <div class="fg"><label>IP адрес логгера / инвертора</label><input id="cfg_inverter_ip" name="inverter_ip" inputmode="decimal" placeholder="192.168.1.50"></div>
++              <div class="fg"><label>Serial Number логгера</label><input id="cfg_inverter_sn" name="inverter_sn" inputmode="numeric" placeholder="0 = авто"></div>
++              <div class="fg"><label>Modbus Slave ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" value="1"></div>
++              <div class="fg"><label>Скорость RS-485</label>
++                <select id="cfg_rs485_baud" name="rs485_baud"><option value="9600">9600</option><option value="19200">19200</option><option value="115200">115200</option></select></div>
++              <div class="fg"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
++              <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
++              <div class="fg"><label>Холодный блок (0 = авто)</label><input id="cfg_poll_cold_every" name="poll_cold_every" type="number" min="0" max="100" value="0"></div>
++            </div>
++            <div class="row-between">
++              <span>Автоматически находить IP логгера</span>
++              <label class="switch"><input type="checkbox" id="cfg_inverter_auto" name="inverter_auto"><span class="slider"></span></label>
++            </div>
++          </div>
++
++          <div class="card">
++            <div class="card-hdr">Сеть Wi-Fi и адресация</div>
++            <div class="form-grid">
++              <div class="fg"><label>Wi-Fi SSID (домашняя сеть)</label><input id="cfg_wifi_ssid" name="wifi_ssid" maxlength="32"></div>
++              <div class="fg"><label>Новый пароль Wi-Fi (пусто = не менять)</label><input id="cfg_wifi_password" name="wifi_password" type="password" autocomplete="new-password" placeholder="••••••••"></div>
++              <div class="fg"><label>Имя устройства</label><input id="cfg_hostname" name="hostname" maxlength="32"></div>
++              <div class="fg"><label>Static IP (пусто = DHCP)</label><input id="cfg_static_ip" name="static_ip" placeholder="192.168.1.50"></div>
++              <div class="fg"><label>Шлюз</label><input id="cfg_gateway" name="gateway" placeholder="192.168.1.1"></div>
++              <div class="fg"><label>Маска подсети</label><input id="cfg_subnet" name="subnet" placeholder="255.255.255.0"></div>
++              <div class="fg"><label>DNS</label><input id="cfg_dns1" name="dns1" placeholder="1.1.1.1"></div>
++            </div>
++            <div class="notice">Если поля IP пустые, плата возьмёт адрес от роутера. Пароль Wi-Fi в браузер не передаётся: оставьте поле пустым, чтобы сохранить текущий.</div>
++            <div class="actions" style="margin-top:14px">
++              <button class="btn" type="button" id="wifiScanBtn" onclick="scanWifi()">Найти сеть</button>
++            </div>
++          </div>
++        </div>
++        <div class="card" style="margin-bottom:20px">
++          <div class="card-hdr">Дополнительно</div>
++          <div class="form-grid">
++            <div class="fg"><label>Масштаб мощности</label>
++              <select id="cfg_power_scale" name="power_scale"><option value="0">Авто</option><option value="1">x1</option><option value="10">x10</option></select></div>
++            <div class="fg"><label>OTA: адрес манифеста</label><input id="cfg_ota_manifest_url" name="ota_manifest_url" placeholder="https://..."></div>
++            <div class="fg"><label>HTTP-приём (ingest URL)</label><input id="cfg_ingest_url" name="ingest_url" placeholder="https://..."></div>
++          </div>
++          <div class="actions">
++            <button class="btn" type="submit" id="cfgSaveBtn">Сохранить настройки и перезагрузить</button>
++            <button class="btn btn-sec" type="button" onclick="loadDeviceConfig()">Обновить из платы</button>
++          </div>
++          <div class="status-line" id="cfgStatus"></div>
++        </div>
++      </form>
++
++      <form id="cloudForm" onsubmit="saveCloudConfig(event)">
++        <div class="grid-2">
++          <div class="card">
++            <div class="card-hdr"><span>MQTT брокер</span><span class="pill" id="mqtt-state">—</span></div>
++            <div class="form-grid">
++              <div class="fg"><label>Хост брокера</label><input id="mqtt_server" name="mqtt_server" placeholder="broker.example.com"></div>
++              <div class="fg"><label>Порт</label><input id="mqtt_port" name="mqtt_port" type="number" value="1883"></div>
++              <div class="fg"><label>TLS</label>
++                <select id="mqtt_use_tls" name="mqtt_use_tls"><option value="0">Выключен</option><option value="1">Включён</option></select></div>
++              <div class="fg"><label>Client ID</label><input id="mqtt_client_id" name="mqtt_client_id" placeholder="deye-xxxxxx"></div>
++              <div class="fg"><label>Логин</label><input id="mqtt_username" name="mqtt_username" autocomplete="off"></div>
++              <div class="fg"><label>Пароль (пусто = не менять)</label><input id="mqtt_password" name="mqtt_password" type="password" autocomplete="new-password" placeholder="••••••••"></div>
++            </div>
++            <div class="row-between">
++              <span>Разрешить небезопасный TLS (без проверки сертификата)</span>
++              <label class="switch"><input type="checkbox" id="mqtt_allow_insecure" name="mqtt_allow_insecure"><span class="slider"></span></label>
++            </div>
++            <div class="row-between">
++              <span>Удалить сохранённый пароль MQTT</span>
++              <label class="switch"><input type="checkbox" id="clear_password" name="clear_password"><span class="slider"></span></label>
++            </div>
++            <div class="fg" style="margin-top:12px"><label>CA-сертификат (PEM), если нужен TLS с проверкой</label><textarea id="ca_pem" name="ca_pem" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
++            <div class="row-between">
++              <span>Удалить CA-сертификат</span>
++              <label class="switch"><input type="checkbox" id="clear_ca" name="clear_ca"><span class="slider"></span></label>
++            </div>
++            <div class="metric-sub" id="ca-state" style="margin-top:8px">—</div>
++            <div class="actions" style="margin-top:12px">
++              <button class="btn" type="submit" id="cloudSaveBtn">Сохранить MQTT и перезагрузить</button>
++              <button class="btn btn-sec" type="button" onclick="loadCloud()">Обновить</button>
++            </div>
++            <div class="status-line" id="cloudStatus"></div>
++          </div>
++          <div class="card">
++            <div class="card-hdr">MQTT топики и QR для приложения</div>
++            <div class="topic-list" id="topic-list">—</div>
++            <div class="qr-box" style="margin-top:14px">
++              <div id="qr-canvas"></div>
++              <div style="flex:1;min-width:160px">
++                <div class="metric-sub" id="connection">Проверка…</div>
++                <div class="actions" style="margin-top:10px">
++                  <button class="btn btn-sec" type="button" id="qrBtn" onclick="showQr()">Сформировать QR</button>
++                  <button class="btn btn-sec" type="button" onclick="hideQr()">Скрыть QR</button>
++                </div>
++                <div class="status-line" id="qrStatus"></div>
++              </div>
++            </div>
++          </div>
++        </div>
++      </form>
++    </div>
++
++    <!-- ============ СИСТЕМА ============ -->
++    <div id="tab-system" class="tab">
++      <div class="card" style="margin-bottom:20px">
++        <div class="card-hdr">
++          <span>Живой лог</span>
++          <span class="actions">
++            <button class="btn btn-sec btn-sm" onclick="loadLog()">Обновить</button>
++            <button class="btn btn-sec btn-sm" onclick="clearLogView()">Очистить вид</button>
++          </span>
++        </div>
++        <div class="filter-bar">
++          <button class="f-btn active" data-f="ALL" onclick="setLogFilter('ALL', this)">ALL</button>
++          <button class="f-btn" data-f="MODBUS" onclick="setLogFilter('MODBUS', this)">MODBUS</button>
++          <button class="f-btn" data-f="MQTT" onclick="setLogFilter('MQTT', this)">MQTT</button>
++          <button class="f-btn" data-f="ERR" onclick="setLogFilter('ERR', this)">ERR</button>
++        </div>
++        <div class="console" id="log-box"></div>
++      </div>
++
++      <div class="grid-2">
++        <div class="card">
++          <div class="card-hdr"><span>Прошивка (OTA)</span><span class="pill" id="ota-state">—</span></div>
++          <div class="metric-line"><span>Активный раздел</span><b id="ota-running">—</b></div>
++          <div class="metric-line"><span>Другой раздел</span><b id="ota-next">—</b></div>
++          <div class="metric-line"><span>Версия</span><b id="ota-ver">—</b></div>
++          <div class="metric-line"><span>Свободно под прошивку</span><b id="ota-free">—</b></div>
++          <div class="fg" style="margin-top:12px"><label>Файл прошивки (.bin)</label><input type="file" id="ota-file" accept=".bin"></div>
++          <button class="btn" id="ota-btn" type="button" onclick="uploadOta()"><span id="ota-btn-text">Загрузить и прошить</span></button>
++          <div class="progress-wrap" id="ota-prog-wrap"><div class="progress-bar" id="ota-prog-bar"></div></div>
++          <div class="status-line" id="ota-status-line"></div>
++          <div class="actions" style="margin-top:10px">
++            <button class="btn btn-danger btn-sm" id="ota-switch" onclick="switchSlot()" disabled>Загрузиться с другого раздела</button>
++            <button class="btn btn-sec btn-sm" onclick="rebootDevice()">Перезагрузить плату</button>
++          </div>
++        </div>
++
++        <div class="card">
++          <div class="card-hdr"><span>Плата и память</span><span class="pill" id="sys-state">—</span></div>
++          <div id="sys-body"><div class="metric-line"><span>Загрузка…</span><b>—</b></div></div>
++          <div class="actions" style="margin-top:12px">
++            <button class="btn btn-sec btn-sm" onclick="loadSystemInfo()">Обновить</button>
++            <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
++            <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
++          </div>
++        </div>
++      </div>
++    </div>
++  </div>
++</div>
++
++<div class="toast" id="toast"></div>
+ 
+ <script src="/qrcode.js"></script>
+ <script>
+-const $=id=>document.getElementById(id);let statusData=null,otaData=null,systemData=null;
+-const titles={overview:'Обзор системы',diagnostics:'Диагностика',firmware:'Прошивка',settings:'Настройки',wifi:'Wi‑Fi и сеть',inverter:'Инвертор / Транспорт / Опрос',server:'Серверы / Облако',security:'Безопасность'};
+-function go(p){closeMenu();document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='page-'+p));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$('pagetitle').textContent=titles[p]||'Deye Hub';if(p==='diagnostics')loadDiagnostics();if(p==='firmware')loadOta();if(['settings','wifi','inverter','server'].includes(p)){loadDeviceConfig();}if(p==='server')loadCloud();if(p==='security')loadSecurity();if(location.hash!=='#'+p)history.replaceState(null,'','#'+p)}
+-document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));function toggleMenu(){const open=!document.body.classList.contains('menu-open');document.body.classList.toggle('menu-open',open);$('menuToggle').setAttribute('aria-expanded',String(open));$('menuToggle').textContent=open?'×':'☰'}function closeMenu(){document.body.classList.remove('menu-open');if($('menuToggle')){$('menuToggle').setAttribute('aria-expanded','false');$('menuToggle').textContent='☰'}}document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+-async function get(url){const r=await fetch(url,{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error(url+' · HTTP '+r.status);return r.json()}
+-async function post(url,body){const r=await fetch(url,{method:'POST',cache:'no-store',credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const t=await r.text();let j;try{j=JSON.parse(t)}catch(_){j={message:t}}if(!r.ok)throw Error(j.error||j.message||('HTTP '+r.status));return j}
+-function showNum(v,unit){return v===null||v===undefined||v===''?'—':(typeof v==='number'?Math.round(v).toLocaleString('ru-RU'):v)+' <span class="unit">'+unit+'</span>'}
+-function first(o,keys){for(const k of keys){if(o&&o[k]!==null&&o[k]!==undefined)return o[k]}return null}
+-async function refreshAll(){try{const [l,s,h]=await Promise.all([get('/api/live'),get('/status'),get('/api/history?points=120')]);statusData=s;const f=l.fields||{},t=l.telemetry||{};drawHistory(h);$('pv').innerHTML=showNum(first(f,['pv_power','pv_total_power','pv']), 'W');$('soc').innerHTML=showNum(first(f,['battery_soc','soc']), '%');$('grid').innerHTML=showNum(first(f,['grid_power','grid']), 'W');$('load').innerHTML=showNum(first(f,['load_power','load']), 'W');$('fw').textContent=s.fw_version||'—';$('sidever').textContent='Firmware '+(s.fw_version||'—');$('transport').textContent=s.transport_name||'—';$('ip').textContent=s.ip||'—';$('age').textContent=l.age_ms<0?'Нет данных':Math.round(l.age_ms/1000)+' сек';$('fresh').textContent=l.stale?'Данные устарели':'Данные актуальны';$('fresh').className='statuspill '+(l.stale?'warn':'ok');$('wifi').innerHTML='<span class="dot" style="background:'+(s.wifi_connected?'var(--green)':'var(--red)')+'"></span>'+(s.wifi_connected?'Wi‑Fi подключён':'Wi‑Fi нет связи');$('clock').textContent='Аптайм '+(s.uptime??'—')+' сек';$('localClock').textContent=new Date().toLocaleString();if($('localClockBoard'))$('localClockBoard').textContent=$('localClock').textContent;if($('page-security').classList.contains('active'))loadSecurity()}catch(e){$('fresh').textContent='Ошибка связи';$('fresh').className='statuspill bad';$('livejson').textContent=e.message}}
+-function drawHistory(history){const c=$('trend');if(!c)return;const ctx=c.getContext('2d');const w=c.clientWidth||600,h=c.height;c.width=w*window.devicePixelRatio;c.height=h*window.devicePixelRatio;ctx.scale(window.devicePixelRatio,window.devicePixelRatio);ctx.clearRect(0,0,w,h);const pts=history&&Array.isArray(history.points)?history.points:[];if(!pts.length){ctx.fillStyle='#91a2bd';ctx.font='13px system-ui';ctx.fillText('История пока не накоплена после запуска устройства',12,30);return}const series=[{i:1,color:'#f5b942'},{i:2,color:'#25c58a'},{i:3,color:'#5b9cff'},{i:4,color:'#d4deee'}];let max=1;pts.forEach(p=>series.forEach(z=>{const v=p[z.i];if(v!==null&&v!==undefined&&Number.isFinite(Number(v)))max=Math.max(max,Math.abs(Number(v)))}));const left=8,right=w-8,top=8,bottom=h-12;ctx.strokeStyle='#263650';ctx.lineWidth=1;for(let n=0;n<4;n++){const y=top+(bottom-top)*n/3;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke()}series.forEach(z=>{ctx.strokeStyle=z.color;ctx.lineWidth=2;ctx.beginPath();let started=false;pts.forEach((p,i)=>{const v=p[z.i];if(v===null||v===undefined||!Number.isFinite(Number(v))){started=false;return}const x=left+(right-left)*(pts.length<2?0:i/(pts.length-1));const y=top+((max-Number(v))/(2*max))*(bottom-top);if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y)});ctx.stroke()})}
+-window.addEventListener('resize',()=>{get('/api/history?points=120').then(drawHistory).catch(()=>{})});
+-async function loadDiagnostics(){try{const d=await get('/status');statusData=d;$('diagjson').textContent=JSON.stringify(d,null,2);$('diagstate').textContent=d.transport_connected?'Транспорт подключён':'Нет связи';$('diagstate').className='statuspill '+(d.transport_connected?'ok':'warn')}catch(e){$('diagjson').textContent=e.message}}
+-async function loadDeviceConfig(){try{const c=await get('/api/config');const f=$('deviceConfigForm');for(const [k,v] of Object.entries(c)){const e=f.elements.namedItem(k);if(!e)continue;if(e.type==='checkbox')e.checked=!!v;else if(k==='inverter_sn')e.value=v?String(v):'';else e.value=v??'';}document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Конфигурация загружена. Пароли не передаются в браузер.');}catch(e){document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Ошибка загрузки: '+e.message)}}
+-$('deviceConfigForm').addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter||document.querySelector('.cfg-save'),status=document.querySelector('.cfg-status');btn.disabled=true;status.textContent='Сохранение…';try{const fd=new FormData(e.target);if(!fd.get('wifi_password'))fd.delete('wifi_password');fd.set('format','json');const r=await fetch('/save?format=json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(fd).toString()});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||('HTTP '+r.status));document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Сохранено. Устройство перезагружается…');}catch(err){document.querySelectorAll('.cfg-status').forEach(x=>x.textContent='Ошибка сохранения: '+err.message);btn.disabled=false}});
+-async function refreshSettings(){try{await post('/api/settings/refresh');$('settingsresult').textContent='Запрос отправлен, жду ответ инвертора…';await new Promise(r=>setTimeout(r,4000));$('settingsresult').textContent=JSON.stringify(await get('/api/settings'),null,2)}catch(e){$('settingsresult').textContent=e.message}}
+-let discoverTimer=null;function startDiscoverPolling(){let n=0;if(discoverTimer)clearInterval(discoverTimer);discoverTimer=setInterval(async()=>{const d=await loadDiscovery();if(!d||!['scanning','verifying'].includes(d.state)||++n>90){clearInterval(discoverTimer);discoverTimer=null}},2000);loadDiscovery()}async function discover(){try{$('discoverresult').textContent='Запуск поиска…';await post('/api/discover',{logger_sn:($('discoverSn')?$('discoverSn').value.trim():'')});startDiscoverPolling()}catch(e){$('discoverresult').textContent=e.message;if(String(e.message).indexOf('уже выполняется')>=0)startDiscoverPolling()}}
+-async function cancelDiscovery(){try{$('discoverresult').textContent=JSON.stringify(await post('/api/discover/cancel'),null,2)}catch(e){$('discoverresult').textContent=e.message}}
+-async function loadDiscovery(){try{const d=await get('/api/discover');$('discoverresult').textContent=JSON.stringify(d,null,2);return d}catch(e){$('discoverresult').textContent=e.message;return null}}
+-async function loadOta(){try{otaData=await get('/ota/status');$('running').textContent=otaData.running_name+' ('+otaData.running_label+')';$('nextslot').textContent=otaData.next_name+' ('+otaData.next_label+')';$('otaver').textContent=otaData.fw_version;$('otafree').textContent=otaData.free_sketch_kb+' KB';$('otastate').textContent=otaData.can_switch?'Другой образ доступен':'Нет проверенного образа';$('otastate').className='statuspill '+(otaData.can_switch?'warn':'');$('switchslot').disabled=!otaData.can_switch}catch(e){$('otastate').textContent=e.message;$('switchslot').disabled=true}}
+-$('otaForm').addEventListener('submit',e=>{e.preventDefault();const file=$('otaFile').files[0],btn=$('otaSubmit'),st=$('otaStatus'),bar=$('otaProgress');if(!file||!file.name.toLowerCase().endsWith('.bin')){st.className='statusline bad';st.textContent='Выберите корректный файл .bin';return}const fd=new FormData();fd.append('firmware',file,file.name);const xhr=new XMLHttpRequest();xhr.open('POST','/ota');btn.disabled=true;btn.textContent='Загрузка и прошивка…';bar.style.display='block';bar.value=0;st.className='statusline';st.textContent='Подготовка OTA…';xhr.upload.onprogress=e=>{if(e.lengthComputable){bar.value=Math.round(e.loaded*100/e.total);st.textContent='Передано '+bar.value+'%';}};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){st.className='statusline good';st.textContent='Образ записан и проверен. Устройство перезагружается…';btn.textContent='Прошивка отправлена'}else{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='statusline bad';st.textContent='Ошибка: '+(xhr.responseText||xhr.status);loadOta()}};xhr.onerror=()=>{btn.disabled=false;btn.textContent='Загрузить и прошить';st.className='statusline bad';st.textContent='Соединение прервано. Проверьте устройство.'};xhr.send(fd)});
+-async function switchSlot(){if(!otaData||!otaData.can_switch)return;if(!confirm('Переключить загрузку на '+otaData.next_name+' и перезагрузить Deye Hub?'))return;try{await post('/ota/switch');$('otastate').textContent='Команда принята, устройство перезагружается…'}catch(e){alert(e.message)}}
+-async function loadCloud(){try{const [c,s]=await Promise.all([get('/api/cloud/config'),get('/api/cloud/status')]);['mqtt_server','mqtt_port','mqtt_use_tls','mqtt_client_id','mqtt_username'].forEach(k=>{if($(k))$(k).value=c[k]??''});$('mqtt_allow_insecure').checked=!!c.mqtt_allow_insecure;$('caState').textContent=c.ca_present?'CA-сертификат установлен':'CA-сертификат отсутствует';$('cloudState').textContent=s.mqtt_connected?'MQTT подключён':'MQTT не подключён';$('cloudState').className='statuspill '+(s.mqtt_connected?'ok':'warn');$('connection').textContent='Wi-Fi: '+(s.wifi_connected?'подключён':'нет')+' · MQTT: '+(s.mqtt_connected?'подключён':'нет')+' · TLS: '+(s.tls_enabled?'да':'нет');$('qrBtn').disabled=!s.mqtt_connected;cloudTopics()}catch(e){$('result').className='statusline bad';$('result').textContent='Ошибка загрузки: '+e.message}}
+-async function refreshCloudStatus(){try{const s=await get('/api/cloud/status');$('cloudState').textContent=s.mqtt_connected?'MQTT подключён':'MQTT не подключён';$('cloudState').className='statuspill '+(s.mqtt_connected?'ok':'warn');$('connection').textContent='Wi-Fi: '+(s.wifi_connected?'подключён':'нет')+' · MQTT: '+(s.mqtt_connected?'подключён':'нет')+' · TLS: '+(s.tls_enabled?'да':'нет');$('qrBtn').disabled=!s.mqtt_connected;if(!s.mqtt_connected&&!$('qrBox').hidden)hideCloudQr()}catch(e){$('cloudState').textContent='Нет связи';$('cloudState').className='statuspill bad';$('qrBtn').disabled=true}}
+-function cloudTopics(){const id=$('mqtt_client_id').value.trim()||'DEVICE_ID';['telemetry','status','settings','ack','cmd','config'].forEach(k=>{const suf=k==='ack'?'cmd_ack':k,prefix=(k==='cmd'||k==='config')?'Подписка: ':'';$('t-'+k).textContent=prefix+'deye/'+id+'/'+suf})}
+-$('mqtt_client_id').addEventListener('input',cloudTopics);
+-$('cloudForm').addEventListener('submit',async e=>{e.preventDefault();const btn=$('saveBtn');btn.disabled=true;btn.textContent='Сохранение…';$('result').textContent='Сохранение конфигурации…';try{const fd=new FormData(e.target),r=await fetch('/cloud/save',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams(fd).toString()}),t=await r.text();if(!r.ok)throw Error(t||('HTTP '+r.status));$('result').className='statusline good';$('result').textContent='Сохранено. Плата перезагружается; ожидаем восстановление связи…';let n=0;const timer=setInterval(async()=>{n++;try{await get('/status');clearInterval(timer);btn.disabled=false;btn.textContent='Сохранить и перезагрузить';loadCloud()}catch(_){if(n>=18){clearInterval(timer);btn.disabled=false;btn.textContent='Сохранить и перезагрузить';$('result').textContent='Настройки сохранены. Откройте Portal после перезагрузки.'}}},2500)}catch(err){$('result').className='statusline bad';$('result').textContent='Ошибка: '+err.message;btn.disabled=false;btn.textContent='Сохранить и перезагрузить'}});
+-function hideCloudQr(){$('qrBox').hidden=true;$('qrCanvas').replaceChildren();$('qrStatus').textContent='QR скрыт'}
+-async function showCloudQr(){const b=$('qrBtn');b.disabled=true;try{const d=await get('/api/cloud/qr-config');if(typeof QRCode==='undefined')throw Error('QRCode не загружен');$('qrCanvas').replaceChildren();new QRCode($('qrCanvas'),{text:JSON.stringify(d),width:280,height:280,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});$('qrBox').hidden=false;$('qrStatus').textContent='QR-код создан'}catch(e){$('qrStatus').textContent='Ошибка QR: '+e.message}finally{b.disabled=false}}
+-async function loadSecurity(){try{const [s,c]=await Promise.all([get('/status'),get('/api/config')]);s.inverter_profile=c.inverter_profile;s.inverter_model=c.inverter_model;renderSecurity(s)}catch(e){$('blockedReasons').textContent=e.message}}
+-function renderSecurity(s){const ro=!!s.read_only,ll=!!s.local_lock,clear=!ro&&!ll,profile=s.inverter_profile==='deye_single_phase_hybrid_legacy_candidate';$('readonlyState').textContent=ro?'Включён':'Выключен';$('localLockState').textContent=ll?'Включена':'Выключена';$('unlockReadOnly').disabled=!ro;$('unlockLocalLock').disabled=!ll;$('unlockWrites').disabled=clear;$('profileWriteState').textContent=profile?'Кандидат профиля; whitelist обязателен':'Запрещена: profile_not_verified';$('writesFlag').textContent=s.writes_enabled?'true':'false';$('securityModel').textContent=(s.inverter_model||'неизвестна')+' / '+(s.inverter_profile||'неизвестен');$('securityTransport').textContent=s.transport_name||String(s.transport??'—');$('securityTransportConnected').textContent=s.transport_connected?'Подключён':'Нет связи';$('securityPartition').textContent=s.partition_name||s.partition||'—';$('writeState').textContent=!clear?'Запись заблокирована блокираторами':(!profile?'Запись запрещена профилем':'Блокираторы сняты; WriteGuard активен');$('writeState').className='statuspill '+(clear?'warn':'bad');const why=[];if(ro)why.push('read_only=true');if(ll)why.push('local_lock=true');if(!profile)why.push('profile_not_verified');if(!s.writes_enabled)why.push('writes_enabled=false');why.push('WriteGuard, whitelist, диапазоны и readback проверяются отдельно.');$('blockedReasons').textContent=why.join('\n')}
+-async function unlockSecurity(target){const warning='Снять блокировку '+target+'? Это не разрешает запись в инвертор автоматически. Проверка профиля и WriteGuard останется активной. Изменение настроек инвертора опасно.';if(!confirm(warning))return;const id=target==='read_only'?'unlockReadOnly':target==='local_lock'?'unlockLocalLock':'unlockWrites';$(id).disabled=true;$('securityResult').textContent='Сохранение…';try{const d=await post('/api/security/unlock',{target});$('securityResult').textContent=d.restarting?'Сохранено, устройство перезагружается':'Сохранено';setTimeout(loadSecurity,6000)}catch(e){$('securityResult').textContent='Ошибка: '+e.message;loadSecurity()}}
+-async function loadSystemInfo(){try{const d=await get('/api/system');systemData=d;const render=o=>Object.entries(o).map(([k,v])=>'<div class="metricline"><span>'+k+'</span><b>'+((v===null||v===undefined||v==='')?'—':String(v))+'</b></div>').join('');$('boardMetrics').innerHTML=render(d.board);$('storageMetrics').innerHTML=render(d.storage);$('systemJson').textContent=JSON.stringify(d,null,2);$('boardState').textContent='Данные получены';$('boardState').className='statuspill ok'}catch(e){$('boardState').textContent='Ошибка';$('systemJson').textContent=e.message}}
+-
+-// Register scanner functions
+-let scanPollTimer = null;
+-async function startRegisterScan(){
+-  $('scanStartBtn').disabled = true;
+-  $('scanStopBtn').disabled = false;
+-  $('scanProgress').textContent = 'Запуск…';
+-  $('scanOk').textContent = '0';
+-  $('scanFail').textContent = '0';
+-  $('scanTable').innerHTML = '';
++const $ = id => document.getElementById(id);
++let statusData = null, otaData = null, cloudSt = null, settingsTimer = null, scanPoll = null, lastLogKey = '';
++
++function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
++async function get(url) {
++  const r = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
++  if (!r.ok) throw Error(url + ' · HTTP ' + r.status);
++  return r.json();
++}
++async function post(url, body) {
++  const r = await fetch(url, {method: 'POST', cache: 'no-store', credentials: 'same-origin',
++    headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
++  const t = await r.text(); let j; try { j = JSON.parse(t); } catch (_) { j = {message: t}; }
++  if (!r.ok) throw Error(j.error || j.message || ('HTTP ' + r.status));
++  return j;
++}
++function toast(msg) {
++  const t = $('toast'); t.textContent = msg; t.classList.add('show');
++  setTimeout(() => t.classList.remove('show'), 2200);
++}
++function num(v, d) { return (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(d === undefined ? 0 : d); }
++function fmtW(v) { return num(v, 0) + (num(v,0) === '—' ? '' : ' Вт'); }
++function fmtV(v) { return num(v, 1) + (num(v,1) === '—' ? '' : ' В'); }
++function setText(id, txt) { const e = $(id); if (e) e.textContent = txt; }
++function setPill(id, txt, cls) { const e = $(id); if (!e) return; e.textContent = txt; e.className = 'pill ' + (cls || ''); }
++
++/* ---- меню и вкладки ---- */
++const tabTitles = { overview: 'Обзор', inverter: 'Инвертор', bridge: 'Мост', system: 'Система' };
++function switchTab(id, btn) {
++  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + id));
++  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
++  setText('page-title', tabTitles[id] || 'Deye Hub');
++  closeMenu();
++  if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
++  if (id === 'inverter') { loadSettings(); refreshAll(); }
++  if (id === 'bridge') { loadDeviceConfig(); loadCloud(); }
++  if (id === 'system') { loadOta(); loadSystemInfo(); loadLog(); }
++  if (id === 'overview') refreshAll();
++}
++function openTab(id) {
++  const btn = document.querySelector('.nav-btn[data-tab="' + id + '"]');
++  switchTab(id, btn);
++}
++function toggleMenu() { $('sidebar').classList.toggle('open'); $('scrim').classList.toggle('show'); }
++function closeMenu() { $('sidebar').classList.remove('open'); $('scrim').classList.remove('show'); }
++
++/* ---- обзор ---- */
++async function refreshAll(manual) {
+   try {
+-    await post('/api/diagnostic/scan/start');
+-    scanPollTimer = setInterval(pollRegisterScan, 1000);
+-  } catch(e) {
+-    $('scanProgress').textContent = 'Ошибка: ' + e.message;
+-    $('scanStartBtn').disabled = false;
+-    $('scanStopBtn').disabled = true;
++    const [l, s, h] = await Promise.all([get('/api/live'), get('/status'), get('/api/history?points=120')]);
++    statusData = s;
++    const f = l.fields || {};
++    drawHistory(h);
++
++    // поток энергии
++    const pv = Number(f.pv_power), grid = Number(f.grid_power), bat = Number(f.battery_power), load = Number(f.load_power);
++    const has = v => f.hasOwnProperty('pv_power') && v !== null && !isNaN(v);
++    setText('svg-pv', fmtW(f.pv_power));
++    setText('svg-grid', fmtW(f.grid_power));
++    setText('svg-bat', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : '%') + ' (' + fmtW(f.battery_power) + ')');
++    setText('svg-load', fmtW(f.load_power));
++    setText('svg-gen', 'GEN: ' + fmtW(f.generator_power));
++    setText('svg-inv', f.inverter_status || (s.transport_connected ? 'Связь' : 'Нет связи'));
++    $('line-pv').setAttribute('class', (pv > 20 ? 'flow-active' : 'flow-line'));
++    $('line-load').setAttribute('class', (load > 20 ? 'flow-active' : 'flow-line'));
++    $('line-grid').setAttribute('class', (Math.abs(grid) > 20 ? (grid < 0 ? 'flow-rev' : 'flow-active') : 'flow-line'));
++    $('line-bat').setAttribute('class', (Math.abs(bat) > 20 ? (bat < 0 ? 'flow-rev' : 'flow-active') : 'flow-line'));
++
++    setText('m-pv-w', fmtW(f.pv_power));
++    setText('m-pv-sub', 'PV1: ' + fmtV(f.pv1_voltage) + ' | PV2: ' + fmtV(f.pv2_voltage) + ' | PV3: ' + fmtV(f.pv3_voltage));
++    setText('m-bat-soc', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : ' %'));
++    setText('m-bat-sub', fmtV(f.battery_voltage) + ' | ' + num(f.battery_current, 1) + (num(f.battery_current,1) === '—' ? '' : ' А') + ' | ' + (f.battery_state || '—'));
++    setText('m-grid-w', fmtW(f.grid_power));
++    setText('m-grid-sub', fmtV(f.grid_voltage) + ' | ' + num(f.grid_frequency, 2) + (num(f.grid_frequency,2) === '—' ? '' : ' Гц') + ' | ' + (f.grid_connected === true ? 'сеть есть' : f.grid_connected === false ? 'сети нет' : '—'));
++    setText('m-load-w', fmtW(f.load_power));
++    setText('m-load-sub', fmtV(f.load_voltage) + ' | ' + (f.inverter_status || '—'));
++
++    // состояние
++    setText('ov-state', f.inverter_status || '—');
++    setText('ov-serial', f.serial_number || '—');
++    setText('ov-fw', s.fw_version || '—');
++    setText('ov-transport', (s.transport_name || '—') + (s.transport_connected ? ' · подключён' : ' · нет связи'));
++    setText('ov-ip', s.ip || '—');
++    setText('ov-age', l.age_ms === -1 || l.age_ms < 0 ? 'Нет данных' : (Math.round(l.age_ms / 1000) + ' сек'));
++    setPill('fresh-state', l.stale ? 'Данные устарели' : 'Данные актуальны', l.stale ? 'warn' : 'ok');
++    setText('sidever', s.fw_version || '—');
++    setText('sideip', s.ip || '—');
++
++    // шапка
++    $('dot-deye').className = 'dot ' + (s.transport_connected ? 'ok' : '');
++    setText('st-deye', s.transport_connected ? (s.transport_name || 'OK') : 'нет');
++    $('dot-wifi').className = 'dot ' + (s.wifi_connected ? 'ok' : '');
++    setText('st-wifi', s.wifi_connected ? (s.rssi + ' dBm') : 'нет');
++    setText('st-uptime', 'Аптайм ' + (s.uptime === undefined ? '—' : Math.floor(s.uptime / 60) + ' мин'));
++    renderSecurity(s);
++  } catch (e) {
++    setPill('fresh-state', 'Ошибка связи', 'bad');
++    $('dot-wifi').className = 'dot';
++    if (manual) toast('Нет связи с платой');
+   }
+ }
+ 
+-async function stopRegisterScan(){
+-  if (scanPollTimer) { clearInterval(scanPollTimer); scanPollTimer = null; }
+-  $('scanStartBtn').disabled = true;
+-  $('scanStopBtn').disabled = true;
+-  $('scanProgress').textContent = 'Остановка…';
++function drawHistory(h) {
++  const c = $('trend'); if (!c) return;
++  const ctx = c.getContext('2d');
++  const dpr = window.devicePixelRatio || 1;
++  const w = c.clientWidth || 560, hh = 180;
++  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
++  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++  ctx.clearRect(0, 0, w, hh);
++  const pts = (h && Array.isArray(h.points)) ? h.points : [];
++  setPill('trend-state', pts.length ? (pts.length + ' точек') : 'нет данных', pts.length ? 'ok' : 'warn');
++  if (!pts.length) {
++    ctx.fillStyle = '#94a3b8'; ctx.font = '13px system-ui';
++    ctx.fillText('История пока не накоплена после запуска устройства', 12, 30);
++    return;
++  }
++  const series = [
++    {i: 1, color: '#f59e0b'}, {i: 2, color: '#8b5cf6'}, {i: 3, color: '#3b82f6'}, {i: 4, color: '#10b981'}
++  ];
++  let max = 1;
++  pts.forEach(p => series.forEach(z => { const v = p[z.i]; if (v !== null && v !== undefined && isFinite(Number(v))) max = Math.max(max, Math.abs(Number(v))); }));
++  const left = 8, right = w - 8, top = 8, bottom = hh - 12;
++  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
++  for (let n = 0; n < 4; n++) { const y = top + (bottom - top) * n / 3; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke(); }
++  series.forEach(z => {
++    ctx.strokeStyle = z.color; ctx.lineWidth = 2; ctx.beginPath(); let started = false;
++    pts.forEach((p, i) => {
++      const v = p[z.i];
++      if (v === null || v === undefined || !isFinite(Number(v))) { started = false; return; }
++      const x = left + (right - left) * (pts.length < 2 ? 0 : i / (pts.length - 1));
++      const y = top + ((max - Number(v)) / (2 * max)) * (bottom - top);
++      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
++    });
++    ctx.stroke();
++  });
++}
++window.addEventListener('resize', () => { get('/api/history?points=120').then(drawHistory).catch(() => {}); });
++
++/* ---- инвертор ---- */
++function renderSecurity(s) {
++  const ro = !!s.read_only, ll = !!s.local_lock;
++  setText('ro-state', ro ? 'включён' : 'выключен');
++  setText('ll-state', ll ? 'включена' : 'выключена');
++  setText('we-state', s.writes_enabled ? 'да' : 'нет');
++  setText('sec-profile', (s.inverter_model || 'неизвестна') + ' / ' + (s.inverter_profile || 'неизвестен'));
++  setText('sec-part', s.partition_name || s.partition || '—');
++  setPill('write-state', !ro && !ll ? 'Блокираторы сняты' : 'Запись заблокирована', !ro && !ll ? 'warn' : 'bad');
++  $('unlock-ro').disabled = !ro;
++  $('unlock-ll').disabled = !ll;
++  $('unlock-all').disabled = !ro && !ll;
++}
++async function unlockSecurity(target) {
++  if (!confirm('Снять блокировку ' + target + '? Это не разрешает запись в инвертор автоматически.\nИзменение настроек инвертора опасно.')) return;
++  setText('sec-status', 'Сохранение…');
+   try {
+-    await post('/api/diagnostic/scan/stop');
+-  } catch(e) {
+-    $('scanProgress').textContent = 'Ошибка: ' + e.message;
++    const d = await post('/api/security/unlock', {target: target});
++    setText('sec-status', d.restarting ? 'Сохранено, плата перезагружается…' : 'Сохранено');
++    waitBack();
++  } catch (e) { setText('sec-status', 'Ошибка: ' + e.message); }
++}
++function waitBack() {
++  toast('Плата перезагружается… ждите');
++  let n = 0;
++  const t = setInterval(async () => {
++    n++;
++    try { await get('/status'); clearInterval(t); toast('Связь восстановлена'); refreshAll(); loadSettings(); }
++    catch (_) { if (n > 30) { clearInterval(t); toast('Плата не ответила, обновите страницу'); } }
++  }, 2000);
++}
++async function loadSettings() {
++  try {
++    const d = await get('/api/settings');
++    if (!d.available || !d.settings) {
++      setPill('set-state', 'Нет данных', 'warn');
++      $('set-body').innerHTML = '<div class="metric-line"><span>Настройки ещё не прочитаны из инвертора</span><b>—</b></div>';
++      return;
++    }
++    const s = d.settings;
++    setPill('set-state', 'Возраст ' + d.age_sec + ' сек', 'ok');
++    const rows = [
++      ['Режим работы', (s.work_mode || '—') + (s.work_mode_code !== undefined ? ' (' + s.work_mode_code + ')' : '')],
++      ['Энергопаттерн', s.energy_pattern || '—'],
++      ['Заряд от сети', s.grid_charge ? 'да' : 'нет'],
++      ['Заряд от генератора', s.generator_charge ? 'да' : 'нет'],
++      ['Макс. ток заряда', num(s.max_charge_a) + ' А'],
++      ['Макс. ток разряда', num(s.max_discharge_a) + ' А'],
++      ['Ток заряда от сети', num(s.grid_charge_a) + ' А'],
++      ['Старт заряда от сети (SOC)', num(s.grid_charge_start_soc) + ' %'],
++      ['Отключение АКБ (SOC)', num(s.shutdown_soc) + ' %'],
++      ['Включение АКБ (SOC)', num(s.restart_soc) + ' %'],
++      ['Zero export', num(s.zero_export_w) + ' Вт'],
++      ['Макс. продажа', num(s.max_sell_w) + ' Вт'],
++      ['TOU расписание', s.tou_enabled ? 'включено' : 'выключено']
++    ];
++    $('set-body').innerHTML = rows.map(r => '<div class="metric-line"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join('');
++  } catch (e) {
++    setPill('set-state', 'Ошибка', 'bad');
+   }
+-  $('scanStartBtn').disabled = false;
+-  $('scanStopBtn').disabled = true;
++}
++async function refreshSettings() {
++  setText('set-status', 'Запрос отправлен, ждём ответ инвертора…');
++  try {
++    await post('/api/settings/refresh');
++    await new Promise(r => setTimeout(r, 4000));
++    await loadSettings();
++    setText('set-status', 'Готово');
++  } catch (e) { setText('set-status', 'Ошибка: ' + e.message); }
+ }
+ 
+-async function pollRegisterScan(){
++/* ---- сканер регистров ---- */
++async function startScan() {
++  $('scan-start').disabled = true; $('scan-stop').disabled = false;
++  try { await post('/api/diagnostic/scan/start'); if (scanPoll) clearInterval(scanPoll); scanPoll = setInterval(pollScan, 1000); pollScan(); }
++  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); $('scan-start').disabled = false; $('scan-stop').disabled = true; }
++}
++async function stopScan() {
++  if (scanPoll) { clearInterval(scanPoll); scanPoll = null; }
++  try { await post('/api/diagnostic/scan/stop'); setText('scan-progress', 'Остановка…'); } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
++  $('scan-start').disabled = false; $('scan-stop').disabled = true;
++}
++async function verifyScan() {
++  try { await post('/api/diagnostic/scan/verify'); if (scanPoll) clearInterval(scanPoll); scanPoll = setInterval(pollScan, 1000); setText('scan-progress', 'Verify запущен…'); }
++  catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
++}
++async function pollScan() {
+   try {
+     const d = await get('/api/diagnostic/scan');
+     const pct = d.total_registers ? Math.round(d.current_index * 100 / d.total_registers) : 0;
+-    $('scanProgress').textContent = d.current_index + ' / ' + d.total_registers + ' (' + pct + '%)';
+-    $('scanOk').textContent = d.success_count;
+-    if (d.verify_pass) $('scanProgress').textContent = 'Verify: стабильно ' + d.stable_count + ', нестабильно ' + d.unstable_count;
+-    $('scanFail').textContent = d.fail_count;
+-    
+-    // Update table with new results
+-    const tbody = $('scanTable');
+-    for (const r of d.results) {
+-      const id = 'scan-row-' + r.addr_dec;
+-      let row = document.getElementById(id);
+-      if (!row) {
+-        row = document.createElement('tr');
+-        row.id = id;
+-        row.style.borderBottom = '1px solid #ffffff0d';
+-        tbody.appendChild(row);
+-      }
+-      if (r.success) {
+-        const rawVals = r.raw_values ? r.raw_values.join(',') : String(r.raw);
+-        const calc = r.ascii ? r.ascii : (r.calculated !== undefined ? r.calculated.toFixed(3) : (r.value !== undefined ? r.value.toFixed(3) : '—'));
+-        const unit = r.unit || '';
+-        const formula = r.formula || '';
+-        const cat = r.category || '';
+-        row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
+-          '<td style="padding:6px">' + r.name + '</td>' +
+-          '<td style="padding:6px">' + cat + '</td>' +
+-          '<td style="padding:6px;font-family:monospace">' + rawVals + '</td>' +
+-          '<td style="padding:6px"><b>' + calc + '</b></td>' +
+-          '<td style="padding:6px">' + unit + '</td>' +
+-          '<td style="padding:6px;font-size:10px">' + formula + '</td>' +
+-          '<td style="padding:6px"><span class="statuspill '+(r.unstable?'warn">UNSTABLE':'ok">OK')+'</span></td>';
+-      } else {
+-        row.innerHTML = '<td style="padding:6px;font-family:monospace">0x' + r.addr.toUpperCase() + '</td>' +
+-          '<td style="padding:6px">' + r.name + '</td>' +
+-          '<td style="padding:6px">—</td>' +
+-          '<td style="padding:6px">—</td>' +
+-          '<td style="padding:6px">—</td>' +
+-          '<td style="padding:6px">—</td>' +
+-          '<td style="padding:6px">—</td>' +
+-          '<td style="padding:6px"><span class="statuspill bad">' + (r.error || 'FAIL') + '</span></td>';
+-      }
+-    }
+-    
+-    if (!d.running) {
+-      if (scanPollTimer) { clearInterval(scanPollTimer); scanPollTimer = null; }
+-      $('scanStartBtn').disabled = false;
+-      $('scanStopBtn').disabled = true;
+-      $('scanExportBtn').disabled = false;
+-      $('scanExportJsonBtn').disabled = false;
+-      if($('scanVerifyBtn'))$('scanVerifyBtn').disabled = false;
+-      $('scanProgress').textContent += d.stop_requested ? ' (остановлено)' : ' (завершено)';
+-    }
+-  } catch(e) {
+-    // Ignore polling errors
+-  }
++    setText('scan-progress', d.verify_pass ? ('Verify: стабильно ' + d.stable_count + ', нестабильно ' + d.unstable_count) : (d.current_index + ' / ' + d.total_registers + ' (' + pct + '%) · OK ' + d.success_count + ' · ошибок ' + d.fail_count));
++    setPill('scan-state', d.running ? 'Идёт сканирование' : (d.verify_pass ? 'Verify' : 'Готово'), d.running ? 'warn' : 'ok');
++    $('scan-stop').disabled = !d.running;
++    $('scan-start').disabled = d.running;
++    $('scan-verify').disabled = d.running || !d.total_registers;
++    const rows = (d.results || []).slice().reverse().map(r => {
++      const val = r.value !== undefined ? r.value : (r.calculated !== undefined ? r.calculated : '—');
++      return '<tr><td>0x' + esc(r.addr) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.category || '') + '</td><td>' + (r.raw !== undefined ? esc(r.raw) : '—') + '</td><td>' + esc(val) + '</td><td>' + esc(r.unit || '') + '</td><td>' + (r.success ? (r.unstable ? 'нестабильно' : 'OK') : 'ошибка: ' + esc(r.error || '')) + '</td></tr>';
++    }).join('');
++    $('scan-table').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">Результатов пока нет</td></tr>';
++    if (!d.running && scanPoll) { clearInterval(scanPoll); scanPoll = null; }
++  } catch (e) { setText('scan-progress', 'Ошибка: ' + e.message); }
++}
++
++/* ---- мост: конфигурация устройства ---- */
++async function loadDeviceConfig() {
++  try {
++    const c = await get('/api/config');
++    const set = (id, v) => { const e = $(id); if (e) e.value = (v === null || v === undefined) ? '' : v; };
++    set('cfg_wifi_ssid', c.wifi_ssid);
++    set('cfg_hostname', c.hostname);
++    set('cfg_static_ip', c.static_ip); set('cfg_gateway', c.gateway);
++    set('cfg_subnet', c.subnet); set('cfg_dns1', c.dns1);
++    set('cfg_transport_mode', c.transport_mode);
++    set('cfg_inverter_model', c.inverter_model);
++    set('cfg_inverter_ip', c.inverter_ip);
++    set('cfg_inverter_sn', c.inverter_sn ? String(c.inverter_sn) : '');
++    set('cfg_modbus_slave_id', c.modbus_slave_id);
++    set('cfg_rs485_baud', c.rs485_baud);
++    set('cfg_poll_interval_sec', c.poll_interval_sec);
++    set('cfg_transport_timeout_ms', c.transport_timeout_ms);
++    set('cfg_poll_cold_every', c.poll_cold_every);
++    set('cfg_power_scale', c.power_scale);
++    set('cfg_ota_manifest_url', c.ota_manifest_url);
++    set('cfg_ingest_url', c.ingest_url);
++    $('cfg_inverter_auto').checked = !!c.inverter_auto;
++  } catch (e) { setText('cfgStatus', 'Ошибка загрузки: ' + e.message); }
++}
++async function scanWifi() {
++  try {
++    const list = await get('/scan');
++    const txt = list.slice(0, 12).map(x => x.ssid + ' (' + x.rssi + ' dBm)').join('\n');
++    const ssid = prompt('Выберите сеть (введите SSID вручную при необходимости):\n' + txt, list.length ? list[0].ssid : '');
++    if (ssid) $('cfg_wifi_ssid').value = ssid;
++  } catch (e) { toast('Сканирование недоступно'); }
++}
++async function saveDeviceConfig(ev) {
++  ev.preventDefault();
++  const btn = $('cfgSaveBtn'); btn.disabled = true;
++  setText('cfgStatus', 'Сохранение…');
++  const fd = new FormData();
++  const pick = ['wifi_ssid', 'hostname', 'static_ip', 'gateway', 'subnet', 'dns1', 'transport_mode', 'inverter_model', 'inverter_ip', 'inverter_sn', 'modbus_slave_id', 'rs485_baud', 'poll_interval_sec', 'transport_timeout_ms', 'poll_cold_every', 'power_scale', 'ota_manifest_url', 'ingest_url'];
++  pick.forEach(k => { const e = ev.target.elements.namedItem(k); if (e) fd.set(k, e.value); });
++  if (ev.target.elements.namedItem('inverter_auto').checked) fd.set('inverter_auto', '1');
++  if ($('cfg_wifi_password').value) fd.set('wifi_password', $('cfg_wifi_password').value);
++  fd.set('full_config', '1');
++  try {
++    const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
++      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: new URLSearchParams(fd).toString()});
++    const d = await r.json();
++    if (!r.ok || !d.ok) throw Error(d.error || ('HTTP ' + r.status));
++    setText('cfgStatus', 'Сохранено. Плата перезагружается…');
++    waitBack();
++  } catch (e) { setText('cfgStatus', 'Ошибка сохранения: ' + e.message); btn.disabled = false; }
++}
++
++/* ---- мост: MQTT ---- */
++async function loadCloud() {
++  try {
++    const [c, s] = await Promise.all([get('/api/cloud/config'), get('/api/cloud/status')]);
++    const set = (id, v) => { const e = $(id); if (e) e.value = (v === null || v === undefined) ? '' : v; };
++    set('mqtt_server', c.mqtt_server); set('mqtt_port', c.mqtt_port);
++    set('mqtt_use_tls', c.mqtt_use_tls ? '1' : '0');
++    set('mqtt_client_id', c.mqtt_client_id); set('mqtt_username', c.mqtt_username);
++    $('mqtt_allow_insecure').checked = !!c.mqtt_allow_insecure;
++    setText('ca-state', c.ca_present ? 'CA-сертификат установлен' : 'CA-сертификат отсутствует');
++    cloudSt = s; renderCloudStatus(s);
++    updateTopics();
++  } catch (e) { setText('cloudStatus', 'Ошибка загрузки: ' + e.message); }
+ }
++function renderCloudStatus(s) {
++  cloudSt = s;
++  $('dot-mqtt').className = 'dot ' + (s.mqtt_connected ? 'ok' : '');
++  setText('st-mqtt', s.mqtt_connected ? 'OK' : (s.wifi_connected ? 'нет связи' : 'нет'));
++  setPill('mqtt-state', s.mqtt_connected ? 'Подключён' : 'Не подключён', s.mqtt_connected ? 'ok' : 'warn');
++  setText('connection', 'Wi-Fi: ' + (s.wifi_connected ? 'подключён' : 'нет') + ' · MQTT: ' + (s.mqtt_connected ? 'подключён' : 'нет') + ' · TLS: ' + (s.tls_enabled ? 'да' : 'нет'));
++  $('qrBtn').disabled = !s.mqtt_connected;
++}
++async function refreshCloudStatus() {
++  try { renderCloudStatus(await get('/api/cloud/status')); } catch (_) { $('dot-mqtt').className = 'dot'; setText('st-mqtt', '—'); }
++}
++function updateTopics() {
++  const id = ($('mqtt_client_id').value || 'DEVICE_ID').trim();
++  $('topic-list').textContent =
++    'Телеметрия (subscribe):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\n' +
++    'Управление (publish):\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
++}
++async function saveCloudConfig(ev) {
++  ev.preventDefault();
++  const btn = $('cloudSaveBtn'); btn.disabled = true;
++  setText('cloudStatus', 'Сохранение…');
++  const fd = new FormData();
++  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username'].forEach(k => {
++    const e = ev.target.elements.namedItem(k); if (e) fd.set(k, e.value);
++  });
++  if ($('mqtt_password').value) fd.set('mqtt_password', $('mqtt_password').value);
++  if ($('mqtt_allow_insecure').checked) fd.set('mqtt_allow_insecure', '1');
++  if ($('clear_password').checked) fd.set('clear_password', '1');
++  if ($('ca_pem').value.trim()) fd.set('ca_pem', $('ca_pem').value.trim());
++  if ($('clear_ca').checked) fd.set('clear_ca', '1');
++  try {
++    const r = await fetch('/cloud/save', {method: 'POST', credentials: 'same-origin',
++      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: new URLSearchParams(fd).toString()});
++    const t = await r.text();
++    if (!r.ok) throw Error(t || ('HTTP ' + r.status));
++    setText('cloudStatus', 'Сохранено. Плата перезагружается…');
++    waitBack();
++  } catch (e) { setText('cloudStatus', 'Ошибка: ' + e.message); btn.disabled = false; }
++}
++async function showQr() {
++  const b = $('qrBtn'); b.disabled = true;
++  try {
++    const d = await get('/api/cloud/qr-config');
++    if (typeof QRCode === 'undefined') throw Error('QRCode не загружен');
++    const box = $('qr-canvas'); box.replaceChildren(); box.style.display = 'inline-block';
++    new QRCode(box, {text: JSON.stringify(d), width: 150, height: 150, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M});
++    setText('qrStatus', 'QR-код создан');
++  } catch (e) { setText('qrStatus', 'Ошибка QR: ' + e.message); }
++  finally { b.disabled = false; }
++}
++function hideQr() { const b = $('qr-canvas'); b.replaceChildren(); b.style.display = 'none'; setText('qrStatus', 'QR скрыт'); }
+ 
+-async function verifyRegisterScan(){
+-  $('scanStartBtn').disabled = true;
+-  $('scanStopBtn').disabled = false;
+-  if($('scanVerifyBtn'))$('scanVerifyBtn').disabled = true;
+-  $('scanProgress').textContent = 'Verify…';
+-  try { await post('/api/diagnostic/scan/verify'); scanPollTimer = setInterval(pollRegisterScan, 1000); }
+-  catch(e) { $('scanProgress').textContent = 'Ошибка verify: ' + e.message; $('scanStartBtn').disabled = false; $('scanStopBtn').disabled = true; }
++/* ---- система: лог ---- */
++let logFilter = 'ALL';
++function setLogFilter(f, btn) {
++  logFilter = f;
++  document.querySelectorAll('.f-btn').forEach(b => b.classList.toggle('active', b.dataset.f === f));
++  renderLog();
++}
++let logLines = [];
++function clearLogView() { lastLogKey = ''; logLines = []; $('log-box').textContent = ''; }
++async function loadLog() {
++  try {
++    const d = await get('/api/log');
++    logLines = Array.isArray(d.lines) ? d.lines : [];
++    const key = logLines.length + ':' + (logLines[logLines.length - 1] || '');
++    if (key !== lastLogKey) { lastLogKey = key; renderLog(); }
++  } catch (_) {}
++}
++function renderLog() {
++  const box = $('log-box');
++  const shown = logLines.filter(line => {
++    if (logFilter === 'ALL') return true;
++    if (logFilter === 'ERR') return /err|fail|ошиб|timeout/i.test(line);
++    return line.toLowerCase().includes(logFilter.toLowerCase());
++  });
++  if (!shown.length) { box.innerHTML = '<span style="color:var(--muted)">Сообщений нет</span>'; return; }
++  box.innerHTML = shown.map(line => {
++    let cls = 'log-INFO';
++    if (/err|fail|ошиб/i.test(line)) cls = 'log-ERR';
++    else if (/warn|предупр/i.test(line)) cls = 'log-WARN';
++    else if (/modbus|solarman/i.test(line)) cls = 'log-OK';
++    else if (/mqtt/i.test(line)) cls = 'log-INFO';
++    return '<div class="' + cls + '">' + esc(line) + '</div>';
++  }).join('');
++  box.scrollTop = box.scrollHeight;
+ }
+ 
+-async function loadModelReport(){
+-  try { $('diagjson').textContent = JSON.stringify(await get('/api/diagnostic/report'), null, 2); }
+-  catch(e) { $('diagjson').textContent = e.message; }
++/* ---- система: OTA ---- */
++async function loadOta() {
++  try {
++    otaData = await get('/ota/status');
++    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')');
++    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')');
++    setText('ota-ver', otaData.fw_version || '—');
++    setText('ota-free', otaData.free_sketch_kb + ' KB');
++    setPill('ota-state', otaData.can_switch ? 'Другой образ доступен' : 'Нет проверенного образа', otaData.can_switch ? 'warn' : '');
++    $('ota-switch').disabled = !otaData.can_switch;
++  } catch (e) { setPill('ota-state', e.message, 'bad'); $('ota-switch').disabled = true; }
++}
++function uploadOta() {
++  const file = $('ota-file').files && $('ota-file').files[0];
++  if (!file || !file.name.toLowerCase().endsWith('.bin')) { toast('Выберите файл .bin'); return; }
++  const wrap = $('ota-prog-wrap'), bar = $('ota-prog-bar');
++  wrap.style.display = 'block'; bar.style.width = '0%';
++  setText('ota-status-line', 'Подготовка OTA…');
++  const fd = new FormData(); fd.append('firmware', file, file.name);
++  const xhr = new XMLHttpRequest();
++  xhr.open('POST', '/ota');
++  xhr.upload.onprogress = e => {
++    if (e.lengthComputable) { const p = Math.round(e.loaded * 100 / e.total); bar.style.width = p + '%'; setText('ota-status-line', 'Передано ' + p + '%'); }
++  };
++  xhr.onload = () => {
++    if (xhr.status >= 200 && xhr.status < 300) { setText('ota-status-line', 'Образ записан и проверен. Плата перезагружается…'); setText('ota-btn-text', 'Прошивка отправлена'); waitBack(); }
++    else { setText('ota-status-line', 'Ошибка: ' + (xhr.responseText || xhr.status)); setText('ota-btn-text', 'Загрузить и прошить'); }
++  };
++  xhr.onerror = () => { setText('ota-status-line', 'Соединение прервано. Проверьте плату.'); setText('ota-btn-text', 'Загрузить и прошить'); };
++  xhr.send(fd);
++}
++async function switchSlot() {
++  if (!otaData || !otaData.can_switch) return;
++  if (!confirm('Переключить загрузку на ' + otaData.next_name + ' и перезагрузить плату?')) return;
++  try { await post('/ota/switch'); setText('ota-status-line', 'Команда принята, плата перезагружается…'); waitBack(); }
++  catch (e) { toast('Ошибка: ' + e.message); }
++}
++function rebootDevice() {
++  if (!confirm('Перезагрузить плату Deye Hub?')) return;
++  location.href = '/reboot';
+ }
+ 
+-async function exportRegisterScan(format) {
++/* ---- система: плата ---- */
++async function loadSystemInfo() {
+   try {
+-    const url = '/api/diagnostic/scan/export?format=' + (format || 'csv');
+-    const response = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+-    if (!response.ok) throw Error('HTTP ' + response.status);
+-    const blob = await response.blob();
+-    const url2 = window.URL.createObjectURL(blob);
++    const d = await get('/api/system');
++    const rows = [];
++    Object.entries(d.board || {}).forEach(([k, v]) => rows.push([k, v]));
++    Object.entries(d.storage || {}).forEach(([k, v]) => rows.push([k, v]));
++    $('sys-body').innerHTML = rows.map(r => '<div class="metric-line"><span>' + esc(r[0]) + '</span><b>' + esc(r[1] === null || r[1] === '' ? '—' : r[1]) + '</b></div>').join('');
++    setPill('sys-state', 'Данные получены', 'ok');
++  } catch (e) { setPill('sys-state', 'Ошибка', 'bad'); }
++}
++async function exportConfig() {
++  try {
++    const c = await get('/api/config');
++    const blob = new Blob([JSON.stringify(c, null, 2)], {type: 'application/json'});
+     const a = document.createElement('a');
+-    a.href = url2;
+-    a.download = 'register_scan.' + (format === 'json' ? 'json' : 'csv');
+-    document.body.appendChild(a);
+-    a.click();
+-    window.URL.revokeObjectURL(url2);
+-    document.body.removeChild(a);
+-  } catch(e) {
+-    alert('Ошибка экспорта: ' + e.message);
+-  }
++    a.href = URL.createObjectURL(blob); a.download = 'deye-hub-config.json';
++    document.body.appendChild(a); a.click(); a.remove();
++    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
++    toast('Конфиг скачан');
++  } catch (e) { toast('Ошибка: ' + e.message); }
+ }
+ 
+-function refreshAllSafe(){refreshAll()}
+-if(location.hash==='#settings')go('wifi');else if(location.hash==='#diagnostics')go('diagnostics');else if(location.hash==='#firmware')go('firmware');else if(['wifi','inverter','server','security'].includes(location.hash.slice(1)))go(location.hash.slice(1));refreshAll();setInterval(refreshAll,10000);setInterval(()=>{if($('page-server').classList.contains('active'))refreshCloudStatus()},5000);setInterval(()=>{const t=new Date().toLocaleString();$('localClock').textContent=t;if($('localClockBoard'))$('localClockBoard').textContent=t},1000);
+-</script></body></html>
++/* ---- запуск ---- */
++function tickClock() {
++  const d = new Date();
++  const s = d.toLocaleTimeString('ru-RU');
++  if ($('clock')) $('clock').textContent = s;
++}
++document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
++document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
++if (location.hash === '#bridge' || location.hash === '#wifi') openTab('bridge');
++else if (location.hash === '#inverter') openTab('inverter');
++else if (location.hash === '#system' || location.hash === '#firmware' || location.hash === '#diagnostics') openTab('system');
++refreshAll();
++refreshCloudStatus();
++setInterval(refreshAll, 10000);
++setInterval(refreshCloudStatus, 8000);
++setInterval(() => { if ($('tab-system').classList.contains('active')) loadLog(); }, 3000);
++setInterval(() => { if ($('tab-overview').classList.contains('active')) get('/api/history?points=120').then(drawHistory).catch(() => {}); }, 30000);
++setInterval(tickClock, 1000); tickClock();
++</script>
++</body>
++</html>
+ )DEYEPORTAL";
