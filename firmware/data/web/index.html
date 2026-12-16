@@ -102,7 +102,7 @@
   @keyframes dashRev { to { stroke-dashoffset: 10; } }
   /* deye screen */
   .deye-screen { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; box-shadow: var(--shadow); }
-  .deye-svg { width: 100%; height: auto; display: block; }
+  .deye-svg { width: 80%; height: auto; display: block; margin: 0 auto; }
   .gauge-track { fill: none; stroke: rgba(148,163,184,.22); stroke-width: 4.5; stroke-linecap: round; }
   .gauge-fill { fill: none; stroke: #10b981; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .4s ease; }
   .deye-flow { fill: none; stroke-width: 1.4; stroke-dasharray: 6 4; animation: dash 1.2s linear infinite; transition: opacity .3s; }
@@ -283,6 +283,7 @@
     .content { padding: 12px 12px 150px; }
     .grid-2, .form-grid.cols-2, .form-grid.cols-3 { grid-template-columns: 1fr; }
     .card { padding: 13px; border-radius: 12px; }
+    .deye-svg { width: 100%; }
     input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea,
     input[type="file"] { font-size: 16px; }
     .btn, .btn-sec, .btn-danger { min-height: 44px; }
@@ -328,10 +329,14 @@
     <div><b>Deye Hub</b><small>LAN-портал</small></div>
   </div>
   <nav class="nav">
-    <button class="nav-btn" data-tab="overview" onclick="switchTab('overview', this)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-      1. Обзор
+    <button class="nav-btn nav-group-btn" id="nav-overview-group" onclick="toggleGroup('overview')">
+      <span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>1. Обзор</span>
+      <span class="chev">&#9662;</span>
     </button>
+    <div class="submenu" id="submenu-overview">
+      <button class="nav-btn nav-sub" data-tab="overview-state" onclick="switchTab('overview-state', this)">Состояние устройства</button>
+      <button class="nav-btn nav-sub" data-tab="overview-history" onclick="switchTab('overview-history', this)">История мощности</button>
+    </div>
     <button class="nav-btn nav-group-btn" id="nav-link-group" onclick="toggleGroup('link')">
       <span style="display:flex;align-items:center;gap:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>2. Шлюз</span>
       <span class="chev">&#9662;</span>
@@ -385,8 +390,8 @@
   <div class="subnav" id="subnav"></div>
 
   <div class="content">
-    <!-- overview -->
-    <div id="tab-overview" class="tab active">
+    <!-- overview: state -->
+    <div id="tab-overview-state" class="tab active">
       <div class="card deye-screen">
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
@@ -454,32 +459,23 @@
       <div class="grid grid-2">
         <div class="card">
           <div class="card-hdr">
-            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg></span>История мощности</span>
-            <span class="pill" id="trend-state">—</span>
+            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg></span>Солнце и аккумулятор</span>
+            <span class="pill" id="fresh-state">—</span>
           </div>
-          <canvas id="trend" height="190" style="width:100%;display:block"></canvas>
-          <div class="notice">Одна точка в минуту. <b style="color:#f5b544">PV</b> · <b style="color:#a78bfa">Нагрузка</b> · <b style="color:#60a5fa">Сеть</b> · <b style="color:#34d399">АКБ</b></div>
+          <div class="metric-line"><span>Солнце · PV</span><b id="m-pv-w">—</b></div>
+          <div class="metric-line"><span>Солнце · PV1</span><b id="m-pv1">—</b></div>
+          <div class="metric-line"><span>Солнце · PV2</span><b id="m-pv2">—</b></div>
+          <div class="metric-line"><span>Солнце · PV3</span><b id="m-pv3">—</b></div>
+          <div class="metric-line"><span>Аккумулятор</span><b id="m-bat-soc">—</b></div>
+          <div class="metric-line"><span>Аккумулятор · температура</span><b id="m-bat-temp">—</b></div>
+          <div class="metric-line"><span>Аккумулятор · вольты</span><b id="m-bat-v">—</b></div>
+          <div class="metric-line"><span>Аккумулятор · амперы</span><b id="m-bat-a">—</b></div>
+          <div class="metric-line"><span>Сеть</span><b id="m-grid-w">—</b></div>
+          <div class="metric-line"><span>Дом · нагрузка</span><b id="m-load-w">—</b></div>
         </div>
         <div class="card">
           <div class="card-hdr">
-            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></span>Состояние устройства</span>
-            <span class="pill" id="fresh-state">—</span>
-          </div>
-          <div class="metric-row">
-            <div class="metric-line"><span>Солнце · PV</span><b id="m-pv-w">—</b></div>
-            <div class="metric-sub" id="m-pv-sub">—</div>
-          </div>
-          <div class="metric-row">
-            <div class="metric-line"><span>Аккумулятор</span><b id="m-bat-soc">—</b></div>
-            <div class="metric-sub" id="m-bat-sub">—</div>
-          </div>
-          <div class="metric-row">
-            <div class="metric-line"><span>Сеть</span><b id="m-grid-w">—</b></div>
-            <div class="metric-sub" id="m-grid-sub">—</div>
-          </div>
-          <div class="metric-row">
-            <div class="metric-line"><span>Дом · нагрузка</span><b id="m-load-w">—</b></div>
-            <div class="metric-sub" id="m-load-sub">—</div>
+            <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></span>Инвертор</span>
           </div>
           <div class="metric-line"><span>Инвертор</span><b id="ov-state">—</b></div>
           <div class="metric-line"><span>Серийный номер инвертора</span><b id="ov-serial">—</b></div>
@@ -496,6 +492,18 @@
             <button class="btn btn-sec btn-sm" onclick="openTab('sys-log')">Живой лог</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- overview: history -->
+    <div id="tab-overview-history" class="tab">
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg></span>История мощности</span>
+          <span class="pill" id="trend-state">—</span>
+        </div>
+        <canvas id="trend" height="190" style="width:100%;display:block"></canvas>
+        <div class="notice">Одна точка в минуту. <b style="color:#f5b544">PV</b> · <b style="color:#a78bfa">Нагрузка</b> · <b style="color:#60a5fa">Сеть</b> · <b style="color:#34d399">АКБ</b></div>
       </div>
     </div>
 
@@ -852,10 +860,10 @@
 <script>
 const $ = id => document.getElementById(id);
 let statusData = null, otaData = null, cloudSt = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
-let activeTab = 'overview', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
+let activeTab = 'overview-state', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
 const formBaselines = {};
-const sectionTabs = { overview: ['overview'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
-const sectionDefault = { overview: 'overview', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
+const sectionTabs = { overview: ['overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap', 'net-mqtt'], sys: ['sys-log', 'sys-qr', 'sys-service'] };
+const sectionDefault = { overview: 'overview-state', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
 const sectionOf = {};
 Object.keys(sectionTabs).forEach(sec => sectionTabs[sec].forEach(t => sectionOf[t] = sec));
 const saveForms = {
@@ -865,7 +873,8 @@ const saveForms = {
   'net-mqtt': { form: 'formNetMqtt', label: 'Сохранить MQTT' }
 };
 const tabTitles = {
-  'overview': ['Обзор', 'Текущие данные инвертора'],
+  'overview-state': ['Обзор · Состояние устройства', 'Текущие данные инвертора'],
+  'overview-history': ['Обзор · История мощности', 'График мощности'],
   'link-search': ['Шлюз · Логгер', 'Поиск и адрес логгера'],
   'link-deye': ['Шлюз · Связь с Deye', 'Транспорт и опрос'],
   'link-registers': ['Шлюз · Регистры', 'Сканер регистров инвертора'],
@@ -930,7 +939,7 @@ function switchTab(id, btn) {
     sub.style.display = '';
   } else { sub.innerHTML = ''; sub.style.display = 'none'; }
   // auto-open active group in sidebar
-  ['link','net','sys'].forEach(g => {
+  ['overview','link','net','sys'].forEach(g => {
     const subm = $('submenu-' + g), grp = $('nav-' + g + '-group');
     const open = (sec === g);
     if (subm) subm.classList.toggle('closed', !open);
@@ -938,7 +947,7 @@ function switchTab(id, btn) {
   });
   activeTab = id;
   // data loads
-  if (id === 'overview') { refreshAll(true); refreshOverview(); }
+  if (id === 'overview-state' || id === 'overview-history') { refreshAll(true); refreshOverview(); }
   if (id === 'link-search') { loadDeviceConfig(); loadDiscover(); }
   if (id === 'link-deye') loadDeviceConfig();
   if (id === 'link-registers') pollScan();
@@ -979,7 +988,7 @@ async function refreshAll(manual) {
   try {
     const s = await get('/status');
     applyStatus(s);
-    if (activeTab === 'overview') refreshOverview();
+    if (String(activeTab).indexOf('overview') === 0) refreshOverview();
   } catch (e) {
     setText('st-deye', '—'); setText('st-wifi', '—');
     if (manual) toast('Нет связи с платой', 'err');
@@ -1059,19 +1068,21 @@ async function refreshOverview() {
     setCirc('gauge-bat', f.battery_soc, 100);
     setCirc('gauge-load', f.load_power, deyeMax);
     // Flow arrows: battery and grid reverse on negative power (charge / export).
-    const setFlow=(id,arr,v,rev)=>{const el=document.getElementById(id); if(!el) return; el.removeAttribute('marker-start'); el.removeAttribute('marker-end'); const n=Number(v); const on=!isNaN(n)&&Math.abs(n)>20; el.style.opacity=on?1:0.25; const back=on&&rev&&n<0; el.classList.toggle('rev',back); if(on) el.setAttribute(back?'marker-start':'marker-end','url(#'+arr+')');};
+    const setFlow=(id,arr,v,rev)=>{const el=document.getElementById(id); if(!el) return; el.removeAttribute('marker-start'); el.removeAttribute('marker-end'); const n=Number(v); const on=!isNaN(n)&&Math.abs(n)>20; const back=rev&&n<0; el.style.opacity=on?1:0.3; el.classList.toggle('rev',on&&back); el.setAttribute(back?'marker-start':'marker-end','url(#'+arr+')');};
     setFlow('flow-pv','arrPv',f.pv_power,false);
     setFlow('flow-bat','arrBat',f.battery_power,true);
     setFlow('flow-grid','arrGrid',f.grid_power,true);
     setFlow('flow-load','arrLoad',f.load_power,false);
     setText('m-pv-w', fmtW(f.pv_power));
-    setText('m-pv-sub', 'PV1 ' + fmtV(f.pv1_voltage) + ' · PV2 ' + fmtV(f.pv2_voltage) + ' · PV3 ' + fmtV(f.pv3_voltage) + (num(f.pv_energy_today, 2) === '—' ? '' : ' · за день ' + num(f.pv_energy_today, 2) + ' кВт·ч'));
+    setText('m-pv1', fmtW(f.pv1_power));
+    setText('m-pv2', fmtW(f.pv2_power));
+    setText('m-pv3', fmtW(f.pv3_power));
     setText('m-bat-soc', num(f.battery_soc) + (num(f.battery_soc) === '—' ? '' : ' %'));
-    setText('m-bat-sub', fmtV(f.battery_voltage) + ' · ' + num(f.battery_current, 1) + (num(f.battery_current, 1) === '—' ? '' : ' А') + (num(f.battery_temperature, 1) === '—' ? '' : ' · ' + num(f.battery_temperature, 1) + ' °C') + ' · ' + (f.battery_state || '—'));
+    setText('m-bat-temp', num(f.battery_temperature, 1) + (num(f.battery_temperature, 1) === '—' ? '' : ' °C'));
+    setText('m-bat-v', fmtV(f.battery_voltage));
+    setText('m-bat-a', num(f.battery_current, 1) + (num(f.battery_current, 1) === '—' ? '' : ' А'));
     setText('m-grid-w', fmtW(f.grid_power));
-    setText('m-grid-sub', fmtV(f.grid_voltage) + ' · ' + num(f.grid_frequency, 2) + (num(f.grid_frequency, 2) === '—' ? '' : ' Гц') + ' · ' + (f.grid_connected === true ? 'сеть есть' : f.grid_connected === false ? 'сети нет' : '—') + (num(f.grid_energy_today, 2) === '—' ? '' : ' · импорт ' + num(f.grid_energy_today, 2) + ' кВт·ч'));
     setText('m-load-w', fmtW(f.load_power));
-    setText('m-load-sub', fmtV(f.load_voltage) + ' · ' + (f.inverter_status || '—') + (num(f.load_energy_today, 2) === '—' ? '' : ' · за день ' + num(f.load_energy_today, 2) + ' кВт·ч'));
     setText('ov-state', f.inverter_status || '—');
     setText('ov-serial', f.serial_number || s.inverter_serial || '—');
     setText('ov-logger', s.logger_sn ? String(s.logger_sn) : '—');
@@ -1685,7 +1696,8 @@ function hideQr() { const b = $('qr-canvas'); b.replaceChildren(); b.style.displ
 /* ---- startup ---- */
 document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-if (location.hash === '#overview') openTab('overview');
+if (location.hash === '#overview' || location.hash === '#overview-state') openTab('overview-state');
+else if (location.hash === '#overview-history') openTab('overview-history');
 else if (location.hash === '#link-search') openTab('link-search');
 else if (location.hash === '#link-deye') openTab('link-deye');
 else if (location.hash === '#link-registers') openTab('link-registers');
@@ -1695,13 +1707,13 @@ else if (location.hash === '#net-mqtt') openTab('net-mqtt');
 else if (location.hash === '#sys-qr') openTab('sys-qr');
 else if (location.hash === '#sys-service') openTab('sys-service');
 else if (location.hash === '#sys-log') openTab('sys-log');
-else openTab('overview');
+else openTab('overview-state');
 refreshAll();
 refreshCloudStatus();
 setInterval(refreshAll, 10000);
 setInterval(refreshCloudStatus, 8000);
 setInterval(() => { if ($('tab-sys-log').classList.contains('active')) loadLog(); }, 3000);
-setInterval(() => { if ($('tab-overview').classList.contains('active')) refreshOverview(); }, 10000);
+setInterval(() => { if (String(activeTab).indexOf('overview') === 0) refreshOverview(); }, 10000);
 initRatedKw();
 setInterval(deyeClock, 15000);
 deyeClock();

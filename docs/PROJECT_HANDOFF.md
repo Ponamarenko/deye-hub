@@ -1,6 +1,16 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: v1.5.17 portal UI on top of v1.5.16)
+Last updated: 2026-12-16 (fork/esp32-portal: v1.5.18 overview UI polish on v1.5.17)
+
+## Latest firmware work — 2026-12-16: overview UI polish (v1.5.18)
+
+- Inverter screen SVG shrunk by 20% (width 80%, centered; 100% on mobile <=768px).
+- Flow arrows on all four lines always present (dimmed at rest); grid/battery arrow flips to marker-start on negative power.
+- Sidebar "1. Обзор" is now a group with two tabs: overview-state ("Состояние устройства") and overview-history ("История мощности"). Old #overview hash opens overview-state.
+- overview-state: inverter screen + two cards. Left: PV total/PV1/PV2/PV3 (W), battery %/temp/volts/amps, grid W, load W. Right: inverter state, serials, firmware, transport, board IP, data age, PV/grid-import/load kWh today. History chart moved to its own tab.
+- version.h 1.5.18, PortalPage.h regenerated. Checks: build_portal.py, portal_security_regression.py, node --check inline JS, pio build, preview with mocked /api/live.
+
+## Previous — v1.5.17 portal UI on v1.5.16
 
 ## Latest firmware work — 2026-12-16: visual portal on v1.5.16 base (v1.5.17)
 
