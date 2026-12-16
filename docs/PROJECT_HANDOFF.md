@@ -1,6 +1,11 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: HTTP identity for unknown-SN candidates, config SN shown, v1.5.16)
+Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.16 hardware-verified, reference baseline in main)
+
+## Latest firmware work — 2026-12-16: v1.5.16 hardware-verified; reference baseline in main (owner decision)
+
+- Owner hardware confirmation on 1.5.16 (screenshot): search finds 192.168.25.14 (`TCP 8899 · Solarman V5`), logger SN 3576343262, inverter serial 2507245705 and MAC 74:E9:D8:40:47:12 all displayed, board on main app0 slot, Deye transport connected, Wi-Fi −67 dBm. Cloud MQTT still shows no connection on that screenshot — separate broker/cloud topic, not claimed fixed.
+- Owner decision: v1.5.16 becomes the reference/baseline — all future development goes upward from it (1.5.17+), not from parallel branches. Performed: `reference/v1.5.16/` added to `main` (commit `383a5e1`, also branch `reference/v1.5.16`) containing the full `firmware/` tree from tag `v1.5.16-firmware` plus `OPISANIE.md` (full description + technical section + build-from-this-folder instructions). The snapshot was verified to build standalone (`pio run -e esp32-s3-supermini` inside `reference/v1.5.16/firmware` — SUCCESS, flash 76.2%); partitions/code identical to the release tag. Release `v1.5.16-firmware` remains the installable artifact; the reference folder is the development baseline marker in-tree.
 
 ## Latest firmware work — 2026-12-16: serials empty in search results — HTTP identity gating + config SN display (v1.5.16)
 
