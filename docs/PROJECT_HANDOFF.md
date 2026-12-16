@@ -1,6 +1,13 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.19 merged as new baseline; instability diagnosis open)
+Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
+
+## Latest firmware work — 2026-12-16: board drops off network — internal heap exhausted after boot (v1.5.20)
+
+- Owner classified the 1.5.19 instability: board freezes, web/ping gone until power-cycle, on both 1.5.16 and 1.5.19 (backend-identical, so not the portal diff). Boot Serial log he attached is decisive: `Free heap: 200 KB` is printed before tasks/Wi-Fi/TLS exist; by first search scheduling free heap is 16776 B (16K and 8K task stacks fail allocation, 6K squeaks through), then `WARNING: Low heap: 6664 bytes` during the sweep. Settled internal heap is genuinely tiny, and large transient allocations (12K status JSON, 16K HTTP bodies, telemetry strings) plus per-reconnect WiFiClient contexts fragment/starve it until lwIP cannot allocate — ping/web die while tasks keep running.
+- Contributing churn found: `ConfigManager::get()` builds a full Config copy (~40 Strings) on every call, is invoked from hot loops in several tasks, and Serial.printf'd on every call (the log spam). `SolarmanV5Transport::connect()` retried on previously failed WiFiClient contexts without `stop()`.
+- Fix (1.5.20, on the 1.5.19 baseline): `heap_caps_malloc_extmem_enable(2048)` at end of setup — allocations ≥2KB (JSON docs, HTTP bodies, telemetry strings) go to PSRAM, internal heap reserved for stacks/client contexts; removed both Serial prints from `ConfigManager::get()`; `tcpClient.stop()` before every connect attempt; poller stack 24576→16384; poller heartbeat live-log line now carries `heap=<free>` for trend visibility without Serial.
+- Version 1.5.20. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: search + 10 min polling — heartbeat heap should stay comfortably above the 1.5.19-era ~6–17K floor and web/ping must survive a full search; report the heartbeat heap trend either way.
 
 ## Latest firmware work — 2026-12-16: v1.5.19 merged as the new baseline; instability under diagnosis
 
@@ -35,7 +42,7 @@ Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.19 merged as new baseli
 - Owner hardware confirmation on 1.5.16 (screenshot): search finds 192.168.25.14 (`TCP 8899 · Solarman V5`), logger SN 3576343262, inverter serial 2507245705 and MAC 74:E9:D8:40:47:12 all displayed, board on main app0 slot, Deye transport connected, Wi-Fi −67 dBm. Cloud MQTT still shows no connection on that screenshot — separate broker/cloud topic, not claimed fixed.
 - Owner decision: v1.5.16 becomes the reference/baseline — all future development goes upward from it (1.5.17+), not from parallel branches. Performed: `reference/v1.5.16/` added to `main` (commit `383a5e1`, also branch `reference/v1.5.16`) containing the full `firmware/` tree from tag `v1.5.16-firmware` plus `OPISANIE.md` (full description + technical section + build-from-this-folder instructions). The snapshot was verified to build standalone (`pio run -e esp32-s3-supermini` inside `reference/v1.5.16/firmware` — SUCCESS, flash 76.2%); partitions/code identical to the release tag. Release `v1.5.16-firmware` remains the installable artifact; the reference folder is the development baseline marker in-tree.
 =======
-Last updated: 2026-12-16 (fork/esp32-portal + main: v1.5.19 merged as new baseline; instability diagnosis open)
+Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
 
 ## Latest firmware work — 2026-12-16: overview layout fix (v1.5.19)
 

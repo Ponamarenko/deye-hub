@@ -317,7 +317,7 @@ void setup() {
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
   const BaseType_t pollerCreate = xTaskCreatePinnedToCore(
-    pollerTask, "InverterPoller", 24576, NULL, 5, &pollerTaskHandle, 0
+    pollerTask, "InverterPoller", 16384, NULL, 5, &pollerTaskHandle, 0
   );
   const BaseType_t networkCreate = xTaskCreatePinnedToCore(
     networkTask, "NetworkManager", 8192, NULL, 6, &networkTaskHandle, 1
@@ -356,6 +356,10 @@ void setup() {
   if (webTaskHandle) esp_task_wdt_add(webTaskHandle);
   if (watchdogTaskHandle) esp_task_wdt_add(watchdogTaskHandle);
   
+  // Large transient allocations (JSON docs, HTTP bodies, telemetry strings)
+  // go to PSRAM from now on; internal heap stays for stacks/WiFiClient
+  // contexts. Task stacks above are already allocated from internal RAM.
+  heap_caps_malloc_extmem_enable(2048);
   otaBootValidationStartedAtMs = millis();
   Serial.println("All tasks created; OTA boot validation grace period started");
 }
@@ -530,7 +534,7 @@ void pollerTask(void* pvParameters) {
             transport.getTransport() ? transport.getTransport()->getSerial() : 0);
         if (ok && millis() - lastHeartbeatMs >= 60000) {
           lastHeartbeatMs = millis();
-          String _l = "Poller heartbeat OK cycle=" + String(pollCycle) + " dt=" + String(cycleMs) + "ms blocks=" + String(deyeProtocol->getLastBlocksOk()) + "/" + String(deyeProtocol->getLastBlocksTotal()) + " partial=" + String(deyeProtocol->getLastPartial() ? 1 : 0) + " " + String(transport.getTransportName());
+          String _l = "Poller heartbeat OK cycle=" + String(pollCycle) + " dt=" + String(cycleMs) + "ms blocks=" + String(deyeProtocol->getLastBlocksOk()) + "/" + String(deyeProtocol->getLastBlocksTotal()) + " partial=" + String(deyeProtocol->getLastPartial() ? 1 : 0) + " heap=" + String(ESP.getFreeHeap()) + " " + String(transport.getTransportName());
           RuntimeStats::noteLog(_l.c_str());
         }
 

@@ -404,11 +404,11 @@ Config ConfigManager::get() const {
     char* end = nullptr;
     unsigned long sn_val = strtoul(sn_str.c_str(), &end, 10);
     if (end == sn_str.c_str() || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
-      Serial.printf("ConfigManager::get: invalid sn '%s', setting to 0\n", sn_str.c_str());
+      // (no Serial spam: get() is called in hot loops from several tasks)
       cfg.inverter_sn = 0;
     } else {
       cfg.inverter_sn = (uint32_t)sn_val;
-      Serial.printf("ConfigManager::get: loaded sn=%u\n", cfg.inverter_sn);
+      // (see above: keep get() quiet)
     }
   } else {
     cfg.inverter_sn = 0;
