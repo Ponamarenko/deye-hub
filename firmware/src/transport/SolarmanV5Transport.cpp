@@ -288,22 +288,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
-// DEYE_STRICT_SEQ disabled by default for slow LSW5 loggers
-// Accept any of the last 8 sequence numbers to handle slow/drifting loggers
-    if (h[4] != seqLow) {
-      statLateDropped++;
-      static uint8_t lateLogged = 0;
-      static uint16_t lateTotal = 0;
-      lateTotal++;
-      if (lateLogged < 10) {
-        ++lateLogged;
-        Serial.printf("Solarman: stale reply dropped (seq %u, expected %u)\n",
-                      (unsigned)h[4], (unsigned)seqLow);
-      }
-      continue;
-    }
-    // Note: strict seq check disabled for slow LSW5 compatibility
-    // Late reply filter: check if response seq matches one of the last 8 sent requests
+    // Strict sequence checking DISABLED for slow LSW5 loggers.
+    // Accept any of the last 8 sequence numbers to handle slow/drifting loggers.
     bool seqMatchesRecent = false;
     for (int k = 0; k < 8; k++) {
       if (recentSeq[k] != 0 && (recentSeq[k] & 0xFF) == h[4]) {
@@ -314,25 +300,14 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     
     if (!seqMatchesRecent) {
       // Unknown sequence number - likely a late reply from a previous connection attempt
+      statLateDropped++;
       static uint8_t lateLogged = 0;
       if (lateLogged < 3) {
         ++lateLogged;
-        statLateDropped++;
         Serial.printf("Solarman: late reply dropped (seq %u not in recent 8)\n", (unsigned)h[4]);
       }
       continue;
     }
-    
-    if (h[4] != seqLow) {
-      static uint8_t seqWarned = 0;
-      if (seqWarned < 3) {
-        ++seqWarned;
-        Serial.printf("Solarman: seq %u/%u (frame kept)\n",
-                      (unsigned)h[4], (unsigned)seqLow);
-      }
-    }
-
-#endif
 
     const uint32_t sn = h[6] | (static_cast<uint32_t>(h[7]) << 8) |
                         (static_cast<uint32_t>(h[8]) << 16) |
