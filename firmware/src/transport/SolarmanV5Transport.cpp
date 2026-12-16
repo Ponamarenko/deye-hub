@@ -296,10 +296,20 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     if (h[4] != seqLow) {
       statLateDropped++;
       static uint8_t lateLogged = 0;
+      static uint16_t lateTotal = 0;
+      lateTotal++;
       if (lateLogged < 10) {
         ++lateLogged;
         Serial.printf("Solarman: stale reply dropped (seq %u, expected %u)\n",
                       (unsigned)h[4], (unsigned)seqLow);
+      }
+      // Auto-disable strict seq if >50% of last 20 replies are stale
+      if (lateTotal >= 20 && (lateTotal * 100 / (lateTotal + statLateDropped)) > 50) {
+        #if DEYE_STRICT_SEQ
+        Serial.println("Solarman: AUTO-DISABLING strict seq (too many stale replies)");
+        #undef DEYE_STRICT_SEQ
+        #define DEYE_STRICT_SEQ 0
+        #endif
       }
       continue;
     }

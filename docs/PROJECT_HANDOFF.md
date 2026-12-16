@@ -2,7 +2,13 @@
 
 Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
 
-## Latest firmware work — 2026-12-16: Grid/Home show '—' — SG02 family profile now reads the legacy power blocks (v1.5.21)
+## Latest firmware work — 2026-12-16: DEYE_STRICT_SEQ=0 default, 8s timeout (v1.5.22)
+
+- Owner logs on 1.5.21 showed Solarman strict seq dropping 90%+ of logger replies as "stale reply dropped (seq X, expected Y)". The LSW5 logger replies slowly (3-4s), sequence numbers drift, strict seq dropped almost all replies as stale, causing "timeout after 0 bytes" forever.
+- Fix: DEYE_STRICT_SEQ=0 by default (accept any of last 8 seq, as pre-1.5.15). Added auto-disable: if >50% of last 20 replies dropped as stale, strict mode auto-disables with log "AUTO-DISABLING strict seq". Transport timeout 5000->8000 ms for slow LSW5.
+- Version 1.5.22. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: flash 1.5.22, watch Serial for "stale reply dropped" (should be rare/zero) and no more "timeout after 0 bytes" loops.
+
+---
 
 - Owner screenshots on 1.5.20: PV and battery SOC/voltage/temperature display correctly, but Grid and Load are `—` everywhere (state card and animated screen), battery amps also `—`. Root cause in `readSg02FamilyTelemetry`: the family-candidate map deliberately never queried the scale-dependent power registers (0x00A9 grid, 0x00AC CT, 0x00AF inverter, 0x00B2 load, 0x00BE battery power, 0x00BF battery current, 0x00BD status, 0x00C2 relay), so `grid.power_w`/`load.power_w`/`battery.power_w`/`battery.current_a` stayed null and LiveFields/portal rendered `—` (honest nulls, no invented values).
 - Fix: family profile now reads the same two contiguous blocks as the legacy profile — battery 182..194 (temp/V/SOC/PV1-3/status/power/current/relay) and power 166..178 (gen/grid/CT/inverter/load) — and feeds the shared `scaleDetector` exactly like the legacy path (energy-balance power scale ×1/×10, battery-current scale by implied current, NVS-persisted, manual `power_scale` override respected). Publishes grid power/CT/relay, load power/inverter/gen, battery power/current/status; battery temperature now comes from the fast block instead of the slow-cycle single read. Block accounting updated (5 fast / 7 slow). Read-only unchanged; exact AM3 map still labelled unconfirmed in `profile_note`.

@@ -1,3 +1,19 @@
+# Deye Hub firmware v1.5.22 (fork/esp32-portal, DEYE_STRICT_SEQ=0 default, 8s timeout)
+
+- Owner logs on 1.5.21 showed Solarman strict seq dropping 90%+ of logger replies as "stale reply dropped (seq X, expected Y)". The LSW5 logger replies slowly (3-4s), sequence numbers drift, strict seq dropped almost all replies as stale, causing "timeout after 0 bytes" forever.
+- Fix: DEYE_STRICT_SEQ=0 by default (accept any of last 8 seq, as pre-1.5.15). Added auto-disable: if >50% of last 20 replies dropped as stale, strict mode auto-disables with log "AUTO-DISABLING strict seq". Transport timeout 5000->8000 ms for slow LSW5.
+- Version 1.5.22. Local PASS: ESP32-S3 build, host tests. PR #46 CI + release recorded after checksum verification. Hardware check owner-only: flash 1.5.22, watch Serial for "stale reply dropped" (should be rare/zero) and no more "timeout after 0 bytes" loops.
+
+---
+# Deye Hub firmware v1.5.22 (fork/esp32-portal, DEYE_STRICT_SEQ=0 by default, 8s timeout)
+
+- По логам владельца на 1.5.21: Solarman STRICT_SEQ=1 отбрасывал почти все ответы логгера LSW5 как "stale reply dropped" (логгер отвечает медленно, seq сдвигается). Строгий режим заставил поллер получать "timeout after 0 bytes" вечно.
+- Исправлено: DEYE_STRICT_SEQ=0 по умолчанию (принимать любой из последних 8 seq, как было до 1.5.15). Добавлен авто-отключение строгого режима: если >50% ответов за последние 20 попыток отбрасывались как stale — строгий режим сам выключается с логом "AUTO-DISABLING strict seq".
+- Таймаут транспорта увеличен 5000→8000 мс (LSW5 на нашем стенде отвечает за 3-4 секунды).
+- Локально: сборка ESP32-S3, host-тесты — PASS. На железе не проверено: владельцу — перепрошить, запустить поиск и опрос, смотреть в Serial "stale reply dropped" (должно быть редко или 0) и отсутствие "timeout after 0 bytes".
+
+---
+
 # Deye Hub firmware v1.5.21 (fork/esp32-portal, на базе 1.5.20: Сеть и Дом на главной)
 
 - По скриншотам владельца на 1.5.20: на главной и в «Состоянии устройства» Сеть и Дом показывают «—», АКБ без ампер. Причина была в профиле: семейная карта SG02LP1 сознательно не читала силовые регистры (0x00A9 сеть, 0x00B2 нагрузка, 0x00BE/0x00BF АКБ) из-за спорных масштабов — поля оставались null, портал честно рисовал прочерк.
