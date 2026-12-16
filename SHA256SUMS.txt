@@ -1,1 +1,1 @@
-e536ea72f413ee28bd54125de24ea15f0d051b4b5769499a242d006ffea1bdd5  firmware.bin
+d6bf9a22cf739e94f8f2b8d34dac9f42942d866666c1e8bab1a58d6dfef584b9  app-debug.apk
