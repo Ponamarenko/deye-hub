@@ -51,10 +51,10 @@ jobs:
           cp firmware.bin release/USB_RECOVERY/firmware.bin
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
-          sha256sum firmware.bin > SHA256SUMS.txt
-          FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
+          sha256sum ../firmware.bin > SHA256SUMS.txt
+          FIRMWARE_SHA=$(sha256sum ../firmware.bin | cut -d' ' -f1)
           echo "DEBUG: FIRMWARE_SHA=$FIRMWARE_SHA"
-          FIRMWARE_SIZE=$(stat -c%s firmware.bin)
+          FIRMWARE_SIZE=$(stat -c%s ../firmware.bin)
           echo "DEBUG: FIRMWARE_SIZE=$FIRMWARE_SIZE"
           cat > manifest.json <<MANIFEST
           {
