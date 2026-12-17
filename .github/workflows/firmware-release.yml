@@ -53,7 +53,7 @@ jobs:
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
           cat > FLASH_RU.md <<MD
-          # Deye Hub ${RELEASE_TAG} — прошивка
+          # Deye Hub ${{ env.RELEASE_TAG }} — прошивка
 
           ## USB (терминал)
           esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
