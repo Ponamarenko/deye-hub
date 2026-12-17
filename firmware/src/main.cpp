@@ -161,6 +161,13 @@ static void rejectPendingOta(const char* reason) {
   while (true) delay(1000);
 }
 
+static void fillMqttStatus(JsonObject& doc) {
+  doc["poll_ok"] = lastSuccessfulPollMs && (millis() - lastSuccessfulPollMs) < 30000;
+  doc["last_ok_age_s"] = lastSuccessfulPollMs ? (uint32_t)((millis() - lastSuccessfulPollMs) / 1000) : 0;
+  doc["logger_sn"] = config.getInverterSN();
+  if (deyeProtocol) doc["inverter_sn"] = deyeProtocol->getInverterSN();
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
@@ -313,6 +320,7 @@ void setup() {
   fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
+  network.setStatusExtra(fillMqttStatus);
   
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
@@ -1209,21 +1217,8 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     return;
   }
 
-  // Update the device itself, not the inverter: no transport needed.
-  if (command == "ota_update") {
-    const String url = params["url"] | "";
-    const String sha = params["sha256"] | "";
-    const String ver = params["version"] | "";
-    String err;
-    const bool ok = otaClient.applyFromUrl(url, sha, ver, err);
-    publishAckNow(cmdId, ok, ok ? "" : err.c_str());
-    if (ok) {
-      Serial.println("OTA: installed from command, restarting");
-      delay(500);
-      ESP.restart();
-    }
-    return;
-  }
+  // Remote OTA command is disabled (OTA via web/portal only).
+  if (command == "ota_update") { publishAckNow(cmdId, false, "ota_update disabled"); return; }
 
   if (!deyeProtocol || !transport.isConnected()) {
     publishAckNow(cmdId, false, "Transport not connected");
@@ -1231,6 +1226,10 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   }
 
   const bool isWrite = (command != "read_settings");
+  if (isWrite && !config.getRemoteWriteEnabled()) {
+    publishAckNow(cmdId, false, "remote write disabled");
+    return;
+  }
   if (isWrite && !WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
     publishAckNow(cmdId, false,
                   config.getReadOnly() ? "read_only enabled" : "local lock enabled");
@@ -1267,9 +1266,8 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     cmd.addr = 0x00E6;
     cmd.value = params["amps"] | 0;
   } else if (command == "write_register") {
-    cmd.type = InverterCommand::CMD_WRITE_REGISTER;
-    cmd.addr = params["addr"] | 0;
-    cmd.value = params["value"] | 0;
+    publishAckNow(cmdId, false, "write_register disabled");
+    return;
   } else if (command == "read_settings") {
     cmd.type = InverterCommand::CMD_READ_SETTINGS;
   } else {

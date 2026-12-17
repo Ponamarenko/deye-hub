@@ -216,3 +216,19 @@ CORS `*`; JWT-авторизация пользователей не реали�
 - LAN-режим не требует интернета и брокера, но только в своей Wi-Fi сети.
 - MQTT-режим работает из любой точки мира; брокер (EMQX Cloud) уже поднят и проверен.
 - Свой сервер — опция для истории, аккаунтов и команд; приложение может работать без него.
+
+## 8. Задачи по улучшению (2026-12-17)
+
+- [x] П1. Публикация MQTT из очереди на сетевой задаче (single-threaded PubSubClient)
+- [x] П2. Retain для telemetry + буфер последних 8 снимков на время обрыва MQTT
+- [x] П3. Расширенный status: poll_ok, last_ok_age_s, logger_sn, inverter_sn
+- [x] П4. Счётчики MQTT/очереди/offline в `/api/cloud/status`
+- [x] П5. Команды MQTT: удалены `write_register`/`ota_update`; запись — только при `remote_write_enabled=true`
+- [x] П6. Релизный конвейер: `FLASH_RU.md` + `USB_RECOVERY/` (bootloader/partitions/firmware) в каждом релизе
+- [ ] П7. Кэш последнего снимка на LittleFS (после ребута сразу отдавать снимок с возрастом)
+- [ ] П8. `/api/telemetry` (тот же JSON, что в MQTT) для LAN-режима
+- [ ] П9. QR-конфиг с bridge-префиксом (`deyehub/v1`) и LAN-адресом платы
+- [ ] П10. Watchdog на Network/Web + авто-ребут при низком heap
+- [ ] П11. Статистика V5 (ok/fail/stale/latency) в `/status`; адаптивный poll interval
+- [ ] П12. История: 5-минутные агрегаты/кольцо на LittleFS, отправка на сервер
+- [ ] П13. Приложение: LAN→MQTT автопереключение, `grid.relay`/`state_code` из телеметрии

@@ -1,3 +1,14 @@
+# Deye Hub firmware v1.5.24 (fork/esp32-portal, MQTT bridge stability)
+
+- MQTT publish from the poller task moved to a queue consumed by the network task (PubSubClient is single-threaded now; poller no longer blocks on TLS publish).
+- Telemetry published retained; last 8 snapshots buffered in RAM while MQTT is down and flushed on reconnect.
+- status topic enriched: poll_ok, last_ok_age_s, logger_sn, inverter_sn. /api/cloud/status: pub_ok, pub_fail, pub_dropped, last_publish_age_s, offline_queued, remote_write_enabled.
+- MQTT commands: write_register and ota_update disabled remotely; inverter write commands require remote_write_enabled=true (default false) plus read_only/local_lock off.
+- Release pipeline: every release ships FLASH_RU.md (esptool command) and USB_RECOVERY/ + USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin).
+- Local PASS: ESP32-S3 build, host tests. Not hardware-validated.
+
+---
+
 # Deye Hub firmware v1.5.23 (fork/esp32-portal, DEYE_STRICT_SEQ=0 forced, 10s timeout)
 
 - Owner logs showed Solarman strict seq dropping 99% of logger replies as "stale reply dropped". LSW5 replies in 3-5s, seq drifts, strict mode dropped all replies causing infinite timeout loops.

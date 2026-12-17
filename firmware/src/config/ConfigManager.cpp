@@ -98,6 +98,7 @@ void ConfigManager::setDefaults() {
   config["link_secret"] = "";
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
+  config["remote_write_enabled"] = false;
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 5000;
   config["poll_cold_every"] = 0;
@@ -237,6 +238,7 @@ bool ConfigManager::load() {
   if (config["link_secret"].isNull()) config["link_secret"] = "";
   if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
   if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
+  if (config["remote_write_enabled"].isNull()) config["remote_write_enabled"] = false;
   if (config["mqtt_bridge_enabled"].isNull()) config["mqtt_bridge_enabled"] = true;
   if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
@@ -344,6 +346,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["link_secret"] = cfg.link_secret;
   doc["link_require_sig"] = cfg.link_require_sig;
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
+  doc["remote_write_enabled"] = cfg.remote_write_enabled;
   doc["mqtt_bridge_enabled"] = cfg.mqtt_bridge_enabled;
   doc["mqtt_bridge_device_id"] = cfg.mqtt_bridge_device_id;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;

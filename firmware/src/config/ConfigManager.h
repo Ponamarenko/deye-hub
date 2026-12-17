@@ -55,6 +55,7 @@ struct Config {
   String link_secret;                    // shared secret, empty = unsigned mode
   bool link_require_sig = false;         // refuse unsigned commands
   bool mqtt_allow_insecure = false;      // TLS without a certificate check
+  bool remote_write_enabled = false;     // allow inverter writes via MQTT (default off)
 
   // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
   String ingest_url;                     // e.g. https://host/api/v1/ingest
@@ -152,6 +153,7 @@ public:
   String getLinkSecret() const { return config["link_secret"] | ""; }
   bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
   bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
+  bool getRemoteWriteEnabled() const { return config["remote_write_enabled"] | false; }
   String getIngestToken() const { return config["ingest_token"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }

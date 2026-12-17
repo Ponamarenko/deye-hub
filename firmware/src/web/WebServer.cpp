@@ -244,13 +244,19 @@ void WebServerManager::begin(bool provisioningMode) {
       server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
     }
     Config c = config.get();
-    StaticJsonDocument<512> d;
+    StaticJsonDocument<768> d;
     d["wifi_connected"] = WiFi.isConnected();
     d["mqtt_connected"] = network.isMQTTConnected();
     d["tls_enabled"] = c.mqtt_use_tls;
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     d["server"] = c.mqtt_server;
     d["port"] = c.mqtt_port;
+    d["pub_ok"] = network.getPubOk();
+    d["pub_fail"] = network.getPubFail();
+    d["pub_dropped"] = network.getPubDropped();
+    d["last_publish_age_s"] = network.getLastPublishMs() ? (uint32_t)((millis() - network.getLastPublishMs()) / 1000) : 0;
+    d["offline_queued"] = network.getOfflineQueued();
+    d["remote_write_enabled"] = c.remote_write_enabled;
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", json);

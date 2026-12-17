@@ -1,5 +1,10 @@
 # Deye Hub — shared agent handoff
 
+## Latest firmware work — 2026-12-17: MQTT bridge stability (v1.5.24)
+
+- Publish queue from poller to network task (single-threaded PubSubClient); telemetry retained; offline ring of 8 snapshots flushed on reconnect; status extra fields (poll_ok, last_ok_age_s, logger_sn, inverter_sn); /api/cloud/status counters; MQTT write_register/ota_update disabled, `remote_write_enabled` gate (default false); release assets now include FLASH_RU.md and USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin). Tasks list in docs/PROJECT_STATUS_AND_ROADMAP.md.
+
+
 Last updated: 2026-12-16 (fork/esp32-portal: MQTT Bridge dual-topic on feature/mqtt-bridge, v1.5.23 stable)
 
 ## Latest firmware work — 2026-12-16: MQTT Bridge dual-topic publishing (feature/mqtt-bridge)

@@ -11,6 +11,8 @@ NetworkManager::NetworkManager(ConfigManager& configManager) : config(configMana
     handleMQTTMessage(topic, payload, length);
   });
   mqttClient.setBufferSize(2048);
+  outQueue = xQueueCreate(8, sizeof(MqttOutMsg));
+  if (!outQueue) Serial.println("MQTT: outQueue allocation failed");
 }
 
 void NetworkManager::begin() {
@@ -101,6 +103,8 @@ void NetworkManager::loop() {
     return;
   }
   
+  drainOutQueue();
+
   // MQTT reconnect (only if enabled)
   if (mqttEnabled) {
     if (!mqttConnected) {
@@ -312,6 +316,7 @@ void NetworkManager::connectMQTT() {
     
     // Publish online status (dual-topic)
     publishStatus("online");
+    flushOffline();
     
     // Also publish LWT for bridge topic
     if (bridgeEnabled) {
@@ -360,66 +365,91 @@ void NetworkManager::handleMQTTMessage(char* topic, byte* payload, unsigned int 
   }
 }
 
+bool NetworkManager::enqueuePayload(uint8_t kind, const String& json) {
+  if (!mqttEnabled || !outQueue) return false;
+  char* copy = (char*)malloc(json.length() + 1);
+  if (!copy) { pubDroppedCount++; return false; }
+  memcpy(copy, json.c_str(), json.length() + 1);
+  MqttOutMsg msg{kind, copy};
+  if (xQueueSend(outQueue, &msg, 0) != pdTRUE) {
+    free(copy); pubDroppedCount++; return false;
+  }
+  return true;
+}
+
 bool NetworkManager::publishTelemetry(JsonVariantConst telemetry) {
-  if (!mqttEnabled || !mqttConnected) {
-    return false; // Don't buffer if MQTT disabled
-  }
-  
-  const Config& cfg = config.get();
-  String deviceId = cfg.mqtt_client_id;
-  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
-  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
-  
-  String payload;
-  serializeJson(telemetry, payload);
-  
-  bool result = true;
-  
-  // Legacy topic: deye/{device_id}/telemetry
-  String legacyTopic = "deye/" + deviceId + "/telemetry";
-  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), false) && result;
-  
-  // New bridge topic: deyehub/v1/{deviceId}/telemetry
-  if (bridgeEnabled) {
-    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/telemetry";
-    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), false) && result;
-  }
-  
-  if (!result) {
-    Serial.println("Failed to publish telemetry");
-  }
-  return result;
+  if (!mqttEnabled) return false;
+  String payload; serializeJson(telemetry, payload);
+  return enqueuePayload(0, payload);
 }
 
 bool NetworkManager::publishSettings(JsonVariantConst settings) {
-  if (!mqttEnabled || !mqttConnected) {
-    return false; // Don't buffer if MQTT disabled
-  }
-  
+  if (!mqttEnabled) return false;
+  String payload; serializeJson(settings, payload);
+  return enqueuePayload(1, payload);
+}
+
+bool NetworkManager::publishTelemetryNow(const char* payload) {
+  if (!mqttConnected || !payload) return false;
   const Config& cfg = config.get();
   String deviceId = cfg.mqtt_client_id;
-  String bridgeDeviceId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
-  bool bridgeEnabled = cfg.mqtt_bridge_enabled;
-  
-  String payload;
-  serializeJson(settings, payload);
-  
-  bool result = true;
-  
-  // Legacy topic: deye/{device_id}/settings
-  String legacyTopic = "deye/" + deviceId + "/settings";
-  result = mqttClient.publish(legacyTopic.c_str(), payload.c_str(), true) && result;
-  
-  // New bridge topic: deyehub/v1/{deviceId}/settings
-  if (bridgeEnabled) {
-    String bridgeTopic = "deyehub/v1/" + bridgeDeviceId + "/settings";
-    result = mqttClient.publish(bridgeTopic.c_str(), payload.c_str(), true) && result;
+  String bridgeId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool ok = mqttClient.publish(("deye/" + deviceId + "/telemetry").c_str(), payload, true);
+  if (cfg.mqtt_bridge_enabled)
+    ok = mqttClient.publish(("deyehub/v1/" + bridgeId + "/telemetry").c_str(), payload, true) && ok;
+  if (ok) { pubOkCount++; lastPublishMs = millis(); } else pubFailCount++;
+  return ok;
+}
+
+bool NetworkManager::publishSettingsNow(const char* payload) {
+  if (!mqttConnected || !payload) return false;
+  const Config& cfg = config.get();
+  String deviceId = cfg.mqtt_client_id;
+  String bridgeId = cfg.mqtt_bridge_device_id.length() > 0 ? cfg.mqtt_bridge_device_id : deviceId;
+  bool ok = mqttClient.publish(("deye/" + deviceId + "/settings").c_str(), payload, true);
+  if (cfg.mqtt_bridge_enabled)
+    ok = mqttClient.publish(("deyehub/v1/" + bridgeId + "/settings").c_str(), payload, true) && ok;
+  if (ok) { pubOkCount++; lastPublishMs = millis(); } else pubFailCount++;
+  return ok;
+}
+
+void NetworkManager::storeOffline(char* payload) {
+  if (!payload) return;
+  if (offlineCount == OFFLINE_RING) {
+    free(offlineRing[offlineHead]);
+    offlineRing[offlineHead] = payload;
+    offlineHead = (offlineHead + 1) % OFFLINE_RING;
+    pubDroppedCount++;
+  } else {
+    offlineRing[(offlineHead + offlineCount) % OFFLINE_RING] = payload;
+    offlineCount++;
   }
-  
-  if (!result) {
-    Serial.println("Failed to publish settings");
+}
+
+void NetworkManager::flushOffline() {
+  while (offlineCount > 0 && mqttConnected) {
+    char* payload = offlineRing[offlineHead];
+    offlineRing[offlineHead] = nullptr;
+    offlineHead = (offlineHead + 1) % OFFLINE_RING;
+    offlineCount--;
+    if (payload) { publishTelemetryNow(payload); free(payload); }
   }
-  return result;
+}
+
+void NetworkManager::drainOutQueue() {
+  if (!outQueue) return;
+  MqttOutMsg msg;
+  while (xQueueReceive(outQueue, &msg, 0) == pdTRUE) {
+    if (!msg.payload) continue;
+    if (msg.kind == 0) {
+      if (mqttConnected) { publishTelemetryNow(msg.payload); free(msg.payload); }
+      else storeOffline(msg.payload);
+    } else {
+      if (mqttConnected) publishSettingsNow(msg.payload);
+      else pubDroppedCount++;
+      free(msg.payload);
+    }
+  }
 }
 
 bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra) {
@@ -452,6 +482,8 @@ bool NetworkManager::publishStatus(const String& status, JsonVariantConst extra)
     }
   }
   
+  if (statusExtraCallback) { JsonObject obj = doc.as<JsonObject>(); statusExtraCallback(obj); }
+
   String payload;
   serializeJson(doc, payload);
   
