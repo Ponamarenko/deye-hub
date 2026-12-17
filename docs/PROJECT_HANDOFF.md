@@ -1,8 +1,15 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, read-only UI)
+Last updated: 2026-12-17 (fixed manifest.json generation in release workflow)
 
-## Latest firmware work — 2026-12-15: fork/esp32-portal — new ESP32 portal visual on the v1.4.49 line
+## Latest firmware work — 2026-12-17: fixed manifest.json generation in release workflow
+
+- Fixed manifest.json generation paths in release workflow (v1.5.26-test-firmware): corrected firmware.bin paths from `firmware.bin` to `../firmware.bin` when generating checksums in release/ directory
+- Added debug output to track manifest.json generation and file sizes
+- manifest.json now properly published with releases for future OTA update checks
+- Workflow test pending: need to verify successful completion on GitHub
+
+## Latest firmware work — 2026-12-15: fork/esp32-portal — new ESP32 portal visual on v1.4.49 line
 
 - Owner decision (2026-12-15): the GyverHub v2 experiment is abandoned; nothing is taken from it. Fork branch `fork/esp32-portal` bases on `origin/main` (`b346bb4` = v1.4.49 `ae0399e` + SG04LP3 read-only profile). No Gyver* mentions in fork code (grep over `firmware/src`, `firmware/include`, `firmware/data/web`, workflows: clean).
 - Backend unchanged: same single poller/transport, `partitions.csv`, board flash settings, read_only/WriteGuard. Only the portal page is replaced. v2 line note: `v2.0.7-firmware` was still published from the old v2 branch before the pivot (firmware.bin 1,204,272 B + `SHA256SUMS.txt` + `USB_RECOVERY.zip`, release workflow 49464032495); existing tags/releases untouched.
