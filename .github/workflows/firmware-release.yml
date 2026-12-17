@@ -52,6 +52,16 @@ jobs:
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
+          cat > manifest.json <<MANIFEST
+          {
+            "version": "${{ env.RELEASE_TAG }}",
+            "url": "https://github.com/Ponamarenko/dev-server/releases/download/${{ env.RELEASE_TAG }}/firmware.bin",
+            "sha256": "$(sha256sum release/firmware.bin | cut -d' ' -f1)",
+            "size": $(stat -c%s release/firmware.bin),
+            "notes": "See FLASH_RU.md"
+          }
+          MANIFEST
+
           cat > FLASH_RU.md <<MD
           # Deye Hub ${{ env.RELEASE_TAG }} — прошивка
 
@@ -64,22 +74,8 @@ jobs:
           ## OTA
           http://<ip-платы>/update -> загрузить firmware.bin из релиза.
           MD
-      - name: Sync root firmware.bin to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout origin/main
-          cp release/firmware.bin firmware.bin
-          git add firmware.bin
-          if git diff --cached --quiet; then
-            echo "Root firmware.bin is already current."
-          else
-            git commit -m "Sync root firmware.bin for ${RELEASE_TAG}"
-            git fetch origin main
-            git rebase origin/main || git rebase --abort || true
-            git push origin HEAD:main || echo "WARNING: root firmware.bin sync skipped (main moved)"
-          fi
+
+
       - name: Publish OTA firmware
         uses: softprops/action-gh-release@v2
         with:
@@ -90,6 +86,14 @@ jobs:
           body_path: firmware/RELEASE_NOTES.md
           files: |
             release/firmware.bin
+            release/manifest.json
             release/SHA256SUMS.txt
             release/USB_RECOVERY.zip
             release/FLASH_RU.md
+
+      - name: Publish manifest.json to dev-server
+        if: github.repository != 'Ponamarenko/dev-server'
+        run: |
+          gh release upload ${{ env.RELEASE_TAG }} release/manifest.json --repo Ponamarenko/dev-server --clobber
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
