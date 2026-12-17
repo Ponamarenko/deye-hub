@@ -52,7 +52,7 @@ jobs:
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
-          cat > FLASH_RU.md <<'MD'
+          cat > FLASH_RU.md <<MD
           # Deye Hub ${RELEASE_TAG} — прошивка
 
           ## USB (терминал)
