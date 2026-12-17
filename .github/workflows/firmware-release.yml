@@ -76,7 +76,9 @@ MD
             echo "Root firmware.bin is already current."
           else
             git commit -m "Sync root firmware.bin for ${RELEASE_TAG}"
-            git push origin HEAD:main
+            git fetch origin main
+            git rebase origin/main || git rebase --abort || true
+            git push origin HEAD:main || echo "WARNING: root firmware.bin sync skipped (main moved)"
           fi
       - name: Publish OTA firmware
         uses: softprops/action-gh-release@v2
