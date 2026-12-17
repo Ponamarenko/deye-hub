@@ -100,7 +100,7 @@ MD
             release/USB_RECOVERY.zip
             release/FLASH_RU.md
             release/manifest.json
+          repo: Ponamarenko/dev-server
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: Ponamarenko/dev-server
 # Force workflow re-registration
