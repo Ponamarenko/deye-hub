@@ -1,7 +1,6 @@
 name: ESP32-S3 OTA release
 
 on:
-  create:
   push:
     tags:
       - "v*-firmware*"
