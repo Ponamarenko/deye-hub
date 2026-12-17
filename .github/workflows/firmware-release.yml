@@ -52,8 +52,20 @@ jobs:
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
+          FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
+          FIRMWARE_SIZE=$(stat -c%s firmware.bin)
+          cat > manifest.json <<MANIFEST
+          {
+            "version": "${{ env.RELEASE_TAG }}",
+            "url": "https://github.com/Ponamarenko/dev-server/releases/download/${{ env.RELEASE_TAG }}/firmware.bin",
+            "sha256": "$FIRMWARE_SHA",
+            "size": $FIRMWARE_SIZE,
+            "notes": "See FLASH_RU.md"
+          }
+          MANIFEST
+
           cat > FLASH_RU.md <<'MD'
-# Deye Hub ${RELEASE_TAG} — прошивка
+# Deye Hub ${{ env.RELEASE_TAG }} — прошивка — прошивка
 
 ## USB (терминал)
 esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
