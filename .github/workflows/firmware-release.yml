@@ -53,7 +53,9 @@ jobs:
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
           FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
+          echo "DEBUG: FIRMWARE_SHA=$FIRMWARE_SHA"
           FIRMWARE_SIZE=$(stat -c%s firmware.bin)
+          echo "DEBUG: FIRMWARE_SIZE=$FIRMWARE_SIZE"
           cat > manifest.json <<MANIFEST
           {
             "version": "${{ env.RELEASE_TAG }}",
