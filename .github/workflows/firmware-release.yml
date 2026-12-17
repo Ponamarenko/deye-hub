@@ -47,6 +47,17 @@ jobs:
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
+          FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
+          FIRMWARE_SIZE=$(stat -c%s firmware.bin)
+          cat > manifest.json <<MANIFEST
+          {
+            "version": "${{ env.RELEASE_TAG }}",
+            "url": "https://github.com/Ponamarenko/dev-server/releases/download/${{ env.RELEASE_TAG }}/firmware.bin",
+            "sha256": "$FIRMWARE_SHA",
+            "size": $FIRMWARE_SIZE,
+            "notes": "See FLASH_RU.md"
+          }
+          MANIFEST
           cat > FLASH_RU.md <<'MD'
 # Deye Hub ${RELEASE_TAG} — прошивка
 
@@ -75,7 +86,7 @@ MD
             git rebase origin/main || git rebase --abort || true
             git push origin HEAD:main || echo "WARNING: root firmware.bin sync skipped (main moved)"
           fi
-      - name: Publish OTA firmware
+      - name: Publish OTA firmware to dev-server
         uses: softprops/action-gh-release@v2
         with:
           name: "Deye Hub ${{ env.RELEASE_TAG }}"
@@ -88,4 +99,8 @@ MD
             release/SHA256SUMS.txt
             release/USB_RECOVERY.zip
             release/FLASH_RU.md
+            release/manifest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: Ponamarenko/dev-server
 # Force workflow re-registration

@@ -1238,16 +1238,10 @@ void WebServerManager::handleOtaStatus() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   bool canSwitch = false;
-  String runningVersion = "—";
+  String runningVersion = DEYE_HUB_VERSION;  // Running partition always has our firmware version
   String nextVersion = "—";
   
-  if (running) {
-    esp_app_desc_t desc;
-    if (esp_ota_get_partition_description(running, &desc) == ESP_OK) {
-      runningVersion = String(desc.version);
-    }
-  }
-  
+  // Read version from the other partition
   if (next && next->address != (running ? running->address : 0)) {
     esp_app_desc_t desc;
     if (esp_ota_get_partition_description(next, &desc) == ESP_OK) {

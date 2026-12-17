@@ -1,0 +1,7 @@
+{
+  "version": "v1.5.28-firmware",
+  "url": "https://github.com/Ponamarenko/dev-server/releases/download/v1.5.28-firmware/firmware.bin",
+  "sha256": "d9c9c488038078df3afb219334a02255bb2c742f8ec0c98c530ddae5d1aea6bc",
+  "size": 1461216,
+  "notes": "See FLASH_RU.md"
+}

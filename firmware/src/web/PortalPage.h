@@ -632,6 +632,15 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <div class="card">
         <div class="card-hdr"><span>Сканер регистров инвертора</span><span class="pill" id="scan-state">—</span></div>
         <div class="metric-sub">Только чтение (FC03) по известным диапазонам регистров LP1/LP3 через общий транспорт с поллером. Во время сканирования опрос телеметрии может прерываться. Ошибка одного регистра не останавливает остальные — причина пишется в живой лог.</div>
+        <div class="fg" style="margin-bottom:10px">
+          <label>Модель инвертора</label>
+          <select id="scan-model" onchange="setScanModel()">
+            <option value="auto">Авто (из профиля)</option>
+            <option value="lp1">LP1 (SUN-12K-SG04LP1/05LP1)</option>
+            <option value="lp3">LP3 (SUN-12K-SG04LP3/05LP3)</option>
+          </select>
+          <div class="hint">Выберите модель для сканирования соответствующих регистров. "Авто" — по текущему профилю инвертора.</div>
+        </div>
         <div class="actions" style="margin:12px 0">
           <button class="btn" id="scan-start" onclick="startScan()">▶ Начать сканирование</button>
           <button class="btn btn-danger" id="scan-stop" onclick="stopScan()" disabled>■ Остановить</button>
@@ -1404,9 +1413,19 @@ async function pollScan() {
     if (!d.running) loadRegReport();
   } catch (e) { setText('scan-progress', 'Ошибка: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна, обновится автоматически' : e.message)); }
 }
+function setScanModel() {
+  const model = $('scan-model').value;
+  // Store selected model for scan start
+  window.scanModel = model;
+}
+
 async function startScan() {
   $('scan-start').disabled = true; $('scan-stop').disabled = false;
-  try { await post('/api/diagnostic/scan/start'); pollScan(); }
+  const model = $('scan-model').value;
+  try { 
+    await post('/api/diagnostic/scan/start', {model: model}); 
+    pollScan(); 
+  }
   catch (e) {
     // Keep the reason visible: polling here would overwrite it with 0/0.
     setText('scan-progress', 'Ошибка старта: ' + e.message);
@@ -1718,12 +1737,12 @@ async function exportConfig() {
 
 async function exportCaCert() {
   try {
-    const c = await get('/api/config');
-    if (!c.mqtt_ca_cert || c.mqtt_ca_cert.trim() === '') {
-      toast('CA сертификат не настроен', 'warn');
+    const qr = await get('/api/cloud/qr-config');
+    if (!qr.ca || qr.ca.trim() === '') {
+      toast('CA сертификат не настроен (настройте TLS и CA в настройках MQTT)', 'warn');
       return;
     }
-    const blob = new Blob([c.mqtt_ca_cert], {type: 'application/x-pem-file'});
+    const blob = new Blob([qr.ca], {type: 'application/x-pem-file'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'deye-hub-ca.crt';
     document.body.appendChild(a); a.click(); a.remove();
