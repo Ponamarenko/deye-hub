@@ -1,4 +1,4 @@
-/* Deye Hub MQTT dialog for TEXHIKA 0.2.3 UI. Self-contained overlay, themed. */
+/* Deye Hub MQTT dialog for TEXHIKA 0.2.4 UI. Self-contained overlay, themed. */
 (function () {
   'use strict';
   function call(method, args) { try { if (window.DeyeHubNative) return DeyeHubNative.call(method, JSON.stringify(args === undefined ? [] : (Array.isArray(args) ? args : [args]))); } catch (e) {} return ''; }
@@ -131,20 +131,36 @@
   };
   window.onMqttQrScanned = function (text) {
     var filled = false;
-    // JSON
+    // QrConfig v1/v2 (firmware board QR): {v, h, p, d, u, pw, t, tls, c}
     try {
-      var o = JSON.parse(text);
-      if (o && typeof o === 'object') {
-        if (o.host) { set('dh_host', o.host); filled = true; }
-        if (o.port) { set('dh_port', o.port); filled = true; }
-        if (o.device || o.deviceId || o.serial) { set('dh_device', o.device || o.deviceId || o.serial); filled = true; }
-        if (o.user || o.username) { set('dh_user', o.user || o.username); filled = true; }
-        if (o.password || o.pass) { set('dh_pass', o.password || o.pass); filled = true; }
-        if (o.topicPrefix || o.prefix) { set('dh_prefix', o.topicPrefix || o.prefix); filled = true; }
-        if (typeof o.tls !== 'undefined') { dlg.querySelector('#dh_tls').checked = !!o.tls; filled = true; }
-        if (o.cert || o.ca || o.certificate) { set('dh_cert', o.cert || o.ca || o.certificate); filled = true; }
+      var q = JSON.parse(text);
+      if (q && typeof q === 'object' && q.v) {
+        if (q.h) { set('dh_host', q.h); filled = true; }
+        if (q.p) { set('dh_port', q.p); filled = true; }
+        if (q.d) { set('dh_device', q.d); filled = true; }
+        if (q.u) { set('dh_user', q.u); filled = true; }
+        if (q.pw) { set('dh_pass', q.pw); filled = true; }
+        if (q.t) { set('dh_prefix', q.t); filled = true; }
+        if (typeof q.tls !== 'undefined') { dlg.querySelector('#dh_tls').checked = !!q.tls; filled = true; }
+        if (q.c || q.ca || q.cert) { set('dh_cert', q.c || q.ca || q.cert); filled = true; }
       }
     } catch (e) {}
+    // JSON (generic)
+    if (!filled) {
+      try {
+        var o = JSON.parse(text);
+        if (o && typeof o === 'object') {
+          if (o.host) { set('dh_host', o.host); filled = true; }
+          if (o.port) { set('dh_port', o.port); filled = true; }
+          if (o.device || o.deviceId || o.serial) { set('dh_device', o.device || o.deviceId || o.serial); filled = true; }
+          if (o.user || o.username) { set('dh_user', o.user || o.username); filled = true; }
+          if (o.password || o.pass) { set('dh_pass', o.password || o.pass); filled = true; }
+          if (o.topicPrefix || o.prefix) { set('dh_prefix', o.topicPrefix || o.prefix); filled = true; }
+          if (typeof o.tls !== 'undefined') { dlg.querySelector('#dh_tls').checked = !!o.tls; filled = true; }
+          if (o.cert || o.ca || o.certificate) { set('dh_cert', o.cert || o.ca || o.certificate); filled = true; }
+        }
+      } catch (e) {}
+    }
     // URL
     if (!filled) {
       try {
@@ -163,6 +179,26 @@
           else if (key === 'prefix' || key === 'topicprefix') set('dh_prefix', v);
           else if (key === 'tls') dlg.querySelector('#dh_tls').checked = (v !== '0' && v !== 'false');
           else if (key === 'cert' || key === 'ca') set('dh_cert', v);
+        });
+      } catch (e) {}
+    }
+    // Query/key-value form: v=1&h=...&p=... or h=...;p=...
+    if (!filled && text.indexOf('=') >= 0 && text.indexOf('://') < 0) {
+      try {
+        text.split(/[&;\n]+/).forEach(function (pair) {
+          var i = pair.indexOf('=');
+          if (i <= 0) return;
+          var k = pair.slice(0, i).trim().toLowerCase();
+          var v = decodeURIComponent(pair.slice(i + 1).trim());
+          if (!v) return;
+          if (k === 'h' || k === 'host') { set('dh_host', v); filled = true; }
+          else if (k === 'p' || k === 'port') { set('dh_port', v); filled = true; }
+          else if (k === 'd' || k === 'device' || k === 'deviceid' || k === 'serial') { set('dh_device', v); filled = true; }
+          else if (k === 'u' || k === 'user' || k === 'username') { set('dh_user', v); filled = true; }
+          else if (k === 'pw' || k === 'pass' || k === 'password') { set('dh_pass', v); filled = true; }
+          else if (k === 't' || k === 'prefix' || k === 'topicprefix') { set('dh_prefix', v); filled = true; }
+          else if (k === 'tls') { dlg.querySelector('#dh_tls').checked = (v !== '0' && v !== 'false'); filled = true; }
+          else if (k === 'c' || k === 'ca' || k === 'cert') { set('dh_cert', v); filled = true; }
         });
       } catch (e) {}
     }

@@ -51,15 +51,49 @@ window.HomePages = (() => {
         }
         sheet.addEventListener('close', restoreFont);
         function closeSheet() { restoreFont(); sheet.close(); }
+        let syncMenu = () => { };
+        function addLanguages(closeButton) {
+            // Keep localized accessible names and the original locale codes behind the short labels.
+            const group = d.createElement('div');
+            group.className = 'menu-languages';
+            group.setAttribute('role', 'group');
+            group.setAttribute('data-i18n-aria', 'Мова');
+            for (const [code, shortName, name, flag] of [
+                ['uk', 'UA', 'Українська', '<svg viewBox="0 0 24 16"><path fill="#0057b7" d="M0 0h24v8H0z"/><path fill="#ffdd00" d="M0 8h24v8H0z"/></svg>'],
+                ['en', 'EN', 'English', '<svg viewBox="0 0 48 32"><path fill="#012169" d="M0 0h48v32H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l48 32M48 0L0 32"/><path stroke="#c8102e" stroke-width="2" d="M-1 0l24 16m2 0l24 16M0 33l24-16m0-2L48-1"/><path stroke="#fff" stroke-width="10" d="M24 0v32M0 16h48"/><path stroke="#c8102e" stroke-width="6" d="M24 0v32M0 16h48"/></svg>']
+            ]) {
+                const button = d.createElement('button');
+                button.type = 'button';
+                button.dataset.language = code;
+                button.lang = code;
+                button.setAttribute('aria-label', name);
+                const label = d.createElement('span');
+                label.innerHTML = flag;
+                label.firstChild.setAttribute('aria-hidden', 'true');
+                label.append(d.createTextNode(shortName));
+                button.append(label);
+                button.onclick = () => { if (!isLocked())
+                    I18n.choose(code); };
+                group.append(button);
+            }
+            closeButton.before(group);
+            I18n.apply(sheet);
+        }
         function menu() {
             if (isLocked() || sheet.open)
                 return;
             restoreFont();
             sheet.innerHTML = '<header><span id="menuTitle"></span><button type="button">×</button></header>';
-            $('menuTitle').textContent = tr('Меню', 'Menu');
+            const captions = [];
+            const translate = (node, uk, en) => captions.push(() => { node.textContent = tr(uk, en); });
+            translate($('menuTitle'), 'Меню', 'Menu');
             const closeButton = sheet.querySelector('button');
-            closeButton.setAttribute('aria-label', tr('Закрити', 'Close'));
             closeButton.onclick = closeSheet;
+            syncMenu = () => {
+                closeButton.setAttribute('aria-label', tr('Закрити', 'Close'));
+                captions.forEach(update => update());
+            };
+            addLanguages(closeButton);
             const header = sheet.querySelector('header');
             let startY;
             header.onpointerdown = e => { if (!e.target.closest('button')) {
@@ -69,12 +103,12 @@ window.HomePages = (() => {
             header.onpointerup = e => { if (header.hasPointerCapture(e.pointerId) && e.clientY - startY > 42)
                 closeSheet(); };
             for (const [title, ...items] of [
-                [tr('Пристрої', 'Devices'), ['inverter', 'manageSaved', 'Мої інвертори', 'My inverters'], ['signal', 'add', 'Додати пристрій', 'Add device'], ['grid', 'groupsTrial', 'Групи інверторів', 'Inverter groups']],
-                [tr('Персоналізація', 'Personalization'), ['palette', 'visual', 'Оформлення', 'Appearance'], ['tiles', 'panel', 'Плитки та шкали', 'Tiles and scales'], ['battery', 'energy', 'Час АКБ', 'Battery time'], ['settings', 'font', 'Розмір шрифту', 'Font size']],
-                [tr('Застосунок', 'App'), ['clock', 'interval', 'Інтервал опитування', 'Polling interval'], ['smart', 'simple', 'Спрощений режим', 'Simple mode'], ['bms', 'info', 'Інформація про пристрій', 'Device information'], ['cycles', 'logTrial', 'Історія змін', 'Release notes'], ['sun', 'demoTools', 'Деморежим', 'Demo mode'], ['signal', 'shareReport', 'Поділитися діагностикою', 'Share diagnostics'], ['privacy', 'privacyButton', 'Політика конфіденційності', 'Privacy policy'], ['house', 'appAbout', 'Про застосунок', 'About']]
+                [['Пристрої', 'Devices'], ['inverter', 'manageSaved', 'Мої інвертори', 'My inverters'], ['signal', 'add', 'Додати пристрій', 'Add device'], ['grid', 'groupsTrial', 'Групи інверторів', 'Inverter groups']],
+                [['Персоналізація', 'Personalization'], ['palette', 'visual', 'Оформлення', 'Appearance'], ['tiles', 'panel', 'Плитки та шкали', 'Tiles and scales'], ['battery', 'energy', 'Час АКБ', 'Battery time'], ['settings', 'font', 'Розмір шрифту', 'Font size']],
+                [['Застосунок', 'App'], ['clock', 'interval', 'Інтервал опитування', 'Polling interval'], ['smart', 'simple', 'Спрощений режим', 'Simple mode'], ['bms', 'info', 'Інформація про пристрій', 'Device information'], ['cycles', 'logTrial', 'Історія змін', 'Release notes'], ['sun', 'demoTools', 'Деморежим', 'Demo mode'], ['signal', 'shareReport', 'Поділитися діагностикою', 'Share diagnostics'], ['privacy', 'privacyButton', 'Політика конфіденційності', 'Privacy policy'], ['house', 'appAbout', 'Про застосунок', 'About']]
             ]) {
                 const heading = d.createElement('h3'), group = d.createElement('article');
-                heading.textContent = title;
+                translate(heading, ...title);
                 sheet.append(heading, group);
                 for (const [icon, key, uk, en] of items) {
                     if (key === 'simple' && (!hasDevice() || window.isDemoMode()))
@@ -85,10 +119,12 @@ window.HomePages = (() => {
                     button.type = 'button';
                     button.dataset.to = key;
                     button.innerHTML = MenuIcons.svg(icon, 'picG');
-                    button.append(d.createTextNode(tr(uk, en)));
+                    const caption = d.createTextNode('');
+                    button.append(caption);
+                    translate(caption, uk, en);
                     if (key === 'logTrial' && $('toolsTab').classList.contains('unread')) {
                         const badge = d.createElement('small');
-                        badge.textContent = tr('● Нове', '● New');
+                        translate(badge, '● Нове', '● New');
                         button.append(badge);
                     }
                     group.append(button);
@@ -119,6 +155,7 @@ window.HomePages = (() => {
                     };
                 }
             }
+            syncMenu();
             sheet.showModal();
             sheet.scrollTop = 0;
         }
@@ -127,6 +164,8 @@ window.HomePages = (() => {
         sheet.onclick = e => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top)
             closeSheet(); };
         function labels() {
+            if (sheet.open)
+                syncMenu();
             $('moreG').setAttribute('aria-label', tr('Меню', 'Menu'));
             $('welcomeMenu').textContent = tr('Меню', 'Menu');
             picker.setAttribute('aria-label', tr('Режим перегляду', 'Dashboard views'));

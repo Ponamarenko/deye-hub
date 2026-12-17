@@ -321,11 +321,11 @@
         }
         function update() {
             tiles.forEach(({ tile, value, unit, name, more, art, bar }, i) => {
-                var _b, _c;
+                var _b, _c, _d, _e;
                 const id = demo ? '' : slots[i], item = id === batteryTime.id ? batteryTime : items.get(id), lbl = item ? label(item, true) : id ? T('Обрана сутність') : T('Плитка {number}', { number: i + 1 });
-                const [reading, measure] = item === batteryTime ? EnergyExtras.tileReading(offline ? null : batteryResult) : item ? format(values[id], item, offline || item.id === 'battery_sensor' && !['lithium', 'soc'].includes(batteryResult === null || batteryResult === void 0 ? void 0 : batteryResult.mode)) : ['—', ''];
-                tile.classList.toggle("readingDelayed", reading !== "—" && Date.now() > ((_b = values[id]) === null || _b === void 0 ? void 0 : _b.delayAt));
-                const raw = reading === '—' ? null : (_c = values[id]) === null || _c === void 0 ? void 0 : _c.value;
+                const [reading, measure] = item === batteryTime ? EnergyExtras.tileReading(offline ? null : batteryResult) : item ? format(values[id], item, offline || item.id === 'battery_sensor' && !((_b = values[id]) === null || _b === void 0 ? void 0 : _b.aggregate) && !['lithium', 'soc'].includes(batteryResult === null || batteryResult === void 0 ? void 0 : batteryResult.mode)) : ['—', ''];
+                tile.classList.toggle("readingDelayed", reading !== "—" && Date.now() > ((_c = values[id]) === null || _c === void 0 ? void 0 : _c.delayAt));
+                const raw = reading === '—' ? null : (_d = values[id]) === null || _d === void 0 ? void 0 : _d.value;
                 const manual = custom(i), icon = preferences.tileIcons && item ? (manual || symbol(item, raw)) : '';
                 if (art.dataset.icon !== icon) {
                     art.dataset.icon = icon;
@@ -356,7 +356,7 @@
                     value.style.fontSize = '';
                 value.textContent = reading;
                 unit.textContent = measure;
-                name.textContent = item === batteryTime && (batteryResult === null || batteryResult === void 0 ? void 0 : batteryResult.basis) === 'load' ? T('Резерв АКБ') : lbl;
+                name.textContent = ((_e = values[id]) === null || _e === void 0 ? void 0 : _e.first) ? '№1 · ' + lbl : item === batteryTime && (batteryResult === null || batteryResult === void 0 ? void 0 : batteryResult.basis) === 'load' ? T('Резерв АКБ') : lbl;
                 more.setAttribute('aria-label', T('Обрати сутність для плитки {number}', { number: i + 1 }));
             });
             fitValues();

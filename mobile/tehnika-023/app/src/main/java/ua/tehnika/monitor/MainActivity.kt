@@ -76,7 +76,10 @@ class MainActivity : Activity() {
                 assetLoader.shouldInterceptRequest(request.url)
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                try { web.evaluateJavascript("window.__dh_emitReady && window.__dh_emitReady({serial:''});", null) } catch (e: Exception) {}
+                val device = str("mqtt_device")
+                val info = JSONObject().put("serial", device).put("host", str("mqtt_host")).put("port", str("mqtt_port", "8883"))
+                try { web.evaluateJavascript("window.__dh_emitReady && window.__dh_emitReady(" + info.toString() + ");", null) } catch (e: Exception) {}
+                if (str("mqtt_host").isNotEmpty() && device.isNotEmpty()) startMqttSession()
             }
         }
         web.addJavascriptInterface(Bridge(), "DeyeHubNative")
@@ -144,6 +147,13 @@ class MainActivity : Activity() {
     private fun emitTelemetry(t: JSONObject) {
         runOnUiThread {
             try { web.evaluateJavascript("if(window.__dh_emitTelemetry)window.__dh_emitTelemetry(" + t.toString() + ");", null) } catch (e: Exception) {}
+        }
+    }
+
+    private fun emitStatus(kind: String, message: String) {
+        val info = JSONObject().put("kind", kind).put("message", message)
+        runOnUiThread {
+            try { web.evaluateJavascript("if(window.__dh_emitStatus)window.__dh_emitStatus(" + info.toString() + ");", null) } catch (e: Exception) {}
         }
     }
 
@@ -291,9 +301,7 @@ class MainActivity : Activity() {
             if (granted == 0) throw IllegalStateException("subscription rejected (ACL)")
 
             emitReady(deviceId)
-            runOnUiThread {
-                try { web.evaluateJavascript("if(window.onMqttStatus)window.onMqttStatus({kind:'connected',text:'Підключено · MQTT'});", null) } catch (e: Exception) {}
-            }
+            emitStatus("connected", "Підключено · MQTT")
 
             var lastPing = System.currentTimeMillis()
             while (mqttSessionRunning && gen == mqttSessionGen.get()) {
@@ -323,9 +331,7 @@ class MainActivity : Activity() {
             }
             return true
         } catch (e: Exception) {
-            runOnUiThread {
-                try { web.evaluateJavascript("if(window.onMqttStatus)window.onMqttStatus({kind:'error',text:'" + (e.message ?: "").replace("'", "\\'") + "'});", null) } catch (ex: Exception) {}
-            }
+            emitStatus("error", e.message ?: "Помилка MQTT")
             return false
         } finally {
             try { socket?.close() } catch (e: Exception) {}
@@ -336,15 +342,6 @@ class MainActivity : Activity() {
     private fun handleTelemetry(deviceId: String, payload: String) {
         try {
             val root = JSONObject(payload)
-            val tele = root.optJSONObject("telemetry") ?: root
-            val pv = tele.opt("pv_power") ?: tele.optJSONObject("pv")?.opt("power_w") ?: JSONObject.NULL
-            val grid = tele.opt("grid_power") ?: tele.optJSONObject("grid")?.opt("power_w") ?: JSONObject.NULL
-            val load = tele.opt("load_power") ?: tele.optJSONObject("load")?.opt("power_w") ?: JSONObject.NULL
-            val battery = tele.opt("battery_power") ?: tele.optJSONObject("battery")?.opt("power_w") ?: JSONObject.NULL
-            val soc = tele.opt("battery_soc") ?: tele.optJSONObject("battery")?.opt("soc") ?: JSONObject.NULL
-            val gridVoltage = tele.opt("grid_voltage") ?: tele.optJSONObject("grid")?.opt("voltage_v") ?: JSONObject.NULL
-            val batteryVoltage = tele.opt("battery_voltage") ?: tele.optJSONObject("battery")?.opt("voltage_v") ?: JSONObject.NULL
-            val now = System.currentTimeMillis()
             val t = JSONObject()
             t.put("serial", deviceId)
             t.put("device", deviceId)
@@ -352,29 +349,17 @@ class MainActivity : Activity() {
             t.put("port", str("mqtt_port", "8883"))
             t.put("transport", "mqtt")
             t.put("profile", "auto")
-            t.put("pv", pv)
-            t.put("grid", grid)
-            t.put("load", load)
-            t.put("battery", battery)
-            t.put("soc", soc)
-            t.put("gridVoltage", gridVoltage)
-            t.put("batteryVoltage", batteryVoltage)
-            t.put("at", now)
+            t.put("at", System.currentTimeMillis())
+            t.put("raw", root)
             emitTelemetry(t)
-            runOnUiThread {
-                try { web.evaluateJavascript("if(window.onMqttStatus)window.onMqttStatus({kind:'connected',text:'Підключено · MQTT'});", null) } catch (e: Exception) {}
-            }
+            emitStatus("connected", "Підключено · MQTT")
         } catch (e: Exception) {}
     }
 
     private fun handleStatus(deviceId: String, payload: String) {
         try {
             val online = JSONObject(payload).optBoolean("online", true)
-            if (!online) {
-                runOnUiThread {
-                    try { web.evaluateJavascript("if(window.onMqttStatus)window.onMqttStatus({kind:'error',text:'Плата офлайн'});", null) } catch (e: Exception) {}
-                }
-            }
+            if (!online) emitStatus("error", "Плата офлайн")
         } catch (e: Exception) {}
     }
 
@@ -429,6 +414,98 @@ class MainActivity : Activity() {
             s.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(host), port), timeoutMs)
             true
         } catch (e: Exception) { false } finally { try { s?.close() } catch (e: Exception) { } }
+    }
+
+    private fun readExact(inp: java.io.InputStream, dst: ByteArray, n: Int): Boolean {
+        var got = 0
+        while (got < n) {
+            val r = inp.read(dst, got, n - got)
+            if (r < 0) return false
+            got += r
+        }
+        return true
+    }
+
+    private fun crc16(data: ByteArray, len: Int): Int {
+        var crc = 0xFFFF
+        for (i in 0 until len) {
+            crc = crc xor (data[i].toInt() and 0xFF)
+            for (j in 0 until 8) {
+                crc = if (crc and 1 != 0) (crc shr 1) xor 0xA001 else crc shr 1
+            }
+        }
+        return crc and 0xFFFF
+    }
+
+    private fun probeV5Serial(host: String, port: Int, timeoutMs: Int): Long {
+        var socket: java.net.Socket? = null
+        return try {
+            socket = java.net.Socket()
+            socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(host), port), timeoutMs)
+            socket.soTimeout = timeoutMs
+            val out = socket.getOutputStream()
+            val inp = socket.getInputStream()
+            val slave = 1
+            val start = 0x003B
+            val count = 1
+            val rtu = ByteArray(8)
+            rtu[0] = slave.toByte()
+            rtu[1] = 0x03.toByte()
+            rtu[2] = ((start shr 8) and 0xFF).toByte()
+            rtu[3] = (start and 0xFF).toByte()
+            rtu[4] = ((count shr 8) and 0xFF).toByte()
+            rtu[5] = (count and 0xFF).toByte()
+            val crc = crc16(rtu, 6)
+            rtu[6] = (crc and 0xFF).toByte()
+            rtu[7] = ((crc shr 8) and 0xFF).toByte()
+            val sn = 0L
+            val body = java.io.ByteArrayOutputStream()
+            body.write(0xA5)
+            val payloadLen = 15 + rtu.size
+            body.write(payloadLen and 0xFF)
+            body.write((payloadLen shr 8) and 0xFF)
+            body.write(0x10)
+            body.write(0x45)
+            body.write(0)
+            body.write(0)
+            body.write((sn and 0xFF).toInt())
+            body.write(((sn shr 8) and 0xFF).toInt())
+            body.write(((sn shr 16) and 0xFF).toInt())
+            body.write(((sn shr 24) and 0xFF).toInt())
+            body.write(0x02)
+            body.write(0x00)
+            body.write(0x00)
+            for (i in 0 until 12) body.write(0)
+            body.write(rtu)
+            val bytes = body.toByteArray()
+            var sum = 0
+            for (i in 1 until bytes.size) sum += bytes[i].toInt() and 0xFF
+            val packet = ByteArray(bytes.size + 2)
+            System.arraycopy(bytes, 0, packet, 0, bytes.size)
+            packet[bytes.size] = (sum and 0xFF).toByte()
+            packet[bytes.size + 1] = 0x15.toByte()
+            out.write(packet)
+            out.flush()
+            // read reply
+            var found = false
+            for (i in 0 until 256) {
+                val one = ByteArray(1)
+                if (inp.read(one, 0, 1) <= 0) break
+                if ((one[0].toInt() and 0xFF) == 0xA5) { found = true; break }
+            }
+            if (!found) return 0L
+            val head = ByteArray(10)
+            if (!readExact(inp, head, 10)) return 0L
+            val plen = (head[0].toInt() and 0xFF) or ((head[1].toInt() and 0xFF) shl 8)
+            if (plen < 14 || plen > 260) return 0L
+            val tail = ByteArray(plen + 2)
+            if (!readExact(inp, tail, plen + 2)) return 0L
+            val frameSn = (head[6].toLong() and 0xFF) or
+                ((head[7].toLong() and 0xFF) shl 8) or
+                ((head[8].toLong() and 0xFF) shl 16) or
+                ((head[9].toLong() and 0xFF) shl 24)
+            if (frameSn > 0) frameSn else 0L
+        } catch (e: Exception) { 0L } finally { try { socket?.close() } catch (e: Exception) { } }
     }
 
     private fun emitLanScan(requestId: String, transport: String, phase: String, text: String, items: org.json.JSONArray, checked: Int, total: Int, timeLimited: Boolean) {
@@ -490,6 +567,8 @@ class MainActivity : Activity() {
                     item.put("name", "")
                     item.put("source", "tcp")
                     item.put("port", port)
+                    val serial = if (port == 8899) probeV5Serial(host, port, 1200) else 0L
+                    item.put("serial", if (serial > 0) serial.toString() else "")
                     items.put(item)
                 }
                 emitLanScan(requestId, "v5", "done", "Пошук завершено", items, checked, count, false)
@@ -537,6 +616,8 @@ class MainActivity : Activity() {
                                             item.put("kind", "possible")
                                             item.put("name", "")
                                             item.put("source", "port")
+                                            val serial = if (p == 8899) probeV5Serial(host, p, 1200) else 0L
+                                            item.put("serial", if (serial > 0) serial.toString() else "")
                                             items.put(item)
                                         }
                                     }

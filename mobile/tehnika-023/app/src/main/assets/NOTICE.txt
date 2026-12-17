@@ -1,4 +1,4 @@
-ТЕХНіКА 0.2.3
+ТЕХНіКА 0.2.4
 Copyright (c) 2026 Олександр Грудка · канал ТЕХНіКА.
 
 Adapted main LCD geometry/art from Deye · LCD ТЕХНіКА, source checkpoint 0.9.20.

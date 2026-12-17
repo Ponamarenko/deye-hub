@@ -89,9 +89,16 @@ window.StationDetails = (() => {
             return [];
         }
         function sourceId(field) {
-            var _a;
+            var _a, _b;
+            // LD is internal grid-port power, distinct from external CT and selected grid power.
+            // LP1 exposes it as signed L1 (167). The profile decoder already applies its scale.
+            if (field === 'internal_power' && ['p1-0', 'p1-1', 'p1-2'].includes(profile)) {
+                const ld = catalog.get('grid_l1_power_sensor');
+                if ((ld === null || ld === void 0 ? void 0 : ld.selectable) && ld.unit === 'W' && ((_a = ld.registers) === null || _a === void 0 ? void 0 : _a.length) === 1 && ld.registers[0] === 167)
+                    return ld.id;
+            }
             const id = field + '_sensor';
-            return field === 'battery_bms_temperature' && !((_a = catalog.get(id)) === null || _a === void 0 ? void 0 : _a.selectable) ? 'battery_temperature_sensor' : id;
+            return field === 'battery_bms_temperature' && !((_b = catalog.get(id)) === null || _b === void 0 ? void 0 : _b.selectable) ? 'battery_temperature_sensor' : id;
         }
         function collect() {
             var _a;

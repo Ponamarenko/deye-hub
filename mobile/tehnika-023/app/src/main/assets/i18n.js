@@ -3,6 +3,11 @@
     'use strict';
     var _a;
     const pairs = [
+        ['Очікуємо', 'Waiting'],
+        ['Група {kw} кВт', 'Group {kw} kW'],
+        ['Остання сума {age} с тому', 'Last total {age} s ago'],
+        ['Очікуємо спільний цикл', 'Waiting for matching readings'],
+        ['Якщо один інвертор уже показує загальну потужність, вибери його для цього показника.', 'If one inverter already reports the combined power, select it for that reading.'],
         ['Значки на плитках', 'Tile icons'],
         ['Компактний вигляд', 'Compact layout'],
         ["Пошук запускається твоєю кнопкою й перевіряє лише поточну локальну мережу: IP-адреси, відповіді логерів і назви від локального DNS. Результати тимчасові й не надсилаються розробнику. Сусідні Wi-Fi мережі та місцезнаходження не скануються. Після втрати зв’язку зі збереженим SolarMan V5 застосунок може локально запитати адресу саме цього SN. Автоматична заміна зберігається лише після перевіреної телеметрії; при VPN або для Modbus TCP вона не виконується.", "Manual discovery checks only the current local network. Results are temporary and are not sent to the developer. After losing a saved SolarMan V5 logger, the app may query that exact serial number locally. A new address is saved only after verified telemetry. Automatic address recovery is disabled for VPN, Modbus TCP and groups. Nearby Wi-Fi networks and location are not scanned."],

@@ -9,7 +9,7 @@ plugins {
 // A local build without GITHUB_RUN_NUMBER falls back to 16.
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 val computedVersionCode = if (runNumber != null && runNumber > 0) 1000 + runNumber else 16
-val appVersionName = "0.2.3-mqtt"
+val appVersionName = "0.2.4-mqtt"
 
 // Release signing comes from the environment (GitHub Secrets in CI):
 //   ANDROID_KEYSTORE_FILE (path to the .jks), ANDROID_KEYSTORE_PASSWORD,
@@ -31,7 +31,7 @@ android {
         applicationId = "com.deyehub.monitor"
         minSdk = 26
         targetSdk = 34
-        versionCode = 39
+        versionCode = 40
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

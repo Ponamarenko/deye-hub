@@ -1,6 +1,6 @@
 (() => {
     'use strict';
-    var _e;
+    var _b;
     const T = (key, args) => I18n.t(key, args);
     const $ = id => document.getElementById(id), lcd = $('lcd');
     let config = null, pending = null, lastAt = 0, lastMonotonic = 0, connection = 'idle', foreground = true, licensesLoaded = false, awaitingConnection = false, submittedAt = 0, lastSnapshot = null, demo = false, demoAt = 0, demoMonotonic = 0, statusText = 'Додай пристрій для підключення', formText = null, licenceError = false;
@@ -8,12 +8,29 @@
     const vpnDevices = new Set();
     const ratedKey = c => 'tehnika-nominal:' + c.serial + ':' + c.unit;
     const ratedWatts = new Map();
+    // Keep only verified identity details in memory. Opening an info card never starts a session.
+    const pickerTargets = new WeakMap(), knownDevices = new Map();
+    function rememberDevice({ connection, inverterSerial, profileLabel, nominal }) {
+        knownDevices.set(ratedKey(connection), { connection, inverterSerial, profileLabel, nominal });
+    }
+    function pickerContext(targets) {
+        const members = [];
+        for (const target of targets) {
+            const i = savedConnections.findIndex(c => sameDevice(c, target));
+            if (i < 0)
+                return null;
+            const c = savedConnections[i], known = knownDevices.get(ratedKey(c));
+            const sample = known && sameEndpoint(c, known.connection) ? known : { nominal: savedNominal(c) };
+            members.push({ name: deviceName(i), connection: c, sample });
+        }
+        return { members, demo: false };
+    }
     const aliasKey = c => 'tehnika-device-name:' + c.serial + ':' + c.unit;
     let renameTarget = null;
     function aliasOf(c) { try {
         return localStorage.getItem(aliasKey(c)) || '';
     }
-    catch (_e) {
+    catch (_b) {
         return '';
     } }
     function rememberNominal(c, watts) {
@@ -26,7 +43,7 @@
         try {
             localStorage.setItem(key, String(watts));
         }
-        catch (_e) { }
+        catch (_b) { }
         return true;
     }
     const routeKey = c => JSON.stringify([c.serial, c.unit, c.host, c.port]);
@@ -41,7 +58,7 @@
             groups = state.groups.filter(g => g && ['sum', 'separate'].includes(g.mode) && Array.isArray(g.members) && g.members.length === 2 && g.members.every(m => m && typeof m.serial === 'string' && Number.isInteger(m.unit)));
         restoreGroup = state.active || '';
     }
-    catch (_f) { }
+    catch (_e) { }
     const TCP = 'modbus-tcp', TCP_PORT = 8899, TCP_UNIT = 1;
     let simpleMode = false, homeNavigation = null;
     let connectionMode = 'v5', actionTarget = null, profileTarget = null, profileReason = '', tcpText = '';
@@ -53,7 +70,7 @@
         Native[name](...args);
         return true;
     } return false; };
-    function open(id, focus = true) { var _e; if (simpleMode && !['configurationDialog', 'permissionDialog'].includes(id))
+    function open(id, focus = true) { var _b; if (simpleMode && !['configurationDialog', 'permissionDialog'].includes(id))
         return; const d = $(id); if (d.open)
         return; if (typeof d.showModal === 'function')
         d.showModal();
@@ -61,7 +78,7 @@
         d.setAttribute('open', '');
         $('shade').hidden = false;
     } if (focus)
-        (_e = d.querySelector('input,button,select')) === null || _e === void 0 ? void 0 : _e.focus(); }
+        (_b = d.querySelector('input,button,select')) === null || _b === void 0 ? void 0 : _b.focus(); }
     function hideDialog(id) { const d = $(id); if (!d.open)
         return; if (typeof d.close === 'function')
         d.close();
@@ -74,7 +91,7 @@
         button.classList.add(className);
         return button;
     }
-    const indicators = IndicatorTiles.create({ nominal: c => c ? ratedWatts.get(ratedKey(c)) : 0, open, hide: hideDialog, native, moreButton, deviceName: () => group ? groupMemberName(group.members[0]) : $('device').textContent });
+    const indicators = IndicatorTiles.create({ nominal: c => summing() ? groupTotal === null || groupTotal === void 0 ? void 0 : groupTotal.nominal : c ? ratedWatts.get(ratedKey(c)) : 0, open, hide: hideDialog, native, moreButton, deviceName: () => group ? groupMemberName(group.members[0]) : $('device').textContent });
     let systemFontPercent = 100;
     function showFontPercent(percent) {
         document.documentElement.toggleAttribute('data-large-text', percent >= 145);
@@ -112,7 +129,7 @@
         try {
             collapsed = localStorage.getItem(key) === 'true';
         }
-        catch (_e) { }
+        catch (_b) { }
         button.querySelector('.foldGlyph').insertAdjacentHTML('afterbegin', MenuIcons.svg('tiles', 'foldIcon'));
         function render() {
             const available = !simpleMode && !!(config || group || demo) && regular + wide > 0;
@@ -139,7 +156,7 @@
                 if (!demo)
                     localStorage.setItem(key, String(collapsed));
             }
-            catch (_e) { }
+            catch (_b) { }
             render();
             if (!collapsed && typeof body.animate === 'function' &&
                 !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -151,7 +168,7 @@
             restore() { try {
                 collapsed = localStorage.getItem(key) === 'true';
             }
-            catch (_e) { } render(); },
+            catch (_b) { } render(); },
             regular(n) { regular = n; render(); },
             wide(n) { wide = n; render(); }
         };
@@ -208,8 +225,8 @@
     // Display-only cache. Never feed retained readings back into ETA, TOU or settings.
     let tileEvent = null, periods = new Map();
     function tileSnapshot(e) {
-        var _e, _f, _g;
-        if (!e || demo || !sameEndpoint(e.connection, group ? group.members[0] : config))
+        var _b, _e, _f;
+        if (!e || demo || !sameEndpoint(e.connection, group ? memberConnection(0) : config))
             return e;
         const active = group ? groupLatest[0] : lastSnapshot;
         if ((active === null || active === void 0 ? void 0 : active.profile) && active.profile !== e.profile)
@@ -224,14 +241,14 @@
         for (const [id, old] of Object.entries((tileEvent === null || tileEvent === void 0 ? void 0 : tileEvent.values) || {})) {
             if (!/(?:^|_)(?:power|voltage|current|temperature|frequency)_sensor$|^(?:today_|total_|month_)/.test(id))
                 continue;
-            if (id === 'load_l1_current_sensor' && ((_e = e.profile) === null || _e === void 0 ? void 0 : _e.startsWith('p1')))
+            if (id === 'load_l1_current_sensor' && ((_b = e.profile) === null || _b === void 0 ? void 0 : _b.startsWith('p1')))
                 continue;
-            if (!(id in values) || ((_f = values[id]) === null || _f === void 0 ? void 0 : _f.at) < old.at)
+            if (!(id in values) || ((_e = values[id]) === null || _e === void 0 ? void 0 : _e.at) < old.at)
                 values[id] = old;
         }
         const poll = configuration.seconds() * 1000;
         for (const [id, x] of Object.entries(values)) {
-            const age = now - (x === null || x === void 0 ? void 0 : x.at), period = (_g = periods.get(id)) !== null && _g !== void 0 ? _g : (id.startsWith('today_') ? 60000 : 0);
+            const age = now - (x === null || x === void 0 ? void 0 : x.at), period = (_f = periods.get(id)) !== null && _f !== void 0 ? _f : (id.startsWith('today_') ? 60000 : 0);
             const due = Math.max(poll, Math.ceil(period / poll) * poll), ttl = Math.max(staleSeconds() * 1000, due * 2 + 10000);
             if (!Number.isFinite(age) || age < -2000 || age >= ttl) {
                 delete values[id];
@@ -249,14 +266,39 @@
     });
     lcd.addEventListener('readsettings', e => { if (!simpleMode)
         settings.show(e.detail); });
-    window.onIndicators = e => { if (!demo)
-        extras.receive(e); indicators.snapshot(tileSnapshot(e)); configuration.updateTiles(); if (!group && !demo)
-        station.snapshot(e, config, lastSnapshot === null || lastSnapshot === void 0 ? void 0 : lastSnapshot.profile); if (!demo) {
-        settings.snapshot(e);
-        tou.contextChanged();
-    } };
+    window.onIndicators = e => {
+        var _b, _e;
+        if (demo || !group && (e === null || e === void 0 ? void 0 : e.groupId))
+            return;
+        if (group) {
+            if (!foreground || (e === null || e === void 0 ? void 0 : e.groupId) !== groupToken || e.cycle !== ((_b = groupLatest[0]) === null || _b === void 0 ? void 0 : _b.cycle) || !sameEndpoint(memberConnection(0), e.connection) || e.profile !== ((_e = groupLatest[0]) === null || _e === void 0 ? void 0 : _e.profile))
+                return;
+            if (summing()) {
+                if (e.catalog)
+                    periods = new Map(e.catalog.map(x => [x.id, x.period]));
+                groupMeta = { connection: e.connection, profile: e.profile, slots: e.slots, catalog: e.catalog };
+                paintGroupTiles();
+                // Subsequent refreshes carry only readings. Never restore slots over a newer binding.
+                groupMeta = { connection: e.connection, profile: e.profile };
+                configuration.updateTiles();
+                return;
+            }
+        }
+        if (!group)
+            extras.receive(e);
+        const snapshot = tileSnapshot(e);
+        indicators.snapshot(snapshot);
+        configuration.updateTiles();
+        if (!group) {
+            station.snapshot(e, config, lastSnapshot === null || lastSnapshot === void 0 ? void 0 : lastSnapshot.profile);
+            settings.snapshot(e);
+            tou.contextChanged();
+        }
+        if (snapshot === tileEvent)
+            return snapshot;
+    };
     window.onIndicatorBindings = e => { indicators.bindings(e); configuration.updateTiles(); };
-    window.onIndicatorPreview = e => { if (!demo)
+    window.onIndicatorPreview = e => { if (!demo && !group)
         extras.receive(e, true); indicators.preview(e); station.preview(e); if (!demo)
         settings.preview(e); };
     function clearAttempt() { automaticRecovery = null; activeAttempt = ''; awaitingConnection = false; pending = null; savedAttempt = false; }
@@ -268,7 +310,7 @@
         resumeStatus();
     } renderSaved(); }
     function close(id) {
-        var _e;
+        var _b;
         if (!$(id).open)
             return;
         if (id === 'indicatorDialog') {
@@ -301,7 +343,7 @@
             deleteTarget = null;
             deleteError = '';
             hideDialog(id);
-            (_e = [...$('savedPick').querySelectorAll('.saved-delete')].find(b => sameDevice(b.dataset, target))) === null || _e === void 0 ? void 0 : _e.focus();
+            (_b = [...$('savedPick').querySelectorAll('.saved-delete')].find(b => sameDevice(b.dataset, target))) === null || _b === void 0 ? void 0 : _b.focus();
             return;
         }
         if (id === 'connectionDialog') {
@@ -462,7 +504,7 @@
             $('licenses').textContent = await r.text();
             licensesLoaded = true;
         }
-        catch (_e) {
+        catch (_b) {
             licenceError = true;
             $('licenses').textContent = T('Не вдалося прочитати локальні ліцензії');
         }
@@ -532,6 +574,9 @@
         if (!Array.isArray(entries))
             return;
         savedConnections = entries;
+        for (const [key, item] of knownDevices)
+            if (!entries.some(c => sameEndpoint(c, item.connection)))
+                knownDevices.delete(key);
         const kept = groups.filter(g => g.members.every(m => entries.some(e => sameDevice(e, m))));
         if (kept.length !== groups.length) {
             groups = kept;
@@ -615,7 +660,7 @@
         updateAge();
     };
     window.onTelemetry = data => {
-        var _e, _f, _g;
+        var _b, _e, _f;
         if (demo || group || !data || !sameEndpoint(data.connection, pending || config))
             return;
         const received = data.connection;
@@ -628,6 +673,7 @@
             vpnDevices.add(key);
         else
             vpnDevices.delete(key);
+        rememberDevice(data);
         const nameChanged = rememberNominal(received, data.nominal);
         station.update(data);
         extras.update(data);
@@ -636,12 +682,12 @@
         config = received;
         $('mpptNotice').hidden = data.mppts !== 0;
         indicators.context(received, data.profile);
-        if (((_e = data.profile) === null || _e === void 0 ? void 0 : _e.startsWith("p1")) && data.values.gridConnected !== 0) {
+        if (((_b = data.profile) === null || _b === void 0 ? void 0 : _b.startsWith("p1")) && data.values.gridConnected !== 0) {
             if (tileEvent)
                 delete tileEvent.values.load_l1_current_sensor;
-            (_f = indicators.invalidateLoad) === null || _f === void 0 ? void 0 : _f.call(indicators);
+            (_e = indicators.invalidateLoad) === null || _e === void 0 ? void 0 : _e.call(indicators);
         }
-        (_g = window.drawWideNow) === null || _g === void 0 ? void 0 : _g.call(window);
+        (_f = window.drawWideNow) === null || _f === void 0 ? void 0 : _f.call(window);
         settings.context(received, data.profile);
         tou.contextChanged();
         if (navigate) {
@@ -676,7 +722,11 @@
         configuration.sync();
         updateAge();
     };
-    window.onAppPaused = () => { var _e; tileEvent = null; (_e = window.pauseOfflineDemo) === null || _e === void 0 ? void 0 : _e.call(window); homeNavigation === null || homeNavigation === void 0 ? void 0 : homeNavigation.cancel(); if (automaticRecovery)
+    window.onAppPaused = () => { var _b; if (group) {
+        resetFrames(Math.max(...groupCycle));
+        groupLatest = [null, null];
+        groupIssue = ['', ''];
+    } tileEvent = null; (_b = window.pauseOfflineDemo) === null || _b === void 0 ? void 0 : _b.call(window); homeNavigation === null || homeNavigation === void 0 ? void 0 : homeNavigation.cancel(); if (automaticRecovery)
         cancelAttempt(); sumContextReady = false; if (!demo)
         extras.pause(); secondExtras === null || secondExtras === void 0 ? void 0 : secondExtras.pause(); tou.close(); configuration.close(false); station.close(); if (search && !search.stopped) {
         cancelDiscovery();
@@ -688,8 +738,8 @@
     } indicators.close(false); settings.pause(); foreground = false; lcd.setPaused(true); if (secondLcd)
         secondLcd.setPaused(true); if (!demo)
         status('paused', 'Опитування призупинено', !$('connectionDialog').open); updateAge(); };
-    window.onAppResumed = () => { var _e; if (demo)
-        (_e = window.refreshOfflineDemo) === null || _e === void 0 ? void 0 : _e.call(window); settings.resume(); if (search && search.phase === 'paused')
+    window.onAppResumed = () => { var _b; if (demo)
+        (_b = window.refreshOfflineDemo) === null || _b === void 0 ? void 0 : _b.call(window); settings.resume(); if (search && search.phase === 'paused')
         renderSearch(); foreground = true; if (secondLcd)
         secondLcd.setPaused($('mainPanel').hidden || (group === null || group === void 0 ? void 0 : group.mode) !== 'separate'); lcd.setPaused($('mainPanel').hidden); updateAge(); };
     // The max keeps elapsed age across Android sleep, while clock rollback cannot make old data fresh.
@@ -787,41 +837,45 @@
         window.dispatchEvent(new Event('demochange'));
     };
     window.onDemoTelemetry = data => {
-        var _e;
+        var _b;
         if (!demo || !data)
             return;
         demoAt = Date.now();
         demoMonotonic = performance.now();
         lcd.setTelemetry(data, 6000, demoAt);
-        const sample = (_e = window.demoReadings) === null || _e === void 0 ? void 0 : _e.call(window);
+        const sample = (_b = window.demoReadings) === null || _b === void 0 ? void 0 : _b.call(window);
         if (sample)
             batteryStrip.update(Object.assign(Object.assign({}, EnergyExtras.estimate(sample, demoAt, 30000)), { mode: 'lithium', socNow: data.soc, cutoff: sample.battery_shutdown_soc_number.value, ah: sample.battery_capacity_number.value, volts: sample.battery_voltage_sensor.value, gridConnected: data.gridConnected }));
         station.demoUpdate(data);
         updateAge();
     };
     window.isDemoMode = () => demo;
-    setInterval(() => { var _e, _f; updateAge(); if (demo)
+    setInterval(() => { var _b, _e; updateAge(); if (demo)
         return; if (foreground && tileEvent && document.documentElement.dataset.homeView === "details" && !$("tileBlocks").hidden) {
-        (_e = indicators.refreshAge) === null || _e === void 0 ? void 0 : _e.call(indicators);
-        (_f = window.drawWideNow) === null || _f === void 0 ? void 0 : _f.call(window);
+        (_b = indicators.refreshAge) === null || _b === void 0 ? void 0 : _b.call(indicators);
+        (_e = window.drawWideNow) === null || _e === void 0 ? void 0 : _e.call(window);
     } if (!config && !group)
         extras.update(null); extras.render(); secondExtras === null || secondExtras === void 0 ? void 0 : secondExtras.render(); }, 1000);
     function deviceName(index) {
         const c = savedConnections[index];
         return (c && aliasOf(c)) || automaticName(index);
     }
+    function savedNominal(c) {
+        const key = ratedKey(c);
+        if (!ratedWatts.has(key)) {
+            let watts = 0;
+            try {
+                watts = Number(localStorage.getItem(key));
+            }
+            catch (_b) { }
+            ratedWatts.set(key, Number.isFinite(watts) ? watts : 0);
+        }
+        return ratedWatts.get(key);
+    }
     function automaticName(index) {
         const c = savedConnections[index];
         if (c) {
-            const key = ratedKey(c);
-            let watts = ratedWatts.get(key);
-            if (watts === undefined) {
-                try {
-                    watts = Number(localStorage.getItem(key));
-                }
-                catch (_e) { }
-                ratedWatts.set(key, watts || 0);
-            }
+            const watts = savedNominal(c);
             if (Number.isFinite(watts) && watts > 0)
                 return T('Deye {power} кВт', { power: new Intl.NumberFormat(I18n.locale, { maximumFractionDigits: 3 }).format(watts / 1000) });
         }
@@ -889,7 +943,7 @@
         beginConnection(entry, { fromSaved: true, retry: savedAttempt && samePending });
     }
     function renderSaved() {
-        var _e;
+        var _b;
         const list = $('savedPick'), rail = $('deviceRail'), focused = document.activeElement, scrollLeft = rail.scrollLeft;
         const focusedList = rail.contains(focused) ? rail : list.contains(focused) ? list : null;
         list.replaceChildren();
@@ -935,8 +989,10 @@
                 button.append(details);
                 button.onclick = () => selectSaved(entry);
                 container.append(button);
-                if (short)
+                if (short) {
+                    pickerTargets.set(button, [entry]);
                     container.append(profileMore(entry, index));
+                }
             }
             if (selected) {
                 const refresh = document.createElement('button');
@@ -963,7 +1019,7 @@
             renderGroupEntry(g, list, rail);
         rail.scrollLeft = scrollLeft;
         if (focusedList && !focusedList.hidden)
-            (_e = [...focusedList.querySelectorAll('button')].find(b => b.className === focused.className && sameDevice(b.dataset, focused.dataset))) === null || _e === void 0 ? void 0 : _e.focus({ preventScroll: true });
+            (_b = [...focusedList.querySelectorAll('button')].find(b => b.className === focused.className && sameDevice(b.dataset, focused.dataset))) === null || _b === void 0 ? void 0 : _b.focus({ preventScroll: true });
         savedFeedback();
     }
     function profileMore(entry, index) {
@@ -1003,7 +1059,7 @@
             else
                 localStorage.removeItem(aliasKey(target));
         }
-        catch (_e) {
+        catch (_b) {
             $('renameError').hidden = false;
             return;
         }
@@ -1074,14 +1130,14 @@
                 if (k.startsWith(artPrefix))
                     localStorage.removeItem(k);
         }
-        catch (_e) { }
+        catch (_b) { }
         const key = ratedKey(deleteTarget);
         ratedWatts.delete(key);
         try {
             localStorage.removeItem(key);
             localStorage.removeItem(aliasKey(deleteTarget));
         }
-        catch (_f) { }
+        catch (_e) { }
         vpnDevices.delete(routeKey(deleteTarget));
         settings.forget(result);
         tou.forget(result);
@@ -1306,7 +1362,8 @@
             invalidateSelection(search.text);
         renderSearch();
     };
-    window.handleBack = () => { if ($('sheetG').open) {
+    window.handleBack = () => { if (configuration.inspecting && !$('permissionDialog').open)
+        return configuration.back(); if ($('sheetG').open) {
         $('sheetG').close();
         return true;
     } if ($('extra').open) {
@@ -1328,8 +1385,8 @@
         tab('main', true);
         return true;
     } return false; };
-    const viewport = () => { var _e; return document.documentElement.style.setProperty('--visible-height', (((_e = window.visualViewport) === null || _e === void 0 ? void 0 : _e.height) || innerHeight) + 'px'); };
-    (_e = window.visualViewport) === null || _e === void 0 ? void 0 : _e.addEventListener('resize', viewport);
+    const viewport = () => { var _b; return document.documentElement.style.setProperty('--visible-height', (((_b = window.visualViewport) === null || _b === void 0 ? void 0 : _b.height) || innerHeight) + 'px'); };
+    (_b = window.visualViewport) === null || _b === void 0 ? void 0 : _b.addEventListener('resize', viewport);
     window.addEventListener('resize', viewport);
     viewport();
     for (const d of document.querySelectorAll('dialog'))
@@ -1368,7 +1425,7 @@
         try {
             localStorage.setItem(groupStore, JSON.stringify({ groups, active }));
         }
-        catch (_e) { }
+        catch (_b) { }
     }
     function groupMemberName(m) { return deviceName(savedConnections.findIndex(c => sameDevice(c, m))); }
     function groupName(g) { return g.members.map(m => groupMemberName(m)).join(' + '); }
@@ -1397,13 +1454,33 @@
         }));
     };
     function editGroup(g) {
+        var _b;
         let mode = g.mode;
         const description = document.createElement('p');
         description.className = 'hint';
         description.textContent = groupName(g);
+        const sources = document.createElement('div');
+        sources.className = 'groupSources';
+        sources.hidden = mode !== 'sum';
+        const selected = {};
+        for (const key of ['grid', 'load']) {
+            const label = document.createElement('label'), select = document.createElement('select');
+            label.textContent = T(key === 'grid' ? 'Мережа' : 'Навантаження');
+            select.dataset.source = key;
+            [T('Сума'), ...g.members.map((m, i) => '№' + (i + 1) + ' · ' + groupMemberName(m))].forEach((text, i) => select.add(new Option(text, String(i))));
+            select.value = String([1, 2].includes((_b = g.sources) === null || _b === void 0 ? void 0 : _b[key]) ? g.sources[key] : 0);
+            selected[key] = select;
+            label.append(select);
+            sources.append(label);
+        }
+        const hint = document.createElement('p');
+        hint.className = 'hint';
+        hint.textContent = T('Якщо один інвертор уже показує загальну потужність, вибери його для цього показника.');
+        sources.append(hint);
         const modes = ['separate', 'sum'].map(key => {
             const b = choice(T(key === 'sum' ? 'Сума' : 'Показати окремо'), () => {
                 mode = key;
+                sources.hidden = mode !== 'sum';
                 for (const option of modes)
                     option.setAttribute('aria-pressed', String(option.dataset.mode === mode));
             });
@@ -1414,12 +1491,13 @@
         const save = choice(T(groups.includes(g) ? 'Застосувати' : 'Створити групу'), () => {
             if (!groups.includes(g))
                 groups.push(g);
+            g.sources = { grid: Number(selected.grid.value), load: Number(selected.load.value) };
             g.mode = mode;
             hideDialog('groupDialog');
             selectGroup(g);
         }, true);
         save.id = 'saveGroup';
-        groupSheet(T('Як показувати групу?'), [description, ...modes, save]);
+        groupSheet(T('Як показувати групу?'), [description, ...modes, sources, save]);
     }
     function renderGroupEntry(g, list, rail) {
         const active = g === group;
@@ -1436,6 +1514,8 @@
             wrap.className = (short ? 'rail-device-wrap' : 'saved-row') + ' group-entry' + (active ? ' is-active' : '');
             const pick = choice('', () => selectGroup(g));
             pick.className = short ? 'rail-device' : 'saved-select';
+            if (short)
+                pickerTargets.set(pick, g.members);
             pick.setAttribute('aria-label', description);
             pick.title = description;
             if (active)
@@ -1489,6 +1569,7 @@
         sumContextReady = g.mode === 'sum';
         if (sumContextReady)
             extras.sumMembers(g.members.map(m => savedConnections.find(c => sameDevice(c, m))));
+        resetFrames();
         group = g;
         groupToken = String(++groupSeq);
         groupCycle = [-1, -1];
@@ -1497,7 +1578,7 @@
         groupTotal = null;
         persistGroups();
         indicators.context(null, '');
-        indicators.context(g.members[0], '');
+        indicators.context(memberConnection(0), '');
         settings.context(null, '');
         $('empty').hidden = true;
         $('mpptNotice').hidden = true;
@@ -1526,12 +1607,14 @@
         renderSaved();
         showActiveTile();
         refreshGroupAge();
-        native('startGroup', JSON.stringify({ id: groupToken, members: g.members }));
+        native('startGroup', JSON.stringify({ id: groupToken, members: g.members, mode: g.mode }));
         configuration.sync();
     }
     function leaveGroup(temporary = false) {
         if (!group)
             return;
+        resetFrames();
+        $('groupNotice').hidden = true;
         group = null;
         groupToken = '';
         groupLatest = [null, null];
@@ -1565,96 +1648,244 @@
         configuration.sync();
         updateAge();
     }
-    function sumGroup(samples) {
-        const [a, b] = samples, values = {};
+    // A group key persists only serial + unit. Resolve the current endpoint before accepting readings.
+    const memberConnection = i => savedConnections.find(c => sameDevice(c, group === null || group === void 0 ? void 0 : group.members[i]));
+    const summing = () => (group === null || group === void 0 ? void 0 : group.mode) === 'sum';
+    const memberLabel = i => '№' + (i + 1) + ' · ' + groupMemberName(group.members[i]);
+    const sourceFor = k => { var _b; return (k === 'grid' || k === 'load') && [1, 2].includes((_b = group === null || group === void 0 ? void 0 : group.sources) === null || _b === void 0 ? void 0 : _b[k]) ? group.sources[k] - 1 : -1; };
+    const powerKeys = { pv_power_sensor: 'pv', grid_power_sensor: 'grid', battery_power_sensor: 'battery', load_power_sensor: 'load' };
+    let groupFrames = new Map(), groupMeta = null, groupFloor = -1, groupPendingAt = 0;
+    function resetFrames(floor = -1) {
+        groupFrames.clear();
+        groupFloor = floor;
+        groupMeta = null;
+        groupPendingAt = 0;
+        tileEvent = null;
+    }
+    function frameFor(cycle) {
+        if (!groupFrames.has(cycle))
+            groupFrames.set(cycle, { cycle, pair: [null, null], energy: [null, null] });
+        for (const key of groupFrames.keys())
+            if (key < Math.max(...groupCycle) - 1)
+                groupFrames.delete(key);
+        return groupFrames.get(cycle);
+    }
+    function combine(values, key, rule = 'sum') {
+        const i = sourceFor(key);
+        if (i >= 0)
+            return Number.isFinite(values[i]) ? values[i] : null;
+        const [a, b] = values;
+        if (!Number.isFinite(a) || !Number.isFinite(b))
+            return null;
+        return rule === 'mean' ? (a + b) / 2 : rule === 'max' ? Math.max(a, b) : a + b;
+    }
+    function sumGroup(frame) {
+        var _b, _e;
+        const [a, b] = frame.pair, values = {};
         for (const key of ['pv', 'grid', 'load', 'battery', 'soc']) {
-            const l = a.values[key], r = b.values[key];
-            values[key] = Number.isFinite(l) && Number.isFinite(r) ? (l + r) / (key === 'soc' ? 2 : 1) : null;
+            values[key] = combine([a.values[key], b.values[key]], key, key === 'soc' ? 'mean' : 'sum');
         }
         const states = [a.values.stateCode, b.values.stateCode];
         values.stateCode = states.includes(4) ? 4 : states.includes(3) ? 3 : states[0] === states[1] ? states[0] : null;
         const grid = [a.values.gridConnected, b.values.gridConnected];
-        values.gridConnected = grid.includes(1) ? 1 : grid.every(v => v === 0) ? 0 : null;
-        return { at: Math.min(a.at, b.at), measuredAtMono: Math.min(a.measuredAtMono, b.measuredAtMono), values, nominal: a.nominal > 0 && b.nominal > 0 ? a.nominal + b.nominal : null };
+        values.gridConnected = sourceFor('grid') >= 0 ? grid[sourceFor('grid')] : grid.includes(1) ? 1 : grid.every(v => v === 0) ? 0 : null;
+        return Object.assign(Object.assign({}, frame), { at: Math.min(a.at, b.at), measuredAtMono: Math.min(a.measuredAtMono, b.measuredAtMono), values, nominal: a.nominal > 0 && b.nominal > 0 ? a.nominal + b.nominal : null, profile: ((_b = a.profile) === null || _b === void 0 ? void 0 : _b.startsWith('p3')) && ((_e = b.profile) === null || _e === void 0 ? void 0 : _e.startsWith('p3')) ? 'p3-group' : 'p1-group' });
     }
     function groupAge(sample) { return sample ? Math.max(0, Math.floor(Math.max(Date.now() - sample.at, performance.now() - sample.measuredAtMono) / 1000)) : Infinity; }
     function ageCaption(sample) {
         const sec = groupAge(sample);
         return Number.isFinite(sec) ? T(sec >= staleSeconds() ? 'Застарілі дані · {age} с тому' : sec >= delayedSeconds() ? 'Затримка оновлення · {age} с тому' : 'Оновлено · {age} с тому', { age: sec }) : T('Очікуємо дані');
     }
+    // Only numeric readings with common units and a known physical meaning are combined.
+    // Unrelated device-specific registers stay on member 1 and are labelled as such.
+    function metricRule(id) {
+        if (Object.hasOwnProperty.call(powerKeys, id) || id === 'battery_sensor')
+            return 'main';
+        if (/^(battery|grid|load|output|generator)_(l[123]_)?(voltage|frequency)_sensor$/.test(id))
+            return 'mean';
+        if (/^(battery_|dc_)?temperature_sensor$/.test(id))
+            return 'max';
+        if (/^(battery|grid|load|output|generator|load_ups|load_consumption)_(l[123]_)?(current|power)_sensor$/.test(id) ||
+            /^(today|total)_(production|energy|load_consumption|battery_charge|battery_discharge|energy_import|energy_export|losses)_sensor$/.test(id) ||
+            /^(generator_energy(_today)?|power|power_losses)_sensor$/.test(id))
+            return 'sum';
+        return 'first';
+    }
+    function metricSource(id) {
+        return /^(grid_|(today|total)_energy_(import|export)_)/.test(id) ? 'grid' : /^(load_|(today|total)_load_consumption_)/.test(id) ? 'load' : '';
+    }
+    function freshValue(sample, id, now) {
+        if (!sample || !Number.isFinite(sample.at) || sample.at > now + 2000 || !Number.isFinite(sample.value))
+            return null;
+        const cadence = /^total_|^generator_energy_sensor/.test(id) ? 300000 : /^today_|^generator_energy_today/.test(id) ? 60000 : id.includes('temperature') ? 30000 : 0;
+        const ttl = Math.max(staleSeconds() * 1000, cadence * 2 + 10000);
+        if (now - sample.at >= ttl || now >= sample.expires)
+            return null;
+        if (/^today_|^generator_energy_today/.test(id) && new Date(sample.at).toDateString() !== new Date(now).toDateString())
+            return null;
+        return sample;
+    }
+    function groupReadings() {
+        const g = groupTotal, now = Date.now(), values = {};
+        if (!g || groupAge(g) >= staleSeconds())
+            return values;
+        const make = (value, at, first = false) => ({ value, at, first, expires: g.at + staleSeconds() * 1000, delayAt: g.at + delayedSeconds() * 1000 });
+        for (const [id, k] of Object.entries(powerKeys))
+            values[id] = make(g.values[k], g.at);
+        const soc = lcd.batteryDisplay;
+        if ((soc === null || soc === void 0 ? void 0 : soc.aggregate) && soc.mode === 'soc')
+            values.battery_sensor = Object.assign(Object.assign({}, make(soc.soc, g.at)), { aggregate: true });
+        const [a, b] = g.energy.map(e => (e === null || e === void 0 ? void 0 : e.values) || {});
+        for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+            const rule = metricRule(id);
+            if (rule === 'main')
+                continue;
+            if (rule === 'first') {
+                if (a[id] && now - a[id].at < Math.max(staleSeconds() * 1000, 2 * (periods.get(id) || 0) + 10000) && a[id].at <= now + 2000)
+                    values[id] = Object.assign(Object.assign({}, a[id]), { first: true, expires: g.at + staleSeconds() * 1000, delayAt: g.at + delayedSeconds() * 1000 });
+                continue;
+            }
+            const src = metricSource(id), idx = sourceFor(src);
+            if (idx < 0 && /^(grid|load|output)_l[123]_/.test(id) && g.pair[0].profile.startsWith('p3') !== g.pair[1].profile.startsWith('p3'))
+                continue;
+            if (id === 'load_l1_current_sensor' && g.profile === 'p1-group' && g.values.gridConnected !== 0)
+                continue;
+            const pair = [a, b].map(v => freshValue(v[id], id, now));
+            const val = combine(pair.map(x => x === null || x === void 0 ? void 0 : x.value), src, rule);
+            if (Number.isFinite(val))
+                values[id] = make(val, idx >= 0 ? pair[idx].at : Math.min(pair[0].at, pair[1].at));
+        }
+        return values;
+    }
+    function paintGroupTiles() {
+        var _b;
+        if (!summing())
+            return;
+        const values = groupReadings();
+        if (groupMeta)
+            indicators.snapshot(Object.assign(Object.assign({}, groupMeta), { values }));
+        (_b = window.drawWideNow) === null || _b === void 0 ? void 0 : _b.call(window, values);
+    }
     function refreshGroupAge() {
         if (!group)
             return;
-        const sum = group.mode === 'sum', sample = sum ? groupTotal : groupLatest[0];
+        const sum = summing(), sample = sum ? groupTotal : groupLatest[0];
         deviceLabel();
         $('profileLabel').textContent = sum ? groupName(group) : ageCaption(groupLatest[0]);
-        $('groupTileSource').textContent = T('Плитки · {name}', { name: groupMemberName(group.members[0]) });
+        const size = groupTotal === null || groupTotal === void 0 ? void 0 : groupTotal.nominal;
+        const sourceLabels = ['grid', 'load'].filter(k => sourceFor(k) >= 0).map(k => T(k === 'grid' ? 'Мережа' : 'Навантаження') + ' №' + (sourceFor(k) + 1));
+        $('groupTileSource').textContent = T('Плитки · {name}', { name: sum ? (size ? T('Група {kw} кВт', { kw: new Intl.NumberFormat(I18n.locale).format(size / 1000) }) : T('Група · сума')) : memberLabel(0) }) + (sum && sourceLabels.length ? ' · ' + sourceLabels.join(' · ') : '');
         if (!sum) {
-            $('groupSecondLabel').textContent = groupMemberName(group.members[1]);
+            $('groupSecondLabel').textContent = memberLabel(1);
             $('groupSecondAge').textContent = ageCaption(groupLatest[1]);
             secondLcd === null || secondLcd === void 0 ? void 0 : secondLcd.setStale(groupAge(groupLatest[1]) >= staleSeconds());
         }
         const latest = Math.max(...groupCycle);
-        const waiting = group.members.filter((_, i) => !groupLatest[i] || groupLatest[i].cycle < latest || groupAge(groupLatest[i]) >= delayedSeconds() || sum && !groupLatest[i].inCycle || groupIssue[i]);
-        $('connection').textContent = !foreground ? T('Опитування призупинено') : waiting.length ? T('Очікуємо: {names}', { names: waiting.map(groupMemberName).join(', ') }) : T('Підключено');
+        const waiting = [0, 1].filter(i => !groupLatest[i] || groupLatest[i].cycle < latest || groupAge(groupLatest[i]) >= delayedSeconds() || sum && !groupLatest[i].inCycle || groupIssue[i]);
         const permanent = groupIssue.find(issue => issue && ['error', 'profile-required', 'permission-settings', 'permission-denied'].includes(issue.kind));
-        if (foreground && permanent)
-            $('connection').textContent = groupMemberName(group.members[groupIssue.indexOf(permanent)]) + ' · ' + I18n.message(permanent.message);
-        $('retry').hidden = !permanent;
-        $('connection').dataset.kind = permanent ? 'error' : waiting.length ? 'retrying' : 'connected';
+        const incomplete = sum && (!groupTotal || groupTotal.cycle < latest || groupAge(groupTotal) >= delayedSeconds());
+        if (incomplete || waiting.length) {
+            if (!groupPendingAt)
+                groupPendingAt = performance.now();
+        }
+        else
+            groupPendingAt = 0;
+        const warn = permanent || groupIssue.some(e => e && e.kind !== 'connecting') || groupPendingAt && performance.now() - groupPendingAt >= 1500 || sum && groupAge(groupTotal) >= delayedSeconds() && !!groupTotal;
+        const names = waiting.map(memberLabel).join(', ');
+        const detail = waiting.length ? T('Очікуємо: {names}', { names }) : incomplete ? T('Очікуємо спільний цикл') : T('Підключено');
+        $('connection').textContent = !foreground ? T('Опитування призупинено') : permanent ? memberLabel(groupIssue.indexOf(permanent)) + ' · ' + I18n.message(permanent.message) : detail;
+        $('connection').dataset.kind = permanent ? 'error' : warn ? 'retrying' : 'connected';
+        $('retry').hidden = true;
         $('age').textContent = sum ? ageCaption(groupTotal) : '';
+        const note = $('groupNotice');
+        note.hidden = !foreground || !sum || !warn;
+        if (!note.hidden) {
+            const age = groupAge(groupTotal);
+            const live = groupLatest.findIndex((x, i) => x && !waiting.includes(i) && Number.isFinite(x.values.load));
+            const extra = Number.isFinite(age) ? T('Остання сума {age} с тому', { age }) :
+                live >= 0 ? T('Навантаження') + ' №' + (live + 1) + ' · ' + new Intl.NumberFormat(I18n.locale, { maximumFractionDigits: 2 }).format(groupLatest[live].values.load / 1000) + ' ' + T('кВт') : '';
+            note.textContent = detail + (extra ? '\n' + extra : '');
+        }
         lcd.setStale(groupAge(sample) >= staleSeconds());
-        indicators.freshness(groupAge(groupLatest[0]) >= staleSeconds());
+        indicators.freshness(groupAge(sample) >= staleSeconds());
+        if (sum)
+            paintGroupTiles();
+    }
+    function publishFrame(frame) {
+        var _b;
+        if (!frame || frame.cycle <= ((_b = groupTotal === null || groupTotal === void 0 ? void 0 : groupTotal.cycle) !== null && _b !== void 0 ? _b : -1) || !frame.pair.every(x => (x === null || x === void 0 ? void 0 : x.inCycle) && groupAge(x) < staleSeconds()))
+            return;
+        const [a, b] = frame.pair;
+        const period = configuration.seconds() * 1000;
+        const grace = a.withinWindow || b.withinWindow ? Math.min(period / 4, 2000) : 0;
+        if (Math.abs(a.at - b.at) > period + grace)
+            return;
+        groupTotal = sumGroup(frame);
+        lcd.setTelemetry(groupTotal.values, groupTotal.nominal, groupTotal.at);
+        if (!sumContextReady) {
+            extras.sumMembers([memberConnection(0), memberConnection(1)]);
+            sumContextReady = true;
+        }
+        for (const x of frame.pair)
+            extras.sumTelemetry(x);
+        for (const e of frame.energy)
+            if (e)
+                extras.sumEnergy(e);
     }
     window.onGroupTelemetry = data => {
-        var _e;
-        if (!group || !foreground || (data === null || data === void 0 ? void 0 : data.groupId) !== groupToken || ![0, 1].includes(data.member) || !Number.isInteger(data.cycle) || !(data.at > 0) || !data.values)
+        var _b;
+        if (!group || !foreground || (data === null || data === void 0 ? void 0 : data.groupId) !== groupToken || ![0, 1].includes(data.member) || !Number.isSafeInteger(data.cycle) || data.cycle <= groupFloor ||
+            !Number.isFinite(data.at) || data.at <= 0 || data.at > Date.now() + 2000 || Date.now() - data.at >= staleSeconds() * 1000 || !data.values || typeof data.profile !== 'string')
             return;
         const i = data.member;
-        if (!sameDevice(group.members[i], data.connection) || data.cycle < groupCycle[i] || data.cycle === ((_e = groupLatest[i]) === null || _e === void 0 ? void 0 : _e.cycle))
+        if (!sameEndpoint(memberConnection(i), data.connection) || data.cycle < groupCycle[i] || data.cycle === ((_b = groupLatest[i]) === null || _b === void 0 ? void 0 : _b.cycle))
             return;
-        data.measuredAtMono = performance.now() - Math.max(0, Date.now() - data.at);
+        data = Object.assign(Object.assign({}, data), { inCycle: data.inCycle === true || data.withinWindow === true, measuredAtMono: performance.now() - Math.max(0, Date.now() - data.at) });
+        rememberDevice(data);
         if (rememberNominal(data.connection, data.nominal)) {
             renderSaved();
             deviceLabel();
-        }
-        if (group.mode === 'sum') {
-            if (!sumContextReady) {
-                extras.sumMembers(group.members.map(m => savedConnections.find(c => sameDevice(c, m))));
-                sumContextReady = true;
-            }
-            extras.sumTelemetry(data);
         }
         groupLatest[i] = data;
         groupCycle[i] = data.cycle;
         groupIssue[i] = '';
         configuration.sync();
+        const frame = frameFor(data.cycle);
+        if (frame)
+            frame.pair[i] = data;
         if (i === 0) {
             indicators.context(data.connection, data.profile);
-            extras.update(data);
+            if (!summing())
+                extras.update(data);
         }
-        if (group.mode === 'separate') {
+        if (!summing()) {
             (i === 0 ? lcd : secondLcd).setTelemetry(data.values, data.nominal, data.at);
             if (i === 1)
                 secondExtras === null || secondExtras === void 0 ? void 0 : secondExtras.update(data);
         }
-        else if (groupLatest.every(v => v && v.inCycle && v.cycle === data.cycle)) {
-            groupTotal = sumGroup(groupLatest);
-            lcd.setTelemetry(groupTotal.values, groupTotal.nominal, groupTotal.at);
-        }
+        else
+            publishFrame(frame);
         refreshGroupAge();
     };
     window.onGroupEnergy = e => {
-        var _e;
-        if (!group || !foreground || (e === null || e === void 0 ? void 0 : e.groupId) !== groupToken || ![0, 1].includes(e.member) || !sameDevice(group.members[e.member], e.connection))
+        var _b, _e, _f, _g, _h;
+        if (!group || !foreground || (e === null || e === void 0 ? void 0 : e.groupId) !== groupToken || ![0, 1].includes(e.member) || !sameEndpoint(memberConnection(e.member), e.connection))
             return;
-        if (group.mode === 'sum')
-            extras.sumEnergy(e);
-        else
-            (_e = (e.member === 0 ? extras : secondExtras)) === null || _e === void 0 ? void 0 : _e.receive(e);
+        const cycle = (_b = e.cycle) !== null && _b !== void 0 ? _b : (_e = groupLatest[e.member]) === null || _e === void 0 ? void 0 : _e.cycle, frame = groupFrames.get(cycle);
+        if (!frame || ((_f = frame.pair[e.member]) === null || _f === void 0 ? void 0 : _f.profile) !== e.profile || cycle <= groupFloor)
+            return;
+        frame.energy[e.member] = e;
+        if (summing()) {
+            if ((groupTotal === null || groupTotal === void 0 ? void 0 : groupTotal.cycle) === cycle) {
+                extras.sumEnergy(e);
+                paintGroupTiles();
+            }
+        }
+        else if (((_g = groupLatest[e.member]) === null || _g === void 0 ? void 0 : _g.cycle) === cycle)
+            (_h = (e.member === 0 ? extras : secondExtras)) === null || _h === void 0 ? void 0 : _h.receive(e);
     };
     window.onGroupStatus = data => {
-        if (!group || (data === null || data === void 0 ? void 0 : data.groupId) !== groupToken || ![0, 1].includes(data.member) || !Number.isInteger(data.cycle) || data.cycle < groupCycle[data.member])
+        if (!group || !foreground || (data === null || data === void 0 ? void 0 : data.groupId) !== groupToken || ![0, 1].includes(data.member) || !Number.isSafeInteger(data.cycle) || data.cycle <= groupFloor || data.cycle < groupCycle[data.member])
             return;
         groupCycle[data.member] = data.cycle;
         groupIssue[data.member] = data.kind === 'connected' ? '' : data;
@@ -1703,14 +1934,14 @@
         $('groupsTrial').onclick = () => { const b = showExtra('Групи інверторів'); row(b, T('Щоб створити групу, збережи два інвертори. У списку відкрий меню потрібного інвертора та вибери групування.')); row(b, T('Збережені інвертори'), () => $('manageSaved').click()); };
         const aboutBtn = document.createElement('button');
         aboutBtn.id = 'appAbout';
-        const aboutLabel = () => { aboutBtn.textContent = T('Про застосунок') + '  ·  0.2.3'; };
+        const aboutLabel = () => { aboutBtn.textContent = T('Про застосунок') + '  ·  0.2.4'; };
         aboutLabel();
         window.addEventListener('languagechange', aboutLabel);
         aboutBtn.className = 'full';
         aboutBtn.onclick = () => $('about').click();
         $('toolsPanel').append(aboutBtn);
         $('about').hidden = true;
-        const version = '0.2.3', unread = () => {
+        const version = '0.2.4', unread = () => {
             try {
                 return !localStorage.getItem('seen' + version);
             }
@@ -1756,6 +1987,15 @@
             ] : ['Readings and swipes', 'Tile refresh rates now depend on the reading. A clock marks delayed values. Phase count and output current have been corrected for selected single-phase inverters. The welcome image no longer flashes at startup.',
                 'Try a short swipe below the main card and scroll vertically.',
                 'Collapse and reopen the tiles. Check readings after reconnecting.']);
+            all.push(I18n.language === 'uk' ? [
+                'Групи та інформація про інвертори',
+                'У режимі «Сума» табло й плитки показують потужність за даними обох інверторів. Уточнено показник LD для однофазних моделей.',
+                'У верхньому списку натисніть ⓘ біля інвертора або групи. Активне підключення залишиться без змін.',
+                'Відкрийте меню з повзунками й виберіть UA або EN.'
+            ] : ['Groups and device information',
+                'In Sum mode, the display and tiles show power from both inverters. LD readings have been corrected for single-phase models.',
+                'Tap ⓘ next to an inverter or group in the top list to view its details without switching connections.',
+                'Open the sliders menu and select UA or EN.']);
             all.forEach(([label, desc, ...checks], i) => {
                 const d = document.createElement('details'), sum = document.createElement('summary');
                 sum.textContent = (i >= historyItems.length ? '0.2.' + (i - historyItems.length) : '0.1.' + (25 + i)) + ' · ' + T(label);
@@ -1803,17 +2043,17 @@
         let samples = null, demoSample = null, mask = -1;
         const decimal = (n, digits) => I18n.language === 'uk' ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits);
         const print = (n, unit, digits = 1) => Number.isFinite(n) ? decimal(n, digits) + ' ' + T(unit) : '—';
-        function cards() {
-            var _e;
-            var _a, _b;
-            const data = demo ? demoSample : group ? groupLatest[0] : lastSnapshot, ok = data && (demo || sameEndpoint(data.connection, group ? group.members[0] : config)) && Date.now() - data.at < staleSeconds() * 1000;
-            const v = ok ? data.values : {}, three = (_a = data === null || data === void 0 ? void 0 : data.profile) === null || _a === void 0 ? void 0 : _a.startsWith('p3'), e = demo ? (((_e = window.demoReadings) === null || _e === void 0 ? void 0 : _e.call(window)) || {}) : ok && samples && samples.profile === data.profile && sameEndpoint(data.connection, samples.connection) ? samples.values : {};
-            let delays = [false, false, false, false];
+        function cards(totals) {
+            var _b, _e, _f;
+            const sum = summing(), data = demo ? demoSample : sum ? groupTotal : group ? groupLatest[0] : lastSnapshot;
+            const ok = data && (demo || sum || sameEndpoint(data.connection, group ? memberConnection(0) : config)) && (group ? groupAge(data) < staleSeconds() : Date.now() - data.at < staleSeconds() * 1000);
+            const v = ok ? data.values : {}, three = (_b = data === null || data === void 0 ? void 0 : data.profile) === null || _b === void 0 ? void 0 : _b.startsWith('p3'), e = demo ? (((_e = window.demoReadings) === null || _e === void 0 ? void 0 : _e.call(window)) || {}) : sum ? (totals || groupReadings()) : ok && samples && (!group ? !samples.groupId : samples.groupId === groupToken) && samples.profile === data.profile && sameEndpoint(data.connection, samples.connection) ? samples.values : {};
+            let delays = Array(4).fill(!!(sum && groupTotal && groupAge(groupTotal) >= delayedSeconds()));
             const read = (...ids) => {
-                var _e;
+                var _b;
                 for (const id of ids) {
                     const x = e === null || e === void 0 ? void 0 : e[id + '_sensor'];
-                    if (x && Number.isFinite(x.value) && Date.now() < ((_e = x.expires) !== null && _e !== void 0 ? _e : (x.at + staleSeconds() * 1000))) {
+                    if (x && Number.isFinite(x.value) && Date.now() < ((_b = x.expires) !== null && _b !== void 0 ? _b : (x.at + staleSeconds() * 1000))) {
                         if (Date.now() > x.delayAt)
                             delays[id.startsWith('pv') || id === 'today_production' ? 0 : id.startsWith('grid') ? 1 : id.startsWith('battery') ? 2 : 3] = true;
                         return x.value;
@@ -1831,13 +2071,24 @@
                 };
                 return (three ? [1, 2, 3].map(n => ['L' + n, vi(phase(n, 'voltage'), phase(n, 'current'))]) : [['Напруга', print(phase(1, 'voltage'), 'В')], [k === 'load' && !demo && v.gridConnected === 0 ? (I18n.language === 'uk' ? 'Струм виходу' : 'Output current') : 'Струм', print(phase(1, 'current'), 'А')]]).concat([k === 'grid' ? ['Частота', print(read('grid_frequency'), 'Гц')] : ['За день', print(read('today_load_consumption'), 'кВт·год')]]);
             };
-            const count = (_b = data === null || data === void 0 ? void 0 : data.mppts) !== null && _b !== void 0 ? _b : (demo ? 2 : 0), pv = [];
-            for (let n = 1; n <= 8; n++) {
-                let u = read('pv' + n + '_voltage'), a = read('pv' + n + '_current');
-                if (n <= count || u !== null || a !== null)
-                    pv.push(['PV' + n, vi(u, a)]);
+            const count = (_f = data === null || data === void 0 ? void 0 : data.mppts) !== null && _f !== void 0 ? _f : (demo ? 2 : 0), pv = [];
+            if (sum && ok) {
+                for (const [i, x] of data.pair.entries()) {
+                    const field = k => { var _b, _e, _f; return (_f = freshValue((_e = (_b = data.energy[i]) === null || _b === void 0 ? void 0 : _b.values) === null || _e === void 0 ? void 0 : _e[k + '_sensor'], k + '_sensor', Date.now())) === null || _f === void 0 ? void 0 : _f.value; };
+                    for (let n = 1; n <= 8; n++) {
+                        const u = field('pv' + n + '_voltage'), a = field('pv' + n + '_current');
+                        if (n <= x.mppts || u != null || a != null)
+                            pv.push(['№' + (i + 1) + ' PV' + n, vi(u, a)]);
+                    }
+                }
             }
-            const fields = [[...pv, ['За день', print(read('today_production'), 'кВт·год')]], ac('grid'), [['Заряд', print(['none', 'voltage', 'unknown'].includes(lcd.dataset.batteryMode) && !demo ? null : v.soc, '%', 0)], ['Напруга', print(read('battery_voltage'), 'В')], ['Струм', print(read('battery_current'), 'А')], ['Темп.', print(read('battery_temperature'), '°C')]], ac('load')];
+            if (!sum)
+                for (let n = 1; n <= 8; n++) {
+                    let u = read('pv' + n + '_voltage'), a = read('pv' + n + '_current');
+                    if (n <= count || u !== null || a !== null)
+                        pv.push(['PV' + n, vi(u, a)]);
+                }
+            const fields = [[...pv, ['За день', print(read('today_production'), 'кВт·год')]], ac('grid'), [['Заряд', print(sum ? read('battery') : ['none', 'voltage', 'unknown'].includes(lcd.dataset.batteryMode) && !demo ? null : v.soc, '%', 0)], ['Напруга', print(read('battery_voltage'), 'В')], ['Струм', print(read('battery_current'), 'А')], ['Темп.', print(read('battery_temperature'), '°C')]], ac('load')];
             return labels.map((title, j) => ({ title: T(title), three, delayed: delays[j], p: v[['pv', 'grid', 'battery', 'load'][j]], max: data === null || data === void 0 ? void 0 : data.nominal, rows: fields[j], note: T([pv.length ? pv.length + ' MPPT' : '', v.gridConnected === 0 ? 'Відсутня' : v.grid > 0 ? 'Із мережі' : v.grid < 0 ? 'У мережу' : '', v.battery > 0 ? 'Розряд' : v.battery < 0 ? 'Заряд' : '', ''][j]) }));
         }
         function chooseWide(i) {
@@ -1852,7 +2103,7 @@
                 return;
             const a = cards()[pref.order[i]], b = showExtra(a.title);
             if (group)
-                row(b, T('Дані першого інвертора групи'));
+                row(b, summing() ? $('groupTileSource').textContent : T('Дані першого інвертора групи'));
             row(b, print(a.p, 'Вт', 0) + '  ' + a.note);
             for (const [k, v] of a.rows)
                 row(b, T(k) + '   ' + v);
@@ -1913,7 +2164,7 @@
                 html += '<span class="wdata">' + rows.slice(0, 4).map(([k, v]) => '<span class="wr"><span>' + T(k) + '</span><b>' + v + '</b></span>').join('') + '</span>';
             return html;
         }
-        function paintWide() {
+        function paintWide(totals) {
             const live = !simpleMode && (demo || !!group || !!config) && pref.count > 0;
             const visible = document.documentElement.dataset.homeView === 'details' && !$('tileBlocks').hidden && !$('mainPanel').hidden && !simpleMode;
             const next = !visible ? 16 : live && !demo && pref.details ? pref.order.slice(0, pref.count).reduce((a, b) => a | (1 << b), 0) : 0;
@@ -1923,7 +2174,7 @@
             tileFold.wide(live ? pref.count : 0);
             if (!live)
                 return;
-            const all = cards();
+            const all = cards(totals);
             while (wide.children.length > pref.count)
                 wide.lastChild.remove();
             pref.order.slice(0, pref.count).forEach((j, i) => {
@@ -2005,11 +2256,11 @@
                         alt.innerHTML = MenuIcons.svg(symbols[k], 'slotArt') + '<strong>' + trName(k) + '</strong>' + (j === k ? controls.check : '');
                         alt.setAttribute('aria-pressed', String(j === k));
                         alt.onclick = () => {
-                            var _e;
+                            var _b;
                             const at = pref.order.indexOf(k);
                             [pref.order[i], pref.order[at]] = [pref.order[at], pref.order[i]];
                             commitWide();
-                            (_e = target.querySelector('[data-wide="' + i + '"]')) === null || _e === void 0 ? void 0 : _e.focus({ preventScroll: true });
+                            (_b = target.querySelector('[data-wide="' + i + '"]')) === null || _b === void 0 ? void 0 : _b.focus({ preventScroll: true });
                         };
                         slots.append(alt);
                     });
@@ -2051,9 +2302,9 @@
         viewObserver.observe($('mainPanel'), { attributes: true, attributeFilter: ['hidden'] });
         const oldInd = window.onIndicators;
         window.onIndicators = e => {
-            oldInd(e);
-            if (!demo && sameEndpoint(e.connection, group ? group.members[0] : config)) {
-                samples = tileEvent;
+            const snapshot = oldInd(e);
+            if (snapshot) {
+                samples = snapshot;
                 paintWide();
             }
         };
@@ -2078,7 +2329,7 @@
         $('device').setAttribute('aria-haspopup', 'dialog');
         $('device').setAttribute('aria-expanded', 'false');
         function picker() {
-            var _e, _f;
+            var _b, _e;
             if (simpleMode)
                 return;
             const tr = (ua, en) => I18n.language === 'uk' ? ua : en;
@@ -2099,15 +2350,33 @@
                 button.type = 'button';
                 button.className = 'switchRow';
                 button.setAttribute('aria-current', String(active));
-                label.textContent = ((_e = el.querySelector('strong')) === null || _e === void 0 ? void 0 : _e.textContent) || el.title;
-                info.textContent = ((_f = el.querySelector('small')) === null || _f === void 0 ? void 0 : _f.textContent) || '';
+                label.textContent = ((_b = el.querySelector('strong')) === null || _b === void 0 ? void 0 : _b.textContent) || el.title;
+                info.textContent = ((_e = el.querySelector('small')) === null || _e === void 0 ? void 0 : _e.textContent) || '';
                 text.append(label, info);
                 button.innerHTML = MenuIcons.svg('inverter', 'pickArt');
                 button.append(text);
                 if (active)
                     button.insertAdjacentHTML('beforeend', ico('check', 20));
                 button.onclick = () => { hideDialog('extra'); el.click(); };
-                options.append(button);
+                const targets = pickerTargets.get(el);
+                if (!targets) {
+                    options.append(button);
+                    continue;
+                }
+                const entry = document.createElement('div'), about = document.createElement('button');
+                entry.className = 'deviceChoice';
+                entry.classList.toggle('selected', active);
+                about.type = 'button';
+                about.className = 'pickerInfo';
+                const caption = targets.length === 1 ? tr('Про пристрій', 'Device information') : tr('Про групу', 'Group information');
+                about.setAttribute('aria-label', caption + ' · ' + label.textContent + ' ' + info.textContent);
+                about.setAttribute('aria-haspopup', 'dialog');
+                about.setAttribute('aria-controls', 'configurationDialog');
+                about.title = caption;
+                about.innerHTML = '<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.1"/><path d="M11 11h1v5m-1.2 0h2.4"/><circle cx="12" cy="7.7" r="1.15" fill="currentColor" stroke="none"/></svg>';
+                about.onclick = () => configuration.inspect(() => pickerContext(targets), about);
+                entry.append(button, about);
+                options.append(entry);
             }
             if (entries.length)
                 b.append(options);
@@ -2125,8 +2394,10 @@
             action('list', tr('Збережені інвертори', 'Saved inverters'), () => $('manageSaved').click());
             action('plus', tr('Додати пристрій', 'Add device'), () => form());
             let x, y;
-            b.ontouchstart = e => { x = e.touches[0].clientX; y = e.touches[0].clientY; };
+            b.ontouchstart = e => { x = e.target.closest('.pickerInfo') ? null : e.touches[0].clientX; y = e.touches[0].clientY; };
             b.ontouchend = e => {
+                if (x == null || e.touches.length)
+                    return;
                 const dx = e.changedTouches[0].clientX - x;
                 if (Math.abs(dx) > 60 && Math.abs(e.changedTouches[0].clientY - y) < 35 && entries.length > 1) {
                     hideDialog('extra');
@@ -2160,10 +2431,13 @@
         function signal() {
             const stamp = group ? Math.max(...group.members.map((_, i) => groupAge(groupLatest[i]))) : lastAt ? Math.max(Date.now() - lastAt, performance.now() - lastMonotonic) / 1000 : Infinity;
             const msg = $('signalMsg'), dot = $('signalDot'), idle = !config && !group && !demo;
-            const state = demo ? 'demo' : idle ? 'idle' : stamp >= staleSeconds() || $('connection').dataset.kind === 'error' ? 'lost' : stamp >= delayedSeconds() || $('connection').dataset.kind === 'retrying' ? 'late' : 'ok';
+            const starting = summing() && !groupTotal && groupPendingAt && performance.now() - groupPendingAt < delayedSeconds() * 1000 && !groupIssue.some(e => e && e.kind !== 'connecting');
+            const state = demo ? 'demo' : idle ? 'idle' : starting ? 'late' :
+                stamp >= staleSeconds() || $('connection').dataset.kind === 'error' ? 'lost' :
+                    stamp >= delayedSeconds() || $('connection').dataset.kind === 'retrying' ? 'late' : 'ok';
             dot.dataset.state = state;
             msg.dataset.state = state;
-            msg.textContent = T(state === 'lost' ? (connection === 'connecting' ? 'З’єднання…' : 'Немає зв’язку') : state === 'late' ? 'Затримка' : state === 'demo' ? 'Демо' : '');
+            msg.textContent = T(state === 'lost' ? (!group && connection === 'connecting' ? 'З’єднання…' : 'Немає зв’язку') : state === 'late' ? (starting ? 'Очікуємо' : 'Затримка') : state === 'demo' ? 'Демо' : '');
             dot.setAttribute('aria-label', msg.textContent || T('Стан підключення'));
             document.querySelector('.app').classList.toggle('welcomeMode', !$('empty').hidden && !group && !demo && !config);
         }
@@ -2171,8 +2445,10 @@
         window.addEventListener('languagechange', () => { signal(); paintWide(); });
         new MutationObserver(signal).observe($('empty'), { attributes: true, attributeFilter: ['hidden'] });
         new MutationObserver(signal).observe($('age'), { childList: true });
+        new MutationObserver(signal).observe($('connection'), { attributes: true, attributeFilter: ['data-kind'] });
         setInterval(signal, 1200);
         $('signalDot').onclick = $('signalMsg').onclick = () => {
+            var _b;
             if (simpleMode)
                 return;
             const b = showExtra('Стан підключення');
@@ -2180,7 +2456,10 @@
             row(b, $('age').textContent);
             if (!demo) {
                 for (const { connection: c, sample, name } of displayContext().members) {
-                    row(b, name);
+                    const i = group ? group.members.findIndex(m => sameDevice(m, c)) : -1;
+                    row(b, i >= 0 ? memberLabel(i) + ' · ' + ageCaption(sample) : name);
+                    if (i >= 0 && ((_b = groupIssue[i]) === null || _b === void 0 ? void 0 : _b.message))
+                        row(b, I18n.message(groupIssue[i].message));
                     row(b, T('SN інвертора') + ' · ' + ((sample === null || sample === void 0 ? void 0 : sample.inverterSerial) || '—'));
                     if (c.transport !== 'modbus-tcp')
                         row(b, T('SN логера') + ' · ' + c.serial);

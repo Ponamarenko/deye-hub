@@ -8,6 +8,15 @@
     function create({ open, hide, native, indicators, context, applySimple, onTileCount }) {
         const dialog = $('configurationDialog'), trigger = $('configurationButton'), panel = $('configPanel');
         let prefs = { poll: {}, counts: {}, simple: false }, page = 'home', scope = null, pending = '', panelPicker = false;
+        let inspection = null;
+        function infoContext() { return inspection ? inspection.read() : context(); }
+        function inspect(read, opener) {
+            var _a;
+            if (prefs.simple || dialog.open || !((_a = read()) === null || _a === void 0 ? void 0 : _a.members.length))
+                return;
+            inspection = { read, opener };
+            show('info');
+        }
         function keys() {
             var _a, _b;
             const { members } = context();
@@ -21,29 +30,45 @@
             $('configFeedback').textContent = message ? t(message) : '';
         }
         function close(focus = true) {
+            const opener = inspection === null || inspection === void 0 ? void 0 : inspection.opener;
+            inspection = null;
+            if (opener) {
+                $('configInfo').replaceChildren();
+                $('configTarget').textContent = '';
+            }
             $('simplePin').value = '';
             panelPicker = false;
             pending = '';
             hide('configurationDialog');
             trigger.setAttribute('aria-expanded', 'false');
             if (focus)
-                trigger.focus({ preventScroll: true });
+                ((opener === null || opener === void 0 ? void 0 : opener.isConnected) ? opener : trigger).focus({ preventScroll: true });
         }
         function duration() { const value = t('{seconds} с', { seconds: $('pollSeconds').value }); $('pollValue').textContent = value; $('pollSeconds').setAttribute('aria-valuetext', value); }
         function renderInfo() {
             const box = $('configInfo');
             box.replaceChildren();
-            const { members, demo } = context();
+            const current = infoContext();
+            if (!current) {
+                close(false);
+                return;
+            }
+            const { members, demo } = current;
+            if (inspection) {
+                $('configTitle').textContent = members.length > 1 ? tr('Про групу', 'Group information') : tr('Про пристрій', 'Device information');
+                $('configTarget').textContent = members.length === 1 ? members[0].name : '';
+                $('configTarget').hidden = members.length !== 1;
+            }
             if (!members.length) {
                 const p = document.createElement('p');
                 p.textContent = t(demo ? 'Демонстраційний інвертор' : 'Інвертор не додано');
                 box.append(p);
                 return;
             }
-            for (const { connection: c, sample, name } of members) {
+            for (const [index, { connection: c, sample, name }] of members.entries()) {
                 if (members.length > 1) {
                     const h = document.createElement('h3');
-                    h.textContent = name;
+                    h.textContent = (inspection ? '№' + (index + 1) + ' · ' : '') + name;
                     box.append(h);
                 }
                 const dl = document.createElement('dl');
@@ -244,7 +269,8 @@
             render();
             open('configurationDialog', false);
             dialog.scrollTop = 0;
-            trigger.setAttribute('aria-expanded', 'true');
+            if (!inspection)
+                trigger.setAttribute('aria-expanded', 'true');
             (page === 'panel' ? $(tileTab + 'Tab') : page === 'simple' ? $('simplePin') : page === 'home' ? $('configHome').querySelector('button') : $('configBack')).focus({ preventScroll: true });
         }
         function back() {
@@ -337,7 +363,7 @@
             $('simpleSubmit').disabled = true;
             send('simple', 'setSimpleMode', !prefs.simple, pin);
         };
-        return { back, close, receive, sync, updateTiles, seconds, get simple() { return prefs.simple; },
+        return { back, close, receive, sync, updateTiles, seconds, inspect, get inspecting() { return !!inspection && dialog.open; }, get simple() { return prefs.simple; },
             language() { heading(); if (dialog.open)
                 render(); } };
     }

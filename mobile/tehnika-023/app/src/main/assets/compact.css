@@ -96,8 +96,20 @@ html body #extra.topPicker #extraBody :is(.switchRow,.pickAction){
  background:transparent!important;border:1px solid transparent!important;
 }
 #extraBody .switchRow:before{display:none}
-html body #extra.topPicker #extraBody .switchRow{background:var(--bg)!important;min-height:56px}
-html body #extra.topPicker #extraBody .switchRow[aria-current=true]{border-color:var(--accent)!important;background:var(--tileTint)!important}
+#extra.topPicker .deviceChoice{
+ display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:stretch;
+ background:var(--bg);border:1px solid transparent;border-radius:13px;min-width:0
+}
+#extra.topPicker .deviceChoice.selected{border-color:var(--accent);background:var(--tileTint)}
+html body #extra.topPicker #extraBody .switchRow{min-width:0;min-height:54px;width:100%;padding-inline-end:4px}
+html body #extra.topPicker #extraBody .pickerInfo{
+ display:grid;place-items:center;position:relative;margin:0;padding:0;width:46px;min-height:46px;
+ background:transparent!important;color:var(--accent)!important;box-shadow:none!important;
+ border:0!important;border-radius:0 12px 12px 0
+}
+#extra.topPicker .pickerInfo:before{content:"";position:absolute;left:0;top:50%;height:24px;transform:translateY(-50%);border-left:1px solid var(--edge)}
+#extra.topPicker .deviceChoice button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#configurationDialog :is(#configTarget,#configInfo h3){overflow-wrap:anywhere}
 #extraBody .switchRow span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
 #extraBody .switchRow small{color:var(--muted);font-size:.8rem;font-weight:500}
 #extraBody .switchRow svg,#extraBody .pickAction svg{flex:none;color:var(--accent)}
