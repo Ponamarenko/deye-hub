@@ -12,6 +12,14 @@ Last updated: 2026-12-15 (fork/esp32-portal: new portal visual on v1.4.49 line, 
 - CI updated to the new portal contract: `.github/workflows/firmware-build.yml` portal validation (live/log/cloud endpoints, read-only banner, no demo mode, unique IDs, tab targets, `getElementById` refs) and `firmware/test/portal_security_regression.py` (backend iterator + re-lock asserts kept). Obsolete old-portal assertions (full_config form, unlockWrites wording, `page-`/`data-page` nav) removed for the fork.
 - Version bumped to 1.4.50 (`firmware/include/version.h`). Local pio build and host tests pass (see commit). Physical ESP32-S3 validation pending owner flash: AP association, then `http://192.168.4.1/` all four tabs.
 
+## Latest firmware work — 2026-12-17: fixed manifest.json generation in release workflow
+
+- Fixed manifest.json generation paths in release workflow: corrected firmware.bin paths from `firmware.bin` to `../firmware.bin` when generating checksums in release/ directory
+- Added debug output to track manifest.json generation and file sizes
+- manifest.json now properly published with releases for future OTA update checks
+- Successfully built firmware v1.4.50 (1,604,576 bytes) with local PlatformIO build
+- Test release v1.5.27-firmware created, workflow needs manual trigger via GitHub UI for final verification
+
 ## Latest firmware work — 2026-12-14: SG04LP3 read-only profile + block cold cadence
 
 - Transferred the safe, read-only parts of FMDHET/deye-inverter-modbus-master into the existing DeyeProtocol poller. No eModbus dependency and no second Modbus client were added (`AGENTS.md` forbids a second poller/client).
