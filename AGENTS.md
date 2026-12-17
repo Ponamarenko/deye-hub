@@ -13,6 +13,18 @@ These instructions apply to every human or AI agent working in this repository.
 7. Never claim a build, test, merge, release, or hardware validation succeeded until its result has been checked. Record exact commit SHA, workflow/run or PR link, and checksum where applicable.
 8. Do not ask the user to repeat facts already in the handoff document. The user manually installs firmware; agents build and publish it but must not claim to flash hardware.
 
+## Standing owner rule: mobile app updates (do not ask again)
+
+The upstream ТЕХНІКА Android app is updated by a human; the owner uploads new APKs to
+`devos` (`/srv/repo/dev-server/DEYE-HUB/APK/*.apk`, also `/srv/apk-work/`). Whenever a
+new APK appears, the agent performs the full cycle on its own, without waiting to be
+asked: decompile it on `devos` (apktool + jadx) → diff against the previous base →
+port our shell/modifications (`mobile/app/` and `DEYE-HUB/APK/deye-hub-mqtt/`) onto the
+new base, adapting to changed APIs/UI/JSON → build both → run checks → publish APK to
+GitHub Releases and update `docs/PROJECT_HANDOFF.md`. Full procedure and constraints:
+[`docs/MOBILE_APP_UPDATE.md`](docs/MOBILE_APP_UPDATE.md). Never overwrite existing
+tags/releases; keep `NOTICE-TEXHiKA.txt`; read-only policy stays.
+
 ## Safety boundaries
 
 - The deployed device is a Deye SUN-12K-SG02LP1-EU-AM3 unless the user explicitly changes it.
