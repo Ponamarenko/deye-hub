@@ -112,6 +112,9 @@ bool TransportManager::setInverterIP(const String& ip) {
     solarmanTransport = new SolarmanV5Transport(ip, config.getInverterSN(), config.getModbusSlaveId());
   } else {
     solarmanTransport->setIP(ip);
+    // The saved SN may have changed together with the IP (auto-config). Without
+    // this the live transport keeps sending the old SN until the next reboot.
+    if (config.getInverterSN() != 0) solarmanTransport->setSerial(config.getInverterSN());
   }
   if (currentTransport && currentTransport != solarmanTransport) currentTransport->disconnect();
   currentTransport = solarmanTransport;

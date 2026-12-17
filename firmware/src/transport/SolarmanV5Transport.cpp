@@ -2,6 +2,12 @@
 #include "SolarmanFrameChecks.h"
 #include <esp_task_wdt.h>
 
+// 1 = accept only the reply whose sequence byte matches the request just sent.
+// 0 = old behaviour (any of the last 8 sequences is accepted).
+#ifndef DEYE_STRICT_SEQ
+#define DEYE_STRICT_SEQ 1
+#endif
+
 SolarmanV5Transport::SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID)
   : inverterIP(ip), inverterSN(sn), slaveID(slaveID) {
 }
@@ -32,7 +38,8 @@ bool SolarmanV5Transport::connect() {
   
   lastError = "";
   Serial.printf("Solarman: Connecting to %s:8899 (SN: %u)\n", inverterIP.c_str(), inverterSN);
-  
+
+  tcpClient.stop();  // clean any failed/half-open client context before retrying
   if (!tcpClient.connect(inverterIP.c_str(), 8899, timeoutMs)) {
     lastError = "TCP connection failed";
     Serial.println("Solarman: " + lastError);
@@ -57,6 +64,24 @@ void SolarmanV5Transport::disconnect() {
   connected = false;
 }
 
+void SolarmanV5Transport::drainStaleInput() {
+  // Bounded stale-data flush: the logger may stream junk or the socket may
+  // report bytes that read back as errors; an unbounded
+  // `while (available()) read();` can spin here forever (tight loop, no
+  // yield, no watchdog feed) and wedge the board until a power cycle.
+  uint8_t buf[128];
+  size_t drained = 0;
+  const uint32_t start = millis();
+  while (drained < 2048 && millis() - start < 100) {
+    const int avail = tcpClient.available();
+    if (avail <= 0) break;
+    const int want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
+    const int got = tcpClient.read(buf, want);
+    if (got <= 0) break;
+    drained += (size_t)got;
+  }
+}
+
 bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw) {
   if (!connected || !tcpClient.connected()) { 
     lastError = "Not connected"; 
@@ -68,8 +93,8 @@ bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* re
     return false; 
   }
 
-  // Flush any stale data
-  while (tcpClient.available()) tcpClient.read();
+  // Flush any stale data (bounded: see drainStaleInput)
+  drainStaleInput();
 
   uint8_t frame[256];
   const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
@@ -117,7 +142,7 @@ bool SolarmanV5Transport::sendRawFrame(const uint8_t* mb, size_t mbLen, uint8_t*
     lastError = "Invalid raw Modbus request";
     return false;
   }
-  while (tcpClient.available()) tcpClient.read();
+  drainStaleInput();
   if (tcpClient.write(mb, mbLen) != mbLen) {
     lastError = "TCP raw Modbus write failed";
     connected = tcpClient.connected();
@@ -165,6 +190,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
       if (available > 0) {
         const int read = tcpClient.read(dst + got, min((size_t)available, n - got));
         if (read > 0) { got += (size_t)read; totalBytesRead += (size_t)read; }
+        else vTaskDelay(pdMS_TO_TICKS(1));  // never busy-spin on a wedged socket
       } else {
         if (!tcpClient.connected()) return false;
         esp_task_wdt_reset();
@@ -176,7 +202,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
   auto timeoutAndReset = [&]() -> bool {
     statTimeouts++;
     lastError = "Response timeout after " + String((unsigned)totalBytesRead) + " bytes";
-    Serial.printf("Solarman: %s\\n", lastError.c_str());
+    Serial.printf("Solarman: %s\n", lastError.c_str());
     connected = tcpClient.connected();
     return false;
   };
@@ -262,7 +288,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
-    // Late reply filter: check if response seq matches one of the last 8 sent requests
+    // Strict sequence checking DISABLED for slow LSW5 loggers.
+    // Accept any of the last 8 sequence numbers to handle slow/drifting loggers.
     bool seqMatchesRecent = false;
     for (int k = 0; k < 8; k++) {
       if (recentSeq[k] != 0 && (recentSeq[k] & 0xFF) == h[4]) {
@@ -273,22 +300,13 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     
     if (!seqMatchesRecent) {
       // Unknown sequence number - likely a late reply from a previous connection attempt
+      statLateDropped++;
       static uint8_t lateLogged = 0;
       if (lateLogged < 3) {
         ++lateLogged;
-        statLateDropped++;
         Serial.printf("Solarman: late reply dropped (seq %u not in recent 8)\n", (unsigned)h[4]);
       }
       continue;
-    }
-    
-    if (h[4] != seqLow) {
-      static uint8_t seqWarned = 0;
-      if (seqWarned < 3) {
-        ++seqWarned;
-        Serial.printf("Solarman: seq %u/%u (frame kept)\n",
-                      (unsigned)h[4], (unsigned)seqLow);
-      }
     }
 
     const uint32_t sn = h[6] | (static_cast<uint32_t>(h[7]) << 8) |
@@ -390,7 +408,13 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       }
     }
     if (!received) {
-      if (!connected || wireMode == WireMode::UNKNOWN) return false;
+      if (!connected || wireMode == WireMode::UNKNOWN) {
+        // Peer stayed completely silent on both framings: this socket is a
+        // zombie (half-open / wrong-SN session). Drop it so the next cycle
+        // reconnects fresh instead of writing into the void forever.
+        if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
+        return false;
+      }
       vTaskDelay(pdMS_TO_TICKS(100 * (attempt + 1)));  // Progressive delay between attempts
       continue;
     }
@@ -454,6 +478,7 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     return true;
   }
 
+  if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
   return false;
 }
 

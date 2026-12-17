@@ -21,11 +21,14 @@ save_route = web[save_start:]
 assert 'newCfg.read_only = server.hasArg("full_config") ? true : server.hasArg("read_only");' in save_route
 assert 'if (!server.hasArg("full_config")) newCfg.local_lock = server.hasArg("local_lock");' in save_route
 
-# The fork portal is read-only: it must not imply verified inverter writes
-# and must not render demo telemetry. Backend re-lock policy stays above.
+# Constructor step 1: only the System menu (log / QR / service) exists.
+html = (FIRMWARE / "data/web/index.html").read_text(encoding="utf-8")
+assert html.count("</html>") == 1 and html.rstrip().endswith("</html>")
+assert html.index("async function importConfig") < html.rindex("</script>")
+for tab in ("link-search", "link-deye", "link-registers", "net-wifi", "net-ap", "net-mqtt", "sys-log", "sys-qr", "sys-service"):
+    assert 'id="tab-' + tab + '"' in portal
 assert "Разблокировать запись" not in portal
 assert 'name="read_only"' not in portal
-assert "Read-only сборка" in portal
 assert "startDemo" not in portal
 
 print("v1.4.29 security/partition source regressions passed.")

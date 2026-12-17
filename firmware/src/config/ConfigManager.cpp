@@ -90,12 +90,16 @@ void ConfigManager::setDefaults() {
   config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
+  config["mqtt_ca_cert"] = "";
+  config["mqtt_bridge_enabled"] = true;
+  config["mqtt_bridge_device_id"] = "";
   config["ingest_url"] = "";
   config["ingest_token"] = "";
   config["ota_manifest_url"] = "";
   config["link_secret"] = "";
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
+  config["remote_write_enabled"] = false;
   config["poll_interval_sec"] = 5;
   config["transport_timeout_ms"] = 5000;
   config["poll_cold_every"] = 0;
@@ -235,6 +239,9 @@ bool ConfigManager::load() {
   if (config["link_secret"].isNull()) config["link_secret"] = "";
   if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
   if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
+  if (config["remote_write_enabled"].isNull()) config["remote_write_enabled"] = false;
+  if (config["mqtt_bridge_enabled"].isNull()) config["mqtt_bridge_enabled"] = true;
+  if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 5000;
@@ -317,6 +324,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["inverter_auto"] = cfg.inverter_auto;
   // --- ИСПРАВЛЕНИЕ: храним inverter_sn как строку, чтобы избежать проблем ArduinoJson с uint32_t > INT32_MAX ---
   doc["inverter_sn"] = String(cfg.inverter_sn);
+  doc["logger_http_user"] = cfg.logger_http_user;
+  doc["logger_http_pass"] = cfg.logger_http_pass;
   // --- Конец исправления ---
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
@@ -332,12 +341,16 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_client_id"] = cfg.mqtt_client_id;
   doc["mqtt_username"] = cfg.mqtt_username;
   doc["mqtt_password"] = cfg.mqtt_password;
+  doc["mqtt_ca_cert"] = cfg.mqtt_ca_cert;
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
   doc["ota_manifest_url"] = cfg.ota_manifest_url;
   doc["link_secret"] = cfg.link_secret;
   doc["link_require_sig"] = cfg.link_require_sig;
   doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
+  doc["remote_write_enabled"] = cfg.remote_write_enabled;
+  doc["mqtt_bridge_enabled"] = cfg.mqtt_bridge_enabled;
+  doc["mqtt_bridge_device_id"] = cfg.mqtt_bridge_device_id;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["poll_cold_every"] = cfg.poll_cold_every;
@@ -402,15 +415,17 @@ Config ConfigManager::get() const {
     char* end = nullptr;
     unsigned long sn_val = strtoul(sn_str.c_str(), &end, 10);
     if (end == sn_str.c_str() || *end != '\0' || sn_val == 0 || sn_val > 4294967295UL) {
-      Serial.printf("ConfigManager::get: invalid sn '%s', setting to 0\n", sn_str.c_str());
+      // (no Serial spam: get() is called in hot loops from several tasks)
       cfg.inverter_sn = 0;
     } else {
       cfg.inverter_sn = (uint32_t)sn_val;
-      Serial.printf("ConfigManager::get: loaded sn=%u\n", cfg.inverter_sn);
+      // (see above: keep get() quiet)
     }
   } else {
     cfg.inverter_sn = 0;
   }
+  cfg.logger_http_user = config["logger_http_user"] | "admin";
+  cfg.logger_http_pass = config["logger_http_pass"] | "admin";
   // --- Конец исправления ---
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;

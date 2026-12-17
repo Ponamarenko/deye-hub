@@ -32,8 +32,9 @@ char rebootReason[48] = "";
 // Wi-Fi metrics
 uint32_t wifiReconnects = 0;
 char wifiLastDisconnectReason[32] = "";
-char logRing[64][128];
-uint8_t logHead = 0, logCount = 0;
+constexpr uint16_t LOG_RING_SIZE = 256;
+char logRing[LOG_RING_SIZE][128];
+uint16_t logHead = 0, logCount = 0;
 
 void copyStr(char* dst, size_t size, const char* src) {
   if (!src) src = "";
@@ -125,19 +126,19 @@ void noteLog(const char* line) {
   if (!line) return;
   portENTER_CRITICAL(&statsMux);
   strncpy(logRing[logHead], line, 127); logRing[logHead][127] = '\0';
-  logHead = (logHead + 1) % 64;
-  if (logCount < 64) logCount++;
+  logHead = (logHead + 1) % LOG_RING_SIZE;
+  if (logCount < LOG_RING_SIZE) logCount++;
   portEXIT_CRITICAL(&statsMux);
 }
 
 String getLogJson() {
   String out = "[";
   portENTER_CRITICAL(&statsMux);
-  uint8_t start = (logHead + 64 - logCount) % 64;
-  for (uint8_t i = 0; i < logCount; i++) {
+  uint16_t start = (logHead + LOG_RING_SIZE - logCount) % LOG_RING_SIZE;
+  for (uint16_t i = 0; i < logCount; i++) {
     if (i) out += ",";
     out += "\"";
-    for (const char* s = logRing[(start + i) % 64]; *s; s++) {
+    for (const char* s = logRing[(start + i) % LOG_RING_SIZE]; *s; s++) {
       if (*s == '"' || *s == '\\') out += "\\";
       if (*s == '\n') out += "\\n"; else out += *s;
     }

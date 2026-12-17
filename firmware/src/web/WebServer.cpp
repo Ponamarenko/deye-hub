@@ -13,6 +13,7 @@
 #include "../network/DiscoveryGate.h"
 #include "../diag/RuntimeStats.h"
 #include "../diag/RegisterScanner.h"
+#include "../diag/RegisterDecode.h"
 #include "../protocol/WriteGuard.h"
 #include "../protocol/RegisterMap.h"
 #include "LiveFields.h"
@@ -181,7 +182,7 @@ void WebServerManager::begin(bool provisioningMode) {
   });
   server.on("/api/system", HTTP_GET, [this]() {
     if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-    DynamicJsonDocument d(3072);
+    DynamicJsonDocument d(8192);  // pretty output of board+storage+partitions overflows 3072
     JsonObject b=d.createNestedObject("board");
     b["chip_model"]=ESP.getChipModel(); b["chip_revision"]=ESP.getChipRevision();
     b["cpu_mhz"]=ESP.getCpuFreqMHz(); b["cores"]=ESP.getChipCores();
@@ -210,7 +211,7 @@ void WebServerManager::begin(bool provisioningMode) {
     // esp_partition_next() invalidates the previous iterator and leaves it NULL
     // after the final entry; release the original handle to avoid leaking it.
     esp_partition_iterator_release(originalIterator);
-    String out; serializeJsonPretty(d,out); server.sendHeader("Cache-Control","no-store");
+    String out; serializeJson(d,out); server.sendHeader("Cache-Control","no-store");
     server.send(200,"application/json; charset=utf-8",out);
   });
 
@@ -231,6 +232,8 @@ void WebServerManager::begin(bool provisioningMode) {
     d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0; d["mqtt_client_id"] = c.mqtt_client_id;
     d["mqtt_username"] = c.mqtt_username; d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
     d["mqtt_password_set"] = !c.mqtt_password.isEmpty();
+    d["mqtt_bridge_enabled"] = c.mqtt_bridge_enabled;
+    d["mqtt_bridge_device_id"] = c.mqtt_bridge_device_id;
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store, private");
@@ -241,13 +244,19 @@ void WebServerManager::begin(bool provisioningMode) {
       server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
     }
     Config c = config.get();
-    StaticJsonDocument<512> d;
+    StaticJsonDocument<768> d;
     d["wifi_connected"] = WiFi.isConnected();
     d["mqtt_connected"] = network.isMQTTConnected();
     d["tls_enabled"] = c.mqtt_use_tls;
     d["ca_present"] = LittleFS.exists("/certs/ca.crt");
     d["server"] = c.mqtt_server;
     d["port"] = c.mqtt_port;
+    d["pub_ok"] = network.getPubOk();
+    d["pub_fail"] = network.getPubFail();
+    d["pub_dropped"] = network.getPubDropped();
+    d["last_publish_age_s"] = network.getLastPublishMs() ? (uint32_t)((millis() - network.getLastPublishMs()) / 1000) : 0;
+    d["offline_queued"] = network.getOfflineQueued();
+    d["remote_write_enabled"] = c.remote_write_enabled;
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", json);
@@ -267,7 +276,7 @@ void WebServerManager::begin(bool provisioningMode) {
       server.send(409, "application/json", "{\"error\":\"MQTT settings are incomplete\"}");
       return;
     }
-    StaticJsonDocument<1536> d;
+    StaticJsonDocument<2048> d;
     d["v"] = 1;
     d["h"] = c.mqtt_server;
     d["p"] = c.mqtt_port;
@@ -276,6 +285,13 @@ void WebServerManager::begin(bool provisioningMode) {
     d["pw"] = c.mqtt_password;
     d["d"] = c.mqtt_client_id;
     d["t"] = "deye";
+    // CA certificate for TLS (if TLS enabled and CA is configured)
+    if (c.mqtt_use_tls && c.mqtt_ca_cert.length() > 0) {
+      d["ca"] = c.mqtt_ca_cert;
+    }
+    // Bridge config
+    d["bridge_enabled"] = c.mqtt_bridge_enabled;
+    d["bridge_device_id"] = c.mqtt_bridge_device_id.length() > 0 ? c.mqtt_bridge_device_id : c.mqtt_client_id;
     String json; serializeJson(d, json);
     server.sendHeader("Cache-Control", "no-store, private");
     server.send(200, "application/json", json);
@@ -299,6 +315,9 @@ void WebServerManager::begin(bool provisioningMode) {
     if (server.hasArg("clear_password")) next.mqtt_password = "";
     else if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) next.mqtt_password = server.arg("mqtt_password");
     next.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
+    next.mqtt_bridge_enabled = server.arg("mqtt_bridge_enabled") == "1";
+    next.mqtt_bridge_device_id = server.arg("mqtt_bridge_device_id");
+    next.mqtt_ca_cert = server.arg("ca_pem");
 
     String pem = server.arg("ca_pem");
     pem.trim();
@@ -375,6 +394,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/api/force-read", HTTP_POST, [this]() { handleApiForceRead(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/api/diagnostic/scan", HTTP_GET, [this]() { handleApiDiagnosticScan(); });
@@ -573,6 +593,8 @@ void WebServerManager::handleSave() {
       }
       newCfg.inverter_sn = v;
     }
+    if (server.hasArg("logger_http_user")) newCfg.logger_http_user = server.arg("logger_http_user");
+    if (server.hasArg("logger_http_pass") && server.arg("logger_http_pass").length() > 0) newCfg.logger_http_pass = server.arg("logger_http_pass");
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
@@ -762,6 +784,8 @@ void WebServerManager::handleApiConfig() {
   d["inverter_ip"] = c.inverter_ip;
   d["inverter_auto"] = c.inverter_auto;
   d["inverter_sn"] = c.inverter_sn;
+  d["logger_http_user"] = c.logger_http_user;
+  d["logger_http_pass_set"] = !c.logger_http_pass.isEmpty();  // password value is never exposed
   d["modbus_slave_id"] = c.modbus_slave_id;
   d["rs485_baud"] = c.rs485_baud;
   d["ble_mac"] = c.ble_mac;
@@ -1106,6 +1130,24 @@ void WebServerManager::handleApiLive() {
   server.send(200, "application/json", out);
 }
 
+// POST /api/force-read — trigger an immediate telemetry read cycle
+void WebServerManager::handleApiForceRead() {
+  if (!authenticate()) return;
+  
+  // Signal the poller task to do an immediate read
+  extern bool requestImmediatePoll();
+  bool ok = requestImmediatePoll();
+  
+  String out = "{\"success\":";
+  out += ok ? "true" : "false";
+  out += ",\"message\":\"";
+  out += ok ? "Poll requested" : "Could not request poll";
+  out += "\"}";
+  
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(ok ? 200 : 503, "application/json", out);
+}
+
 // GET /api/history[?points=240] — in-RAM chart data, one point per minute.
 void WebServerManager::handleApiHistory() {
   uint16_t maxPoints = 240;
@@ -1196,18 +1238,33 @@ void WebServerManager::handleOtaStatus() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   bool canSwitch = false;
+  String runningVersion = "—";
+  String nextVersion = "—";
+  
+  if (running) {
+    esp_app_desc_t desc;
+    if (esp_ota_get_partition_description(running, &desc) == ESP_OK) {
+      runningVersion = String(desc.version);
+    }
+  }
+  
   if (next && next->address != (running ? running->address : 0)) {
     esp_app_desc_t desc;
-    canSwitch = (esp_ota_get_partition_description(next, &desc) == ESP_OK);
+    if (esp_ota_get_partition_description(next, &desc) == ESP_OK) {
+      nextVersion = String(desc.version);
+      canSwitch = true;
+    }
   }
 
   StaticJsonDocument<512> doc;
   doc["running_label"] = running ? running->label : "?";
   doc["running_name"] = slotName(running);
   doc["running_address"] = running ? running->address : 0;
+  doc["running_version"] = runningVersion;
   doc["next_label"] = next ? next->label : "?";
   doc["next_name"] = slotName(next);
   doc["next_address"] = next ? next->address : 0;
+  doc["next_version"] = nextVersion;
   doc["can_switch"] = canSwitch;
   doc["fw_version"] = DEYE_HUB_VERSION;
   doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;
@@ -1576,13 +1633,9 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (r.category && r.category[0]) o["category"] = r.category;
       if (r.unstable) o["unstable"] = true;
       if (r.addr == 0x0003) {
-        String ascii;
-        for (uint8_t j = 0; j < r.count && j < 8; j++) {
-          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
-          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
-          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
-        }
-        o["ascii"] = ascii;
+        char asciiBuf[32];
+        RegisterDecode::asciiU16(r.rawValue, r.count, asciiBuf, sizeof(asciiBuf));
+        o["ascii"] = asciiBuf;
       }
     } else {
       o["error"] = r.error;
@@ -1608,23 +1661,35 @@ void WebServerManager::handleApiDiagnosticScanStart() {
   extern IModbusTransport* getCurrentTransport();
   
   IModbusTransport* transport = getCurrentTransport();
+  // Start gates are reported back (values included) and logged: a rejected
+  // start must never look like "nothing happened" in the portal.
   if (!transport || !transport->isConnected()) {
-    server.send(409, "application/json", "{\"error\":\"Transport not connected\"}");
+    RuntimeStats::noteLog("RegisterScanner start rejected: transport not connected");
+    server.send(409, "application/json", "{\"error\":\"Транспорт не подключён — дождитесь связи с инвертором и повторите\",\"transport_connected\":false}");
     return;
   }
-  
-  if (WiFi.RSSI() < -85) {
-    server.send(503, "application/json", "{\"error\":\"Wi-Fi signal too weak for scan (RSSI < -85)\"}");
+  const int rssi = WiFi.RSSI();
+  if (rssi < -85) {
+    { String _l = "RegisterScanner start rejected: Wi-Fi RSSI " + String(rssi) + " dBm (< -85)"; RuntimeStats::noteLog(_l.c_str()); }
+    server.send(503, "application/json", "{\"error\":\"Wi-Fi сигнал слишком слабый для сканирования (RSSI " + String(rssi) + " dBm)\",\"rssi\":" + String(rssi) + "}");
     return;
   }
-  if (ESP.getFreeHeap() < 30000) {
-    server.send(503, "application/json", "{\"error\":\"Low internal heap for scan\"}");
+  // Results buffer lives in PSRAM (ps_malloc in start()); internal heap only
+  // carries result Strings and JSON docs, so the floor is a critical-low
+  // guard, not the old 30 KB pre-check that blocked scans on healthy boards.
+  const uint32_t freeHeap = ESP.getFreeHeap();
+  if (freeHeap < 10000) {
+    { String _l = "RegisterScanner start rejected: internal heap " + String(freeHeap) + " B (< 10000)"; RuntimeStats::noteLog(_l.c_str()); }
+    server.send(503, "application/json", "{\"error\":\"Мало внутренней памяти для сканирования (heap " + String(freeHeap) + ")\",\"free_heap\":" + String(freeHeap) + "}");
     return;
   }
   registerScanner.begin(transport);
-  registerScanner.start();
-  
-  server.send(200, "application/json", "{\"started\":true}");
+  if (!registerScanner.start()) {
+    RuntimeStats::noteLog("RegisterScanner start rejected: no memory for results buffer");
+    server.send(503, "application/json", "{\"error\":\"Нет памяти под результаты сканирования\",\"free_heap\":" + String(freeHeap) + "}");
+    return;
+  }
+  server.send(200, "application/json", "{\"started\":true,\"free_heap\":" + String(freeHeap) + ",\"rssi\":" + String(rssi) + "}");
 }
 
 void WebServerManager::handleApiDiagnosticScanStop() {
@@ -1680,13 +1745,9 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       o["status"] = r.success ? "ok" : "fail";
       if (!r.success) o["error"] = r.error;
       if (r.addr == 0x0003 && r.success) {
-        String ascii;
-        for (uint8_t j = 0; j < r.count && j < 8; j++) {
-          char hi = (char)(r.rawValue[j] >> 8), lo = (char)(r.rawValue[j] & 0xFF);
-          ascii += (hi >= 0x20 && hi < 0x7F) ? hi : '.';
-          ascii += (lo >= 0x20 && lo < 0x7F) ? lo : '.';
-        }
-        o["ascii"] = ascii;
+        char asciiBuf[32];
+        RegisterDecode::asciiU16(r.rawValue, r.count, asciiBuf, sizeof(asciiBuf));
+        o["ascii"] = asciiBuf;
       }
     }
     String out;
@@ -1734,6 +1795,11 @@ void WebServerManager::handleApiDiagnosticScanVerify() {
   }
   registerScanner.begin(transport);
   registerScanner.startVerify();
+  if (!registerScanner.isRunning()) {
+    RuntimeStats::noteLog("RegisterScanner verify rejected: scan not running (no memory?)");
+    server.send(503, "application/json", "{\"error\":\"Не удалось запустить проверку: нет памяти под результаты\"}");
+    return;
+  }
   server.send(200, "application/json", "{\"verify_started\":true}");
 }
 
