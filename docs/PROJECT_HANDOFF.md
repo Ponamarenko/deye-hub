@@ -1,15 +1,20 @@
 # Deye Hub — shared agent handoff
 
-## Latest firmware work — 2026-12-17: v1.5.28-firmware released
+## Latest firmware work — 2026-12-17: v1.5.29-firmware released
 
-- **Released**: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.28-firmware
-- **Force-read API**: POST `/api/force-read` endpoint with button in Overview tab for manual telemetry refresh
-- **QR config CA field**: Extended `/api/cloud/qr-config` to include `ca` field with CA certificate when TLS enabled
-- **CA export**: Added "Экспорт CA сертификата" button in QR tab to download CA certificate
-- **OTA version display**: Enhanced OTA status page to show firmware versions for both running and fallback partitions
-- **FLASH_RU.md**: Fixed flashing commands with correct ESP32-S3 addresses and DIO/40MHz mode
-- **Build**: Firmware v1.5.28 (1,461,216 bytes Flash)
-- All assets: firmware.bin, SHA256SUMS.txt, USB_RECOVERY.zip, FLASH_RU.md, manifest.json
+- **Released**: https://github.com/Ponamarenko/dev-server/releases/tag/v1.5.29-firmware
+- **CA in QR + Export**: 
+  - QR config now includes CA certificate in `/api/cloud/qr-config` (field `ca`) when TLS enabled
+  - "Экспорт CA сертификата" button in QR tab downloads CA from `/api/cloud/qr-config`
+  - CA certificate included in QR code alongside MQTT settings
+- **OTA version display fixed**: 
+  - Running partition shows firmware version (e.g., "Основной (app0) Версия: 1.5.29")
+  - Fallback partition shows its firmware version (e.g., "Аварийный (app1) Версия: 1.5.27")
+  - No more "esp-idf: v4.4.7..." confusion
+- **Scanner model select**: Added dropdown in "Шлюз · Регистры" to choose LP1/LP3/Auto for register scanning
+- **FLASH_RU.md**: Fixed with full esptool commands for all partitions
+- **Release workflow**: Publishes to https://github.com/Ponamarenko/dev-server/releases (all assets: firmware.bin, SHA256SUMS.txt, USB_RECOVERY.zip, FLASH_RU.md, manifest.json)
+- **Build**: Firmware v1.5.29 (1,461,717 bytes Flash)
 
 ## Latest firmware work — 2026-12-17: feature/mqtt-bridge enhancements + FLASH_RU.md fix
 
