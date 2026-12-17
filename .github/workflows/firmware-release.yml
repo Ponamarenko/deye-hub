@@ -53,17 +53,17 @@ jobs:
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
           cat > FLASH_RU.md <<'MD'
-# Deye Hub ${RELEASE_TAG} — прошивка
+          # Deye Hub ${RELEASE_TAG} — прошивка
 
-## USB (терминал)
-esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+          ## USB (терминал)
+          esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
 
-Файлы: папка USB_RECOVERY/ или USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin).
-Linux/macOS: -p /dev/ttyUSB0, Windows: -p COM7. Режим флеша DIO/40 МГц.
+          Файлы: папка USB_RECOVERY/ или USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin).
+          Linux/macOS: -p /dev/ttyUSB0, Windows: -p COM7. Режим флеша DIO/40 МГц.
 
-## OTA
-http://<ip-платы>/update -> загрузить firmware.bin из релиза.
-MD
+          ## OTA
+          http://<ip-платы>/update -> загрузить firmware.bin из релиза.
+          MD
       - name: Sync root firmware.bin to main
         run: |
           git config user.name "github-actions[bot]"
