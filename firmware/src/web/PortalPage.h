@@ -403,6 +403,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
           <span class="pill" id="ov-fresh">—</span>
+          <button class="btn btn-sec" type="button" onclick="forceRead()" title="Принудительное чтение телеметрии">🔄 Обновить</button>
         </div>
         <svg class="deye-svg" viewBox="0 0 420 260" role="img" aria-label="Экран инвертора Deye">
           <defs>
@@ -736,6 +737,16 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
             </div>
           </div>
           <div class="form-section">
+            <div class="form-section-title">MQTT Bridge (deyehub/v1/...)</div>
+            <div class="form-grid">
+              <div class="fg"><label>Включить dual-topic публикацию</label>
+                <label class="switch"><input type="checkbox" id="mqtt_bridge_enabled" name="mqtt_bridge_enabled"><span class="slider"></span></label>
+              </div>
+              <div class="fg"><label>Device ID для deyehub/v1/ (пусто = Client ID)</label><input id="mqtt_bridge_device_id" name="mqtt_bridge_device_id" placeholder="deye-xxxxxx"></div>
+            </div>
+            <div class="hint">При включении публикуются оба топика: legacy <code>deye/{client_id}/...</code> и новый <code>deyehub/v1/{bridge_device_id}/...</code></div>
+          </div>
+          <div class="form-section">
             <div class="form-section-title">TLS</div>
             <div class="fg"><label>CA-сертификат (PEM), если нужен TLS с проверкой</label><textarea id="ca_pem" name="ca_pem" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
             <div class="row-between">
@@ -799,6 +810,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
               <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
               <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
+              <button class="btn btn-sec btn-sm" onclick="exportCaCert()">Экспорт CA сертификата</button>
             </div>
           </div>
         </div>
@@ -910,6 +922,21 @@ async function post(url, body) {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch (_) { j = {message: t}; }
   if (!r.ok) throw Error(j.error || j.message || ('HTTP ' + r.status));
   return j;
+}
+
+async function forceRead() {
+  try {
+    const r = await post('/api/force-read');
+    if (r.success) {
+      toast('Запрос на чтение отправлен', 'ok');
+      // Refresh overview after a short delay
+      setTimeout(() => refreshOverview(), 2000);
+    } else {
+      toast('Ошибка: ' + (r.message || 'неизвестная'), 'err');
+    }
+  } catch (e) {
+    toast('Ошибка принудительного чтения: ' + e.message, 'err');
+  }
 }
 async function postSave(body) {
   const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
@@ -1518,7 +1545,10 @@ async function loadCloud() {
     set('mqtt_server', c.mqtt_server); set('mqtt_port', c.mqtt_port);
     set('mqtt_use_tls', c.mqtt_use_tls ? '1' : '0');
     set('mqtt_client_id', c.mqtt_client_id); set('mqtt_username', c.mqtt_username);
+    set('mqtt_bridge_enabled', c.mqtt_bridge_enabled ? '1' : '0');
+    set('mqtt_bridge_device_id', c.mqtt_bridge_device_id);
     const ai = $('mqtt_allow_insecure'); if (ai) ai.checked = !!c.mqtt_allow_insecure;
+    const bi = $('mqtt_bridge_enabled'); if (bi) bi.checked = !!c.mqtt_bridge_enabled;
     const pw = $('mqtt_password');
     if (pw) pw.placeholder = c.mqtt_password_set ? '•••••••• (сохранён)' : '••••••••';
     setText('ca-state', c.ca_present ? 'CA-сертификат установлен' : 'CA-сертификат отсутствует');
@@ -1526,7 +1556,12 @@ async function loadCloud() {
     const tl = $('topic-list');
     if (tl && c.mqtt_client_id) {
       const id = String(c.mqtt_client_id).trim();
-      tl.textContent = 'Телеметрия (subscribe):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\nУправление (publish):\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
+      const bridgeId = c.mqtt_bridge_device_id ? c.mqtt_bridge_device_id : id;
+      let topics = 'Legacy топики (deye/...):\n  deye/' + id + '/telemetry\n  deye/' + id + '/status\n  deye/' + id + '/settings\n\nУправление:\n  deye/' + id + '/cmd\n  deye/' + id + '/config\n  deye/' + id + '/cmd_ack';
+      if (c.mqtt_bridge_enabled) {
+        topics += '\n\nBridge топики (deyehub/v1/...):\n  deyehub/v1/' + bridgeId + '/telemetry\n  deyehub/v1/' + bridgeId + '/status\n  deyehub/v1/' + bridgeId + '/settings\n\nУправление:\n  deyehub/v1/' + bridgeId + '/cmd\n  deyehub/v1/' + bridgeId + '/config\n  deyehub/v1/' + bridgeId + '/cmd_ack';
+      }
+      tl.textContent = topics;
     }
     const f = $('formNetMqtt'); if (f) captureBaseline(f);
   } catch (e) { setText('cloudStatus', 'Ошибка загрузки: ' + e.message); }
@@ -1536,12 +1571,13 @@ async function saveCloudConfig(ev) {
   const btn = $('cloudSaveBtn'); if (btn) btn.disabled = true;
   setText('cloudStatus', 'Сохранение…');
   const fd = new FormData();
-  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username'].forEach(k => {
+  ['mqtt_server', 'mqtt_port', 'mqtt_use_tls', 'mqtt_client_id', 'mqtt_username', 'mqtt_bridge_enabled', 'mqtt_bridge_device_id'].forEach(k => {
     const e = ev.target.elements.namedItem(k); if (e) fd.set(k, e.value);
   });
   if ($('mqtt_password').value) fd.set('mqtt_password', $('mqtt_password').value);
   if ($('mqtt_allow_insecure').checked) fd.set('mqtt_allow_insecure', '1');
   if ($('clear_password').checked) fd.set('clear_password', '1');
+  if ($('mqtt_bridge_enabled').checked) fd.set('mqtt_bridge_enabled', '1');
   if ($('ca_pem').value.trim()) fd.set('ca_pem', $('ca_pem').value.trim());
   if ($('clear_ca').checked) fd.set('clear_ca', '1');
   try {
@@ -1633,8 +1669,8 @@ function copyLog() {
 async function loadOta() {
   try {
     otaData = await get('/ota/status');
-    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')');
-    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')');
+    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')  Версия: ' + (otaData.running_version || '—'));
+    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')  Версия: ' + (otaData.next_version || '—'));
     setText('ota-ver', otaData.fw_version || '—');
     setText('ota-free', otaData.free_sketch_kb + ' KB');
     setPill('ota-state', otaData.can_switch ? 'Другой образ доступен' : 'Нет проверенного образа', otaData.can_switch ? 'warn' : '');
@@ -1679,6 +1715,23 @@ async function exportConfig() {
     toast('Конфиг скачан', 'ok');
   } catch (e) { toast('Ошибка: ' + e.message, 'err'); }
 }
+
+async function exportCaCert() {
+  try {
+    const c = await get('/api/config');
+    if (!c.mqtt_ca_cert || c.mqtt_ca_cert.trim() === '') {
+      toast('CA сертификат не настроен', 'warn');
+      return;
+    }
+    const blob = new Blob([c.mqtt_ca_cert], {type: 'application/x-pem-file'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'deye-hub-ca.crt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('CA сертификат экспортирован', 'ok');
+  } catch (e) { toast('Ошибка экспорта CA: ' + e.message, 'err'); }
+}
+
 async function importConfig(input) {
   const f = input.files && input.files[0]; if (!f) return;
   try {

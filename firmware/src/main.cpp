@@ -70,6 +70,7 @@ static volatile bool watchdogTaskStarted = false;
 // Queues
 QueueHandle_t commandQueue = nullptr;
 QueueHandle_t ackQueue = nullptr;
+QueueHandle_t forceReadQueue = nullptr;
 // Serialises access to the single Modbus transport between poller and writer.
 SemaphoreHandle_t transportMutex = nullptr;
 SemaphoreHandle_t autoConfigMutex = nullptr;
@@ -159,6 +160,13 @@ static void rejectPendingOta(const char* reason) {
   delay(1000);
   ESP.restart();
   while (true) delay(1000);
+}
+
+static void fillMqttStatus(JsonObject& doc) {
+  doc["poll_ok"] = lastSuccessfulPollMs && (millis() - lastSuccessfulPollMs) < 30000;
+  doc["last_ok_age_s"] = lastSuccessfulPollMs ? (uint32_t)((millis() - lastSuccessfulPollMs) / 1000) : 0;
+  doc["logger_sn"] = config.getInverterSN();
+  if (deyeProtocol) doc["inverter_sn"] = deyeProtocol->getInverterSN();
 }
 
 void setup() {
@@ -269,9 +277,10 @@ void setup() {
   // Create command queue
   commandQueue = xQueueCreate(8, sizeof(InverterCommand));
   ackQueue = xQueueCreate(8, sizeof(CommandAck));
+  forceReadQueue = xQueueCreate(1, sizeof(bool));  // Signal for immediate poll
   transportMutex = xSemaphoreCreateMutex();
   autoConfigMutex = xSemaphoreCreateMutex();
-  if (!commandQueue || !ackQueue || !transportMutex || !autoConfigMutex) {
+  if (!commandQueue || !ackQueue || !forceReadQueue || !transportMutex || !autoConfigMutex) {
     Serial.println("ERROR: required queue/mutex allocation failed");
     rejectPendingOta("required queue/mutex allocation failed");
     while (1) delay(1000);
@@ -313,6 +322,7 @@ void setup() {
   fallbackAp.begin();
   Serial.printf("setup: after network.begin, wifi_ssid='%s' len=%d\n", config.get().wifi_ssid.c_str(), config.get().wifi_ssid.length());
   network.onCommand(handleMQTTCommand);
+  network.setStatusExtra(fillMqttStatus);
   
   Serial.println("Step 8: Tasks...");
   // Create FreeRTOS tasks (WDT added later to avoid early panic)
@@ -496,8 +506,16 @@ void pollerTask(void* pvParameters) {
       Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
     }
 
-    // Periodic telemetry polling
-    if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
+    // Check for force-read request
+    bool forceRead = false;
+    if (forceReadQueue && uxQueueMessagesWaiting(forceReadQueue) > 0) {
+      bool dummy;
+      xQueueReceive(forceReadQueue, &dummy, 0);
+      forceRead = true;
+    }
+
+    // Periodic telemetry polling or forced read
+    if (forceRead || (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS)) {
       if (transport.isConnected() && deyeProtocol) {
         // FMDHET-style block schedule: HOT blocks every cycle, COLD/COLD2 every
         // N cycles. poll_cold_every=0 keeps the old behaviour (once per 60 s);
@@ -1170,6 +1188,14 @@ bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
   return true;
 }
 
+// Signal the poller task to do an immediate read cycle
+bool requestImmediatePoll() {
+  if (!forceReadQueue) return false;
+  bool trigger = true;
+  // Non-blocking send - if queue is full, poll is already requested
+  return xQueueSend(forceReadQueue, &trigger, 0) == pdPASS;
+}
+
 void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   (void)payload;
 
@@ -1209,21 +1235,8 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     return;
   }
 
-  // Update the device itself, not the inverter: no transport needed.
-  if (command == "ota_update") {
-    const String url = params["url"] | "";
-    const String sha = params["sha256"] | "";
-    const String ver = params["version"] | "";
-    String err;
-    const bool ok = otaClient.applyFromUrl(url, sha, ver, err);
-    publishAckNow(cmdId, ok, ok ? "" : err.c_str());
-    if (ok) {
-      Serial.println("OTA: installed from command, restarting");
-      delay(500);
-      ESP.restart();
-    }
-    return;
-  }
+  // Remote OTA command is disabled (OTA via web/portal only).
+  if (command == "ota_update") { publishAckNow(cmdId, false, "ota_update disabled"); return; }
 
   if (!deyeProtocol || !transport.isConnected()) {
     publishAckNow(cmdId, false, "Transport not connected");
@@ -1231,6 +1244,10 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   }
 
   const bool isWrite = (command != "read_settings");
+  if (isWrite && !config.getRemoteWriteEnabled()) {
+    publishAckNow(cmdId, false, "remote write disabled");
+    return;
+  }
   if (isWrite && !WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
     publishAckNow(cmdId, false,
                   config.getReadOnly() ? "read_only enabled" : "local lock enabled");
@@ -1267,9 +1284,8 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     cmd.addr = 0x00E6;
     cmd.value = params["amps"] | 0;
   } else if (command == "write_register") {
-    cmd.type = InverterCommand::CMD_WRITE_REGISTER;
-    cmd.addr = params["addr"] | 0;
-    cmd.value = params["value"] | 0;
+    publishAckNow(cmdId, false, "write_register disabled");
+    return;
   } else if (command == "read_settings") {
     cmd.type = InverterCommand::CMD_READ_SETTINGS;
   } else {

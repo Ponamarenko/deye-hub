@@ -44,10 +44,26 @@ jobs:
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
       - name: Prepare OTA asset and checksum
         run: |
-          mkdir -p release
+          mkdir -p release/USB_RECOVERY
           cp firmware/.pio/build/esp32-s3-supermini/firmware.bin release/firmware.bin
+          cp bootloader.bin release/USB_RECOVERY/bootloader.bin
+          cp partitions.bin release/USB_RECOVERY/partitions.bin
+          cp release/firmware.bin release/USB_RECOVERY/firmware.bin
+          (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
+          cat > FLASH_RU.md <<'MD'
+# Deye Hub ${RELEASE_TAG} — прошивка
+
+## USB (терминал)
+esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+
+Файлы: папка USB_RECOVERY/ или USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin).
+Linux/macOS: -p /dev/ttyUSB0, Windows: -p COM7. Режим флеша DIO/40 МГц.
+
+## OTA
+http://<ip-платы>/update -> загрузить firmware.bin из релиза.
+MD
       - name: Sync root firmware.bin to main
         run: |
           git config user.name "github-actions[bot]"
@@ -60,7 +76,9 @@ jobs:
             echo "Root firmware.bin is already current."
           else
             git commit -m "Sync root firmware.bin for ${RELEASE_TAG}"
-            git push origin HEAD:main
+            git fetch origin main
+            git rebase origin/main || git rebase --abort || true
+            git push origin HEAD:main || echo "WARNING: root firmware.bin sync skipped (main moved)"
           fi
       - name: Publish OTA firmware
         uses: softprops/action-gh-release@v2
@@ -73,3 +91,5 @@ jobs:
           files: |
             release/firmware.bin
             release/SHA256SUMS.txt
+            release/USB_RECOVERY.zip
+            release/FLASH_RU.md

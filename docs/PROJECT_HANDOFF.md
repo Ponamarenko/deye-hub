@@ -1,6 +1,32 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-16 (fork/esp32-portal: heap exhaustion fixes on the 1.5.19 baseline, v1.5.20)
+## Latest firmware work — 2026-12-17: feature/mqtt-bridge enhancements + FLASH_RU.md fix
+
+- **FLASH_RU.md**: Fixed flashing commands in release workflow with correct ESP32-S3 addresses and DIO/40MHz mode
+- **Force-read API**: Added POST `/api/force-read` endpoint with button in Overview tab for manual telemetry refresh
+- **QR config CA field**: Extended `/api/cloud/qr-config` to include `ca` field with CA certificate when TLS enabled
+- **CA export**: Added "Экспорт CA сертификата" button in QR tab to download CA certificate
+- **OTA version display**: Enhanced OTA status page to show firmware versions for both running and fallback partitions (e.g., "Основной (app0) Версия: 1.5.24" / "Аварийный (app1) Версия: 1.5.22")
+- **Build verified**: Firmware v1.4.50 builds successfully (1,460,853 bytes Flash, 154,088 bytes RAM)
+- All changes in `feature/mqtt-bridge` branch, ready for merge
+
+## Latest firmware work — 2026-12-17: MQTT bridge stability (v1.5.24)
+
+- Publish queue from poller to network task (single-threaded PubSubClient); telemetry retained; offline ring of 8 snapshots flushed on reconnect; status extra fields (poll_ok, last_ok_age_s, logger_sn, inverter_sn); /api/cloud/status counters; MQTT write_register/ota_update disabled, `remote_write_enabled` gate (default false); release assets now include FLASH_RU.md and USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin). Tasks list in docs/PROJECT_STATUS_AND_ROADMAP.md.
+
+
+Last updated: 2026-12-17 (feature/mqtt-bridge: force-read API, QR CA field, CA export, OTA version display, FLASH_RU.md fix)
+
+## Latest firmware work — 2026-12-16: MQTT Bridge dual-topic publishing (feature/mqtt-bridge)
+
+- Implemented dual-topic MQTT bridge: keeps legacy `deye/{device_id}/...` topics, adds new `deyehub/v1/{deviceId}/...` contract
+- Config: `mqtt_bridge_enabled` (default true), `mqtt_bridge_device_id` (optional override for bridge prefix)
+- NetworkManager: publishes telemetry, settings, status, cmd_ack to both topic sets; subscribes to bridge command topics
+- LWT on both legacy and bridge status topics
+- Web UI: bridge settings section under MQTT tab; topic list shows both legacy and bridge topics
+- API: `/api/cloud/config` returns bridge config; `/api/cloud/qr-config` includes bridge deviceId
+- PR #47 open on `feature/mqtt-bridge`, CI green (build + host tests PASS)
+- Version 1.5.23 base. Next: implement command validation whitelist, remote_write_enabled gate, counters in /api/cloud/status per prompt 1.
 
 ## Latest firmware work — 2026-12-16: DEYE_STRICT_SEQ=0 forced, 10s timeout (v1.5.23)
 
