@@ -207,6 +207,16 @@ void NetworkManager::loadCACert() {
     return;
   }
 
+  // Try to load CA from config first (for QR config)
+  if (cfg.mqtt_ca_cert.length() > 0) {
+    if (wifiClient.loadCACert((uint8_t*)cfg.mqtt_ca_cert.c_str(), cfg.mqtt_ca_cert.length())) {
+      tlsTrusted = true;
+      Serial.println("TLS: CA certificate loaded from config");
+      return;
+    }
+    Serial.println("TLS: CA from config load failed, trying file");
+  }
+
   File caFile = LittleFS.open("/certs/ca.crt", "r");
   if (!caFile) {
     if (cfg.mqtt_allow_insecure) {
@@ -221,7 +231,7 @@ void NetworkManager::loadCACert() {
   const size_t caSize = caFile.size();
   if (caSize > 0 && wifiClient.loadCACert(caFile, caSize)) {
     tlsTrusted = true;
-    Serial.println("TLS: CA certificate loaded");
+    Serial.println("TLS: CA certificate loaded from file");
   } else if (cfg.mqtt_allow_insecure) {
     wifiClient.setInsecure();
     Serial.println("TLS: CA load failed, unverified mode allowed by config");

@@ -90,6 +90,7 @@ void ConfigManager::setDefaults() {
   config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["mqtt_username"] = "";
   config["mqtt_password"] = "";
+  config["mqtt_ca_cert"] = "";
   config["mqtt_bridge_enabled"] = true;
   config["mqtt_bridge_device_id"] = "";
   config["ingest_url"] = "";
@@ -340,6 +341,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["mqtt_client_id"] = cfg.mqtt_client_id;
   doc["mqtt_username"] = cfg.mqtt_username;
   doc["mqtt_password"] = cfg.mqtt_password;
+  doc["mqtt_ca_cert"] = cfg.mqtt_ca_cert;
   doc["ingest_url"] = cfg.ingest_url;
   doc["ingest_token"] = cfg.ingest_token;
   doc["ota_manifest_url"] = cfg.ota_manifest_url;

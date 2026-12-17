@@ -70,6 +70,7 @@ static volatile bool watchdogTaskStarted = false;
 // Queues
 QueueHandle_t commandQueue = nullptr;
 QueueHandle_t ackQueue = nullptr;
+QueueHandle_t forceReadQueue = nullptr;
 // Serialises access to the single Modbus transport between poller and writer.
 SemaphoreHandle_t transportMutex = nullptr;
 SemaphoreHandle_t autoConfigMutex = nullptr;
@@ -276,9 +277,10 @@ void setup() {
   // Create command queue
   commandQueue = xQueueCreate(8, sizeof(InverterCommand));
   ackQueue = xQueueCreate(8, sizeof(CommandAck));
+  forceReadQueue = xQueueCreate(1, sizeof(bool));  // Signal for immediate poll
   transportMutex = xSemaphoreCreateMutex();
   autoConfigMutex = xSemaphoreCreateMutex();
-  if (!commandQueue || !ackQueue || !transportMutex || !autoConfigMutex) {
+  if (!commandQueue || !ackQueue || !forceReadQueue || !transportMutex || !autoConfigMutex) {
     Serial.println("ERROR: required queue/mutex allocation failed");
     rejectPendingOta("required queue/mutex allocation failed");
     while (1) delay(1000);
@@ -504,8 +506,16 @@ void pollerTask(void* pvParameters) {
       Serial.printf("Poller: transport ready: %s\n", transport.getTransportName());
     }
 
-    // Periodic telemetry polling
-    if (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS) {
+    // Check for force-read request
+    bool forceRead = false;
+    if (forceReadQueue && uxQueueMessagesWaiting(forceReadQueue) > 0) {
+      bool dummy;
+      xQueueReceive(forceReadQueue, &dummy, 0);
+      forceRead = true;
+    }
+
+    // Periodic telemetry polling or forced read
+    if (forceRead || (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS)) {
       if (transport.isConnected() && deyeProtocol) {
         // FMDHET-style block schedule: HOT blocks every cycle, COLD/COLD2 every
         // N cycles. poll_cold_every=0 keeps the old behaviour (once per 60 s);
@@ -1176,6 +1186,14 @@ bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
     return false;
   }
   return true;
+}
+
+// Signal the poller task to do an immediate read cycle
+bool requestImmediatePoll() {
+  if (!forceReadQueue) return false;
+  bool trigger = true;
+  // Non-blocking send - if queue is full, poll is already requested
+  return xQueueSend(forceReadQueue, &trigger, 0) == pdPASS;
 }
 
 void handleMQTTCommand(const String& payload, const JsonDocument& doc) {

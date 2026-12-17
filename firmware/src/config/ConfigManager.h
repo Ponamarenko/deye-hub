@@ -46,6 +46,7 @@ struct Config {
   String mqtt_client_id;                 // unique device ID (device_id)
   String mqtt_username;                  // username / client_id
   String mqtt_password;                  // password or API key
+  String mqtt_ca_cert;                   // CA certificate for TLS (PEM format)
 
   // MQTT Bridge: dual-topic publishing (deye/... + deyehub/v1/...)
   bool mqtt_bridge_enabled = true;       // publish to both old and new topics
@@ -155,6 +156,7 @@ public:
   bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
   bool getRemoteWriteEnabled() const { return config["remote_write_enabled"] | false; }
   String getIngestToken() const { return config["ingest_token"] | ""; }
+  String getMqttCaCert() const { return config["mqtt_ca_cert"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
   uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 5000; }

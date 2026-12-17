@@ -276,7 +276,7 @@ void WebServerManager::begin(bool provisioningMode) {
       server.send(409, "application/json", "{\"error\":\"MQTT settings are incomplete\"}");
       return;
     }
-    StaticJsonDocument<1536> d;
+    StaticJsonDocument<2048> d;
     d["v"] = 1;
     d["h"] = c.mqtt_server;
     d["p"] = c.mqtt_port;
@@ -285,6 +285,10 @@ void WebServerManager::begin(bool provisioningMode) {
     d["pw"] = c.mqtt_password;
     d["d"] = c.mqtt_client_id;
     d["t"] = "deye";
+    // CA certificate for TLS (if TLS enabled and CA is configured)
+    if (c.mqtt_use_tls && c.mqtt_ca_cert.length() > 0) {
+      d["ca"] = c.mqtt_ca_cert;
+    }
     // Bridge config
     d["bridge_enabled"] = c.mqtt_bridge_enabled;
     d["bridge_device_id"] = c.mqtt_bridge_device_id.length() > 0 ? c.mqtt_bridge_device_id : c.mqtt_client_id;
@@ -313,6 +317,7 @@ void WebServerManager::begin(bool provisioningMode) {
     next.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
     next.mqtt_bridge_enabled = server.arg("mqtt_bridge_enabled") == "1";
     next.mqtt_bridge_device_id = server.arg("mqtt_bridge_device_id");
+    next.mqtt_ca_cert = server.arg("ca_pem");
 
     String pem = server.arg("ca_pem");
     pem.trim();
@@ -389,6 +394,7 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
   server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
+  server.on("/api/force-read", HTTP_POST, [this]() { handleApiForceRead(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
   server.on("/api/registers", HTTP_GET, [this]() { handleApiRegisters(); });
   server.on("/api/diagnostic/scan", HTTP_GET, [this]() { handleApiDiagnosticScan(); });
@@ -1124,6 +1130,24 @@ void WebServerManager::handleApiLive() {
   server.send(200, "application/json", out);
 }
 
+// POST /api/force-read — trigger an immediate telemetry read cycle
+void WebServerManager::handleApiForceRead() {
+  if (!authenticate()) return;
+  
+  // Signal the poller task to do an immediate read
+  extern bool requestImmediatePoll();
+  bool ok = requestImmediatePoll();
+  
+  String out = "{\"success\":";
+  out += ok ? "true" : "false";
+  out += ",\"message\":\"";
+  out += ok ? "Poll requested" : "Could not request poll";
+  out += "\"}";
+  
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(ok ? 200 : 503, "application/json", out);
+}
+
 // GET /api/history[?points=240] — in-RAM chart data, one point per minute.
 void WebServerManager::handleApiHistory() {
   uint16_t maxPoints = 240;
@@ -1214,18 +1238,33 @@ void WebServerManager::handleOtaStatus() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   bool canSwitch = false;
+  String runningVersion = "—";
+  String nextVersion = "—";
+  
+  if (running) {
+    esp_app_desc_t desc;
+    if (esp_ota_get_partition_description(running, &desc) == ESP_OK) {
+      runningVersion = String(desc.version);
+    }
+  }
+  
   if (next && next->address != (running ? running->address : 0)) {
     esp_app_desc_t desc;
-    canSwitch = (esp_ota_get_partition_description(next, &desc) == ESP_OK);
+    if (esp_ota_get_partition_description(next, &desc) == ESP_OK) {
+      nextVersion = String(desc.version);
+      canSwitch = true;
+    }
   }
 
   StaticJsonDocument<512> doc;
   doc["running_label"] = running ? running->label : "?";
   doc["running_name"] = slotName(running);
   doc["running_address"] = running ? running->address : 0;
+  doc["running_version"] = runningVersion;
   doc["next_label"] = next ? next->label : "?";
   doc["next_name"] = slotName(next);
   doc["next_address"] = next ? next->address : 0;
+  doc["next_version"] = nextVersion;
   doc["can_switch"] = canSwitch;
   doc["fw_version"] = DEYE_HUB_VERSION;
   doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;

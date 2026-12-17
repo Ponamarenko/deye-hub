@@ -403,6 +403,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
           <span class="pill" id="ov-fresh">—</span>
+          <button class="btn btn-sec" type="button" onclick="forceRead()" title="Принудительное чтение телеметрии">🔄 Обновить</button>
         </div>
         <svg class="deye-svg" viewBox="0 0 420 260" role="img" aria-label="Экран инвертора Deye">
           <defs>
@@ -809,6 +810,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
               <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
               <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
+              <button class="btn btn-sec btn-sm" onclick="exportCaCert()">Экспорт CA сертификата</button>
             </div>
           </div>
         </div>
@@ -920,6 +922,21 @@ async function post(url, body) {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch (_) { j = {message: t}; }
   if (!r.ok) throw Error(j.error || j.message || ('HTTP ' + r.status));
   return j;
+}
+
+async function forceRead() {
+  try {
+    const r = await post('/api/force-read');
+    if (r.success) {
+      toast('Запрос на чтение отправлен', 'ok');
+      // Refresh overview after a short delay
+      setTimeout(() => refreshOverview(), 2000);
+    } else {
+      toast('Ошибка: ' + (r.message || 'неизвестная'), 'err');
+    }
+  } catch (e) {
+    toast('Ошибка принудительного чтения: ' + e.message, 'err');
+  }
 }
 async function postSave(body) {
   const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
@@ -1652,8 +1669,8 @@ function copyLog() {
 async function loadOta() {
   try {
     otaData = await get('/ota/status');
-    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')');
-    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')');
+    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')  Версия: ' + (otaData.running_version || '—'));
+    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')  Версия: ' + (otaData.next_version || '—'));
     setText('ota-ver', otaData.fw_version || '—');
     setText('ota-free', otaData.free_sketch_kb + ' KB');
     setPill('ota-state', otaData.can_switch ? 'Другой образ доступен' : 'Нет проверенного образа', otaData.can_switch ? 'warn' : '');
@@ -1698,6 +1715,23 @@ async function exportConfig() {
     toast('Конфиг скачан', 'ok');
   } catch (e) { toast('Ошибка: ' + e.message, 'err'); }
 }
+
+async function exportCaCert() {
+  try {
+    const c = await get('/api/config');
+    if (!c.mqtt_ca_cert || c.mqtt_ca_cert.trim() === '') {
+      toast('CA сертификат не настроен', 'warn');
+      return;
+    }
+    const blob = new Blob([c.mqtt_ca_cert], {type: 'application/x-pem-file'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'deye-hub-ca.crt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('CA сертификат экспортирован', 'ok');
+  } catch (e) { toast('Ошибка экспорта CA: ' + e.message, 'err'); }
+}
+
 async function importConfig(input) {
   const f = input.files && input.files[0]; if (!f) return;
   try {
