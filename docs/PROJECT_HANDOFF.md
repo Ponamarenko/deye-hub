@@ -1,5 +1,16 @@
 # Deye Hub — shared agent handoff
 
+## Latest firmware work — 2026-12-17: v1.5.28-firmware released
+
+- **Released**: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.28-firmware
+- **Force-read API**: POST `/api/force-read` endpoint with button in Overview tab for manual telemetry refresh
+- **QR config CA field**: Extended `/api/cloud/qr-config` to include `ca` field with CA certificate when TLS enabled
+- **CA export**: Added "Экспорт CA сертификата" button in QR tab to download CA certificate
+- **OTA version display**: Enhanced OTA status page to show firmware versions for both running and fallback partitions
+- **FLASH_RU.md**: Fixed flashing commands with correct ESP32-S3 addresses and DIO/40MHz mode
+- **Build**: Firmware v1.5.28 (1,461,216 bytes Flash)
+- All assets: firmware.bin, SHA256SUMS.txt, USB_RECOVERY.zip, FLASH_RU.md, manifest.json
+
 ## Latest firmware work — 2026-12-17: feature/mqtt-bridge enhancements + FLASH_RU.md fix
 
 - **FLASH_RU.md**: Fixed flashing commands in release workflow with correct ESP32-S3 addresses and DIO/40MHz mode
@@ -15,7 +26,7 @@
 - Publish queue from poller to network task (single-threaded PubSubClient); telemetry retained; offline ring of 8 snapshots flushed on reconnect; status extra fields (poll_ok, last_ok_age_s, logger_sn, inverter_sn); /api/cloud/status counters; MQTT write_register/ota_update disabled, `remote_write_enabled` gate (default false); release assets now include FLASH_RU.md and USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin). Tasks list in docs/PROJECT_STATUS_AND_ROADMAP.md.
 
 
-Last updated: 2026-12-17 (feature/mqtt-bridge: force-read API, QR CA field, CA export, OTA version display, FLASH_RU.md fix)
+Last updated: 2026-12-17 (v1.5.28-firmware released: force-read API, QR CA field, CA export, OTA version display, FLASH_RU.md fix)
 
 ## Latest firmware work — 2026-12-16: MQTT Bridge dual-topic publishing (feature/mqtt-bridge)
 
