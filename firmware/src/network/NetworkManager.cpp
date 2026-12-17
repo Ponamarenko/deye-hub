@@ -209,12 +209,10 @@ void NetworkManager::loadCACert() {
 
   // Try to load CA from config first (for QR config)
   if (cfg.mqtt_ca_cert.length() > 0) {
-    if (wifiClient.loadCACert((uint8_t*)cfg.mqtt_ca_cert.c_str(), cfg.mqtt_ca_cert.length())) {
-      tlsTrusted = true;
-      Serial.println("TLS: CA certificate loaded from config");
-      return;
-    }
-    Serial.println("TLS: CA from config load failed, trying file");
+    wifiClient.setCACert(cfg.mqtt_ca_cert.c_str());
+    tlsTrusted = true;
+    Serial.println("TLS: CA certificate loaded from config");
+    return;
   }
 
   File caFile = LittleFS.open("/certs/ca.crt", "r");
