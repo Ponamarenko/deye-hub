@@ -67,7 +67,7 @@ jobs:
           MANIFEST
 
           cat > FLASH_RU.md <<'MD'
-# Deye Hub ${{ env.RELEASE_TAG }} — прошивка — прошивка
+# Deye Hub ${{ env.RELEASE_TAG }} — прошивка
 
 ## USB (терминал)
 esptool --chip esp32s3 -p COM7 write-flash -z 0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
@@ -78,6 +78,11 @@ Linux/macOS: -p /dev/ttyUSB0, Windows: -p COM7. Режим флеша DIO/40 М�
 ## OTA
 http://<ip-платы>/update -> загрузить firmware.bin из релиза.
 MD
+           echo "DEBUG: Release directory contents:"
+           ls -la
+           echo "DEBUG: manifest.json exists and size:"
+           ls -la manifest.json
+           wc -c manifest.json
       - name: Sync root firmware.bin to main
         run: |
           git config user.name "github-actions[bot]"
@@ -107,3 +112,4 @@ MD
             release/SHA256SUMS.txt
             release/USB_RECOVERY.zip
             release/FLASH_RU.md
+            release/manifest.json
