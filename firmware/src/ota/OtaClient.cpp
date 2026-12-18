@@ -7,6 +7,8 @@
 #include <esp_ota_ops.h>
 
 #include "../link/LinkCrypto.h"
+#include "../config/ConfigManager.h"
+#include "../include/OtaSecurity.h"
 #include "version.h"
 
 extern void setLoggerAutoConfigOtaBusy(bool busy);
@@ -42,15 +44,28 @@ void OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const Stri
   http.setConnectTimeout(kHttpTimeoutMs);
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  
   if (url.startsWith("https://")) {
-    // Production OTA requires HTTPS with certificate validation
-    // For security, we need proper CA verification or certificate pinning
-    // TODO: Implement CA certificate loading or pinning for production
-    // For now, keep setInsecure() but this needs to be fixed for production
-    secure.setInsecure();
+    // Enhanced TLS validation for production OTA
+    String hostname = url.substring(8);  // Remove "https://"
+    hostname.remove(hostname.indexOf('/'));  // Remove path
+    
+    // Load trusted certificates
+    if (!ota::loadTrustedCertificates(secure)) {
+      Serial.println("OTA: Failed to load trusted certificates");
+      return;
+    }
+    
+    // Validate TLS certificate
+    if (!ota::validateTLSCertificate(secure, hostname, nullptr, 0)) {
+      Serial.println("OTA: TLS certificate validation failed");
+      return;
+    }
+    
     http.begin(secure, url);
+    Serial.printf("OTA: Secure connection to %s established\n", hostname.c_str());
   } else {
-    // HTTPS is required for security
+    Serial.println("OTA: HTTPS required for security");
     return;
   }
 }
@@ -71,6 +86,20 @@ bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& err
   }
   const String body = http.getString();
   http.end();
+
+  // Check for digital signature in response headers
+  String signature = http.header("X-Manifest-Signature");
+  if (signature.isEmpty()) {
+    Serial.println("OTA: No manifest signature found");
+    error = "manifest missing digital signature";
+    return false;
+  }
+
+  // Verify manifest digital signature
+  if (!ota::verifyManifestSignature(body, signature)) {
+    error = "manifest signature verification failed";
+    return false;
+  }
 
   StaticJsonDocument<512> doc;
   const DeserializationError parse = deserializeJson(doc, body);
