@@ -527,19 +527,21 @@ void pollerTask(void* pvParameters) {
         const bool slowCycle = (pollCycle % coldEvery) == 0;
         static DynamicJsonDocument telemetry(4096);
         telemetry.clear();
-        const uint32_t cycleStart = millis();
+        const uint32_t cycleStartMs = millis();
+        const uint32_t maxCycleMs = 60000;  // 60s cycle limit
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
           xSemaphoreGive(transportMutex);
         }
-        // Re-review power scale once an hour.
-        if (millis() - lastScaleReview >= 3600000UL) {
-          if (deyeProtocol) deyeProtocol->resetScaleStreaks();
-          lastScaleReview = millis();
+        // Check cycle time limit (60s)
+        const uint32_t cycleMs = millis() - cycleStartMs;
+        if (cycleMs > maxCycleMs) {
+          String _l = "Poller: cycle timeout (" + String(cycleMs) + "ms)";
+          RuntimeStats::noteLog(_l.c_str());
         }
-        const uint32_t cycleMs = millis() - cycleStart;
+        // Re-review power scale once an hour.
 
         RuntimeStats::noteCycle(cycleMs, ok,
                                 deyeProtocol->getLastBlocksOk(),
