@@ -86,13 +86,12 @@ bool IngestClient::postJson(const String& payload) {
   bool began = false;
   WiFiClientSecure secure;
   if (url.startsWith("https://")) {
+    // TODO: Implement proper TLS validation for production
+    // For now, using setInsecure() but this needs CA certificate pinning
     secure.setInsecure();
-    began = http.begin(secure, url);
+    http.begin(secure, url);
   } else {
-    began = http.begin(url);
-  }
-  if (!began) {
-    lastError = "bad ingest_url";
+    lastError = "OTA must use HTTPS";
     return false;
   }
 

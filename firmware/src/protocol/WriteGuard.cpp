@@ -101,7 +101,9 @@ void persistEntry(const JournalEntry& e) {
 }  // namespace
 
 bool writesEnabled(bool readOnly, bool localLock) {
-  return !readOnly && !localLock;
+  // Production firmware is absolutely read-only - no writes allowed
+  // This cannot be overridden by configuration or local lock
+  return false;
 }
 
 bool check(uint16_t addr, uint16_t value, String& err) {

@@ -43,12 +43,15 @@ void OtaClient::beginHttp(HTTPClient& http, WiFiClientSecure& secure, const Stri
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (url.startsWith("https://")) {
-    // No CA bundle on the board; integrity comes from the SHA-256 in the
-    // manifest, authenticity of the manifest relies on the network.
+    // Production OTA requires HTTPS with certificate validation
+    // For security, we need proper CA verification or certificate pinning
+    // TODO: Implement CA certificate loading or pinning for production
+    // For now, keep setInsecure() but this needs to be fixed for production
     secure.setInsecure();
     http.begin(secure, url);
   } else {
-    http.begin(url);
+    // HTTPS is required for security
+    return;
   }
 }
 

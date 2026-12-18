@@ -33,7 +33,8 @@ void record(uint16_t addr, uint16_t value, bool ok, const char* error);
 // Newest-first JSON array of the last writes.
 String journalJson();
 
-// Effective permission: read_only or the local lock blocks everything.
+// Effective permission: absolute production read-only.
+// In production, no writes are allowed regardless of config or local lock.
 bool writesEnabled(bool readOnly, bool localLock);
 
 }  // namespace WriteGuard

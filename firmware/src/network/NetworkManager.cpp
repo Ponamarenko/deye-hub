@@ -202,7 +202,6 @@ void NetworkManager::loadCACert() {
   const Config& cfg = config.get();
 
   if (!cfg.mqtt_use_tls) {
-    wifiClient.setInsecure();
     Serial.println("TLS: off, plain MQTT");
     return;
   }
@@ -217,12 +216,7 @@ void NetworkManager::loadCACert() {
 
   File caFile = LittleFS.open("/certs/ca.crt", "r");
   if (!caFile) {
-    if (cfg.mqtt_allow_insecure) {
-      wifiClient.setInsecure();
-      Serial.println("TLS: no /certs/ca.crt, unverified mode allowed by config");
-    } else {
-      Serial.println("TLS: no /certs/ca.crt and unverified mode is off; MQTT stays off");
-    }
+    Serial.println("TLS: no /certs/ca.crt; MQTT stays off");
     return;
   }
 
@@ -230,11 +224,8 @@ void NetworkManager::loadCACert() {
   if (caSize > 0 && wifiClient.loadCACert(caFile, caSize)) {
     tlsTrusted = true;
     Serial.println("TLS: CA certificate loaded from file");
-  } else if (cfg.mqtt_allow_insecure) {
-    wifiClient.setInsecure();
-    Serial.println("TLS: CA load failed, unverified mode allowed by config");
   } else {
-    Serial.println("TLS: CA load failed and unverified mode is off; MQTT stays off");
+    Serial.println("TLS: CA load failed; MQTT stays off");
   }
   caFile.close();
 }

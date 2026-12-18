@@ -24,6 +24,7 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
+#include "../include/RescanPolicy.h"
 #include "../include/AutoConfigPolicy.h"
 #include "../include/OtaBootPolicy.h"
 #include "../include/LoggerIdentity.h"
@@ -73,6 +74,7 @@ QueueHandle_t ackQueue = nullptr;
 QueueHandle_t forceReadQueue = nullptr;
 // Serialises access to the single Modbus transport between poller and writer.
 SemaphoreHandle_t transportMutex = nullptr;
+static uint32_t lastAutoRescanMs = 0;  // last automatic logger rescan, see autoconfig::rescanAllowed
 SemaphoreHandle_t autoConfigMutex = nullptr;
 static autoconfig::AutoConfigPolicy autoConfigPolicy;
 static std::vector<String> autoConfigCandidates;
@@ -631,9 +633,12 @@ void pollerTask(void* pvParameters) {
           Serial.printf("Poller: Telemetry read failed: %s\n", pollError);
           { String _l = "Poller fail: " + String(pollError); RuntimeStats::noteLog(_l.c_str()); }
           pollWasOk = false;
+          // TCP is up and IP/SN are configured, so a network sweep cannot help:
+          // read failures mean a busy logger, a competing client or a weak
+          // signal. A sweep would only pause the poller for minutes and load
+          // the radio. Automatic rescan is for connection failures (below).
           if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
-            Serial.println("AutoConfig: three consecutive V5/Modbus read failures; scheduling logger rescan");
-            startLoggerAutoConfig(false);
+            Serial.println("Poller: repeated read failures with TCP up; not rescanning (IP/SN configured)");
           }
         }
       } else if (!transport.isConnected()) {
@@ -661,8 +666,10 @@ void pollerTask(void* pvParameters) {
             const bool shouldSearch = autoConfigPolicy.noteConnectionResult(false);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
             TelemetryCache::clear();
-            if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN) {
+            if (shouldSearch && config.getTransportMode() == TRANSPORT_WIFI_SOLARMAN &&
+                autoconfig::rescanAllowed(WiFi.status() == WL_CONNECTED, WiFi.RSSI(), millis(), lastAutoRescanMs)) {
               Serial.println("AutoConfig: three consecutive connection failures; scheduling scan");
+              lastAutoRescanMs = millis();
               startLoggerAutoConfig(false);
             }
           }
@@ -1197,19 +1204,10 @@ bool enqueueReadSettings(String& err) {
 }
 
 bool enqueueWriteRegister(uint16_t addr, uint16_t value, String& err) {
-  if (!WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
-    err = config.getReadOnly() ? "read_only enabled" : "local lock enabled";
-    return false;
-  }
-  InverterCommand cmd = {};
-  cmd.type = InverterCommand::CMD_WRITE_REGISTER;
-  cmd.addr = addr;
-  cmd.value = value;
-  if (xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(200)) != pdPASS) {
-    err = "command queue full";
-    return false;
-  }
-  return true;
+  // Production firmware is absolutely read-only - no writes allowed
+  err = "production read-only - all writes disabled";
+  Serial.printf("enqueueWriteRegister(0x%04X, %u) blocked - production read-only\n", addr, value);
+  return false;
 }
 
 // Signal the poller task to do an immediate read cycle
@@ -1268,13 +1266,10 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
   }
 
   const bool isWrite = (command != "read_settings");
-  if (isWrite && !config.getRemoteWriteEnabled()) {
-    publishAckNow(cmdId, false, "remote write disabled");
-    return;
-  }
-  if (isWrite && !WriteGuard::writesEnabled(config.getReadOnly(), config.getLocalLock())) {
-    publishAckNow(cmdId, false,
-                  config.getReadOnly() ? "read_only enabled" : "local lock enabled");
+  // Production firmware is absolutely read-only - no writes allowed
+  if (isWrite) {
+    publishAckNow(cmdId, false, "production read-only - all writes disabled");
+    Serial.printf("MQTT: write command '%s' blocked - production read-only\n", command.c_str());
     return;
   }
 
@@ -1308,7 +1303,8 @@ void handleMQTTCommand(const String& payload, const JsonDocument& doc) {
     cmd.addr = 0x00E6;
     cmd.value = params["amps"] | 0;
   } else if (command == "write_register") {
-    publishAckNow(cmdId, false, "write_register disabled");
+    publishAckNow(cmdId, false, "write_register disabled - production read-only");
+    Serial.printf("MQTT: write_register blocked - production read-only\n");
     return;
   } else if (command == "read_settings") {
     cmd.type = InverterCommand::CMD_READ_SETTINGS;
