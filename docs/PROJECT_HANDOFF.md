@@ -1,6 +1,6 @@
 ## Latest firmware work — 2026-12-18: v1.5.45-firmware (tasks 1-12 audit fixes)
 
-- Released: https://github.com/Ponamarenko/dev-server/releases/tag/v1.5.45-firmware (assets below; checksums verified after upload).
+- Released: https://github.com/Ponamarenko/dev-server/releases/tag/v1.5.45-firmware from tag `48d5d51`; assets: `firmware.bin` (1,466,320 B, SHA-256 `d8fb98691b3ee26d12d557c4bcd3a20d4438755ce598cf6f63cf18f6a203ebcb`), `SHA256SUMS.txt`, `USB_RECOVERY.zip` (SHA-256 `df7192f6b59a3a1a04acc4318034c8fb200560e1489271386dd4de1ddd330136`), `FLASH_RU.md`, `manifest.json`, source archive `deye-hub-v1.5.45-firmware-src.tar.gz` (SHA-256 `4aaa99b15289d3ae09ae822432606807f66a85a0b1c2bcbb383c43ac9147672c`). Root `firmware.bin`/`SHA256SUMS.txt` synced.
 - Firmware: timeout default 10 s + cfg_schema migration; V5/raw budget helper with host tests 500..10000; strict seq DEYE_STRICT_SEQ=1 with seq=0 fix, stale counters/log caps and 0-byte/3-timeout reconnect; drain 2 KB/20 ms; hard 60 s poll-cycle deadline with mutex release + reconnect under the same mutex.
 - BLE opt-in toggle (ble_enabled default false, NimBLE not initialized when off, BLE APIs 409); unified inverter serial validation; battery status_raw + 0x00BD docs; PSRAM/heap diagnostics in /status and /api/system.
 - Scanner: model selector (auto/lp1/lp3), LP3 skip on single-phase default, mutex timeout retries, suspect/skipped flags in API/CSV/JSON/UI. Search apply only for verified candidates with confirmation/IP/SN guards.
