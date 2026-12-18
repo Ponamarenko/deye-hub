@@ -68,7 +68,7 @@ struct Config {
 
   // Polling
   uint16_t poll_interval_sec = 5;       // 5..300
-  uint16_t transport_timeout_ms = 5000; // per Modbus request, 500..10000
+  uint16_t transport_timeout_ms = 10000; // per Modbus request, 500..10000
   // Read slow (COLD) blocks every N poll cycles; 0 = auto (once per 60 s).
   uint16_t poll_cold_every = 0;
 
@@ -84,6 +84,10 @@ struct Config {
   // Local web access (optional)
   String web_username = "admin";
   String web_password = "admin";
+
+  // Config schema version. cfg_schema < 2 means transport_timeout_ms may
+  // still hold the old default 5000 ms; migrate once to 10000 ms.
+  uint16_t cfg_schema = 1;
 };
 
 class ConfigManager {

@@ -101,8 +101,9 @@ void ConfigManager::setDefaults() {
   config["mqtt_allow_insecure"] = false;
   config["remote_write_enabled"] = false;
   config["poll_interval_sec"] = 5;
-  config["transport_timeout_ms"] = 5000;
+  config["transport_timeout_ms"] = 10000;
   config["poll_cold_every"] = 0;
+  config["cfg_schema"] = 2;
   config["hostname"] = "";
   config["ap_always_on"] = false;
   config["fallback_ap"] = true;
@@ -244,14 +245,18 @@ bool ConfigManager::load() {
   if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
-  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 5000;
+  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 10000;
   if (config["poll_cold_every"].isNull()) config["poll_cold_every"] = 0;
-  // 1500 ms was the previous firmware default. Promote only that untouched
-  // default to 5000 ms; user-selected values other than 1500 remain unchanged.
-  if ((config["transport_timeout_ms"] | 0) == 1500) {
-    config["transport_timeout_ms"] = 5000;
+  // Миграция transport_timeout_ms: старые конфиги имеют 5000, новое дефолтное значение 10000.
+  // Мигрируем один раз, когда cfg_schema < 2.
+  if (config["cfg_schema"].isNull()) config["cfg_schema"] = 1;
+  const uint16_t cfgSchema = config["cfg_schema"] | 1;
+  const uint16_t curTimeout = config["transport_timeout_ms"] | 0;
+  if (cfgSchema < 2 && (curTimeout == 0 || curTimeout == 5000)) {
+    config["transport_timeout_ms"] = 10000;
+    config["cfg_schema"] = 2;
     transportTimeoutMigrated = true;
-    Serial.println("ConfigManager: migrated default Solarman timeout 1500 -> 5000 ms");
+    Serial.println("ConfigManager: migrated transport_timeout_ms 5000 -> 10000 ms (cfg_schema 1 -> 2)");
   }
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
@@ -354,6 +359,7 @@ bool ConfigManager::save(const Config& cfg) {
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["poll_cold_every"] = cfg.poll_cold_every;
+  doc["cfg_schema"] = cfg.cfg_schema;
   doc["hostname"] = cfg.hostname;
   doc["ap_always_on"] = cfg.ap_always_on;
   doc["fallback_ap"] = cfg.fallback_ap;

@@ -946,6 +946,9 @@ void WebServerManager::handleStatus() {
       sol["reconnects"] = tr->getStatReconnects();
       sol["rtt_avg_ms"] = tr->getStatRttAvgMs();
       sol["rtt_max_ms"] = tr->getStatRttMaxMs();
+      sol["stale_replies"] = tr->getStatStaleReplies();
+      sol["stale_distance_last"] = tr->getStatStaleDistanceLast();
+      sol["late_reply_max_ms"] = tr->getStatLateReplyMaxMs();
       sol["contention_suspected"] = (tr->getStatLateDropped() > 5 || tr->getStatTimeouts() > 10 || tr->getStatRttMaxMs() > 2000);
     }
   }

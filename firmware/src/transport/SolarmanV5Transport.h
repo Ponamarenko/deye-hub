@@ -16,13 +16,16 @@ private:
   bool readOnly = true;
   bool serialLearned = false;
   uint32_t statTimeouts = 0, statLateDropped = 0, statBadReplies = 0, statReconnects = 0;
+  uint32_t statStaleReplies = 0;
+  uint8_t statStaleDistanceLast = 0;
+  uint32_t statLateReplyMaxMs = 0;
   uint32_t statRttSumMs = 0, statRttCount = 0, statRttMaxMs = 0;
   // SN adoption protection: require 3 consecutive frames with same SN before adopting
   uint32_t pendingSN = 0;
   uint8_t pendingSNCount = 0;
   
   // Late reply filter: track last 8 sequence numbers sent
-  uint16_t recentSeq[8] = {0};
+  uint16_t recentSeq[8];
   uint8_t recentSeqIdx = 0;
   
   enum class WireMode : uint8_t { UNKNOWN, SOLARMAN_V5, RAW_MODBUS };
@@ -70,6 +73,9 @@ public:
   uint32_t getStatReconnects() const override { return statReconnects; }
   uint32_t getStatRttAvgMs() const override { return statRttCount ? statRttSumMs / statRttCount : 0; }
   uint32_t getStatRttMaxMs() const override { return statRttMaxMs; }
+  uint32_t getStatStaleReplies() const { return statStaleReplies; }
+  uint8_t getStatStaleDistanceLast() const { return statStaleDistanceLast; }
+  uint32_t getStatLateReplyMaxMs() const { return statLateReplyMaxMs; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
   void setIP(const String& ip) { disconnect(); inverterIP = ip; wireMode = WireMode::UNKNOWN; }
 };

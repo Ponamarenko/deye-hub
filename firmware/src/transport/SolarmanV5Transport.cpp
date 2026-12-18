@@ -1,4 +1,5 @@
 #include "SolarmanV5Transport.h"
+#include "TransportBudget.h"
 #include "SolarmanFrameChecks.h"
 #include <esp_task_wdt.h>
 
@@ -10,6 +11,8 @@
 
 SolarmanV5Transport::SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID)
   : inverterIP(ip), inverterSN(sn), slaveID(slaveID) {
+  // Initialize recentSeq to 0xFF so seq=0 doesn't match stale entries.
+  for (int i = 0; i < 8; ++i) recentSeq[i] = 0xFF;
 }
 
 SolarmanV5Transport::~SolarmanV5Transport() {
@@ -288,23 +291,26 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
-    // Strict sequence checking DISABLED for slow LSW5 loggers.
-    // Accept any of the last 8 sequence numbers to handle slow/drifting loggers.
-    bool seqMatchesRecent = false;
-    for (int k = 0; k < 8; k++) {
-      if (recentSeq[k] != 0 && (recentSeq[k] & 0xFF) == h[4]) {
-        seqMatchesRecent = true;
-        break;
-      }
-    }
+    // Strict sequence checking: accept only the reply whose sequence byte matches
+    // the request just sent. Old behaviour (any of last 8 seq) is disabled.
+    // Seq 0 is now valid (recentSeq initialized to 0xFF to avoid false match on 0).
+    bool seqMatches = ((h[4] & 0xFF) == (sequenceNumber & 0xFF));
     
-    if (!seqMatchesRecent) {
-      // Unknown sequence number - likely a late reply from a previous connection attempt
+    if (!seqMatches) {
+      // Late or mismatched reply - drop and count
       statLateDropped++;
+      statStaleReplies++;
+      const uint8_t expected = sequenceNumber & 0xFF;
+      const uint8_t got = h[4] & 0xFF;
+      const uint8_t distance = (expected - got) & 0xFF;
+      statStaleDistanceLast = distance;
+      const uint32_t ageMs = millis() - start;
+      if (ageMs > statLateReplyMaxMs) statLateReplyMaxMs = ageMs;
       static uint8_t lateLogged = 0;
       if (lateLogged < 3) {
         ++lateLogged;
-        Serial.printf("Solarman: late reply dropped (seq %u not in recent 8)\n", (unsigned)h[4]);
+        Serial.printf("Solarman: stale reply dropped (expected seq %u, got %u, dist=%u, age=%lums)\n",
+                      expected, got, distance, (unsigned long)ageMs);
       }
       continue;
     }
@@ -393,16 +399,22 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     bool responseWasRaw = false;
     bool received = false;
     const uint32_t attemptStartMs = millis();
+
+    // Auto-initialize wireMode to V5 if inverterSN is known and port is 8899 (LSW5 always speaks V5)
+    if (wireMode == WireMode::UNKNOWN && inverterSN != 0) {
+      wireMode = WireMode::SOLARMAN_V5;
+    }
+
     if (wireMode == WireMode::RAW_MODBUS) {
       received = sendRawFrame(request, 8, response, responseLen, timeoutMs, &responseWasRaw);
     } else {
       const uint32_t v5Budget = (wireMode == WireMode::UNKNOWN)
-          ? min((uint32_t)2500, max((uint32_t)500, timeoutMs / 2))  // Increased budget
+          ? v5BudgetMs(timeoutMs)
           : timeoutMs;
       received = sendFrame(request, 8, response, responseLen, v5Budget, &responseWasRaw);
       if (!received && wireMode == WireMode::UNKNOWN && connected &&
           lastError != "Serial mismatch" && timeoutMs > v5Budget) {
-        const uint32_t rawBudget = timeoutMs - v5Budget;
+        const uint32_t rawBudget = rawBudgetMs(timeoutMs);
         Serial.println("Solarman: V5 response absent; trying raw Modbus RTU on the same logger socket");
         received = sendRawFrame(request, 8, response, responseLen, rawBudget, &responseWasRaw);
       }

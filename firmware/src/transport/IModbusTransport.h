@@ -39,6 +39,9 @@ public:
   virtual uint32_t getStatReconnects() const { return 0; }
   virtual uint32_t getStatRttAvgMs() const { return 0; }
   virtual uint32_t getStatRttMaxMs() const { return 0; }
+  virtual uint32_t getStatStaleReplies() const { return 0; }
+  virtual uint8_t getStatStaleDistanceLast() const { return 0; }
+  virtual uint32_t getStatLateReplyMaxMs() const { return 0; }
 
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;
