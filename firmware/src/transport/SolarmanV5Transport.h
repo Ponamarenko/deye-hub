@@ -19,14 +19,17 @@ private:
   uint32_t statStaleReplies = 0;
   uint8_t statStaleDistanceLast = 0;
   uint32_t statLateReplyMaxMs = 0;
+  uint32_t cycleDeadlineMs = 0;
+  uint8_t consecutiveTimeouts = 0;
+  uint8_t statStaleLogs = 0;
+  bool staleWarned = false;
+  uint8_t staleWindow[20] = {0};
+  uint8_t staleWindowIdx = 0;
+  uint8_t staleWindowCount = 0;
   uint32_t statRttSumMs = 0, statRttCount = 0, statRttMaxMs = 0;
   // SN adoption protection: require 3 consecutive frames with same SN before adopting
   uint32_t pendingSN = 0;
   uint8_t pendingSNCount = 0;
-  
-  // Late reply filter: track last 8 sequence numbers sent
-  uint16_t recentSeq[8];
-  uint8_t recentSeqIdx = 0;
   
   enum class WireMode : uint8_t { UNKNOWN, SOLARMAN_V5, RAW_MODBUS };
   WireMode wireMode = WireMode::UNKNOWN;
@@ -63,6 +66,7 @@ public:
   uint32_t getTimeout() const override { return timeoutMs; }
   void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
   bool getReadOnly() const override { return readOnly; }
+  void setCycleDeadlineMs(uint32_t deadlineMs) override { cycleDeadlineMs = deadlineMs; }
 
   // The logger serial is only needed inside the V5 header. With SN = 0 the
   // frame carries zeros and the serial is adopted from the first reply.

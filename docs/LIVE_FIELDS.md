@@ -82,3 +82,10 @@
 ```json
 { "age_ms": -1, "stale": true, "telemetry": null, "fields": null }
 ```
+
+## Статус батареи и 0x00BD
+
+Поле `battery.status_raw` отдаёт сырое слово регистра 0x00BD без
+интерпретации. Текстовое `battery.status` (0=charge, 1=standby, 2=discharge)
+оставлено предварительным и не изменено: в независимых картах 0x00BD также
+описан как мощность PV4 (см. `docs/DEYE_MODEL_REGISTER_MATRIX.md`).

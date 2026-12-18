@@ -22,6 +22,8 @@ struct RegScanResult {
   String error;
   uint32_t timestamp;
   bool unstable = false;
+  bool suspect = false;
+  bool skipped = false;
 };
 
 struct RegScanState {
@@ -39,6 +41,7 @@ struct RegScanState {
   size_t verifyIndex = 0;
   size_t stableCount = 0;
   size_t unstableCount = 0;
+  size_t skippedCount = 0;
 };
 
 class RegisterScanner {
@@ -49,6 +52,7 @@ public:
   bool start();  // false = no memory for the PSRAM results buffer
   void startVerify();
   void stop();
+  void setScanModel(const String& model);
   void loop();
   
   const RegScanState& getState() const { return state; }
@@ -73,6 +77,9 @@ private:
   static const ExtReg EXTENDED_REGISTERS[];
   static const size_t EXTENDED_COUNT;  // defined from sizeof(table) in .cpp
   
+  uint8_t modelFilter = 1;  // 1 = LP1 (skip LP3), 2 = LP3, 3 = all
+  bool includeRegister(const ExtReg& reg) const;
+  static bool isSuspectRegister(const ExtReg& reg);
   void scanRegister(const ExtReg& reg, RegScanResult& result);
   float decodeValue(const ExtReg& reg, const uint16_t* raw);
   float calculateProperValue(const ExtReg& reg, const uint16_t* raw);

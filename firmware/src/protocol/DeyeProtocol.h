@@ -50,6 +50,7 @@ private:
   bool haveLp3Cold = false;
   bool haveLp3Cold2 = false;
 
+  uint32_t cycleDeadlineMs = 0;
   uint8_t lastBlocksOk = 0;
   uint8_t lastBlocksTotal = 0;
   bool lastPartial = false;
@@ -95,7 +96,7 @@ public:
   ~DeyeProtocol();
 
   // The poller binds the transport once it is created (after WiFi is up).
-  void setTransport(IModbusTransport* t) { transport = t; identified = false; }
+  void setTransport(IModbusTransport* t) { transport = t; identified = false; if (transport) transport->setCycleDeadlineMs(cycleDeadlineMs); }
   void setRegisterProfile(const String& id) {
     registerProfile = id;
     identified = false;
@@ -136,6 +137,10 @@ public:
   const char* getLastError() const { return lastError.c_str(); }
   bool isIdentified() const { return identified; }
   IModbusTransport* getTransport() const { return transport; }
+  void setCycleDeadlineMs(uint32_t deadlineMs) {
+    cycleDeadlineMs = deadlineMs;
+    if (transport) transport->setCycleDeadlineMs(deadlineMs);
+  }
 
   uint8_t getLastBlocksOk() const { return lastBlocksOk; }
   uint8_t getLastBlocksTotal() const { return lastBlocksTotal; }

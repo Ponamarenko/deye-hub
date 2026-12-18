@@ -249,6 +249,16 @@ void setup() {
   // Repair an empty/legacy device ID ("deye-001", "deye-0000") now that the MAC is readable
   config.ensureDeviceId();
 
+  // BLE is opt-in (ble_enabled=false by default): when off, NimBLE is never
+  // initialized, leaving its RAM/flash/coexistence cost out of the normal path.
+  BleWibleTransport::setEnabled(config.getBleEnabled());
+  if (config.getBleEnabled()) {
+    if (!NimBLEDevice::getInitialized()) NimBLEDevice::init("DeyeHub");
+    config.setBleStackActive(NimBLEDevice::getInitialized());
+  } else {
+    config.setBleStackActive(false);
+  }
+
   const Config& cfg = config.get();
   Serial.printf("Config loaded: transport=%d, mqtt_server=%s, device_id=%s\n",
                 cfg.transport_mode, cfg.mqtt_server.c_str(), cfg.mqtt_client_id.c_str());
@@ -528,18 +538,30 @@ void pollerTask(void* pvParameters) {
         static DynamicJsonDocument telemetry(4096);
         telemetry.clear();
         const uint32_t cycleStartMs = millis();
-        const uint32_t maxCycleMs = 60000;  // 60s cycle limit
+        const uint32_t maxCycleMs = 60000;  // hard 60 s poll-cycle limit
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(cycleStartMs + maxCycleMs);
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
+          if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(0);
           xSemaphoreGive(transportMutex);
         }
-        // Check cycle time limit (60s)
+        // Hard cycle limit: when a cycle hits 60 s the mutex is already released;
+        // log and reconnect the transport under the same mutex so the next cycle
+        // starts on a fresh socket.
         const uint32_t cycleMs = millis() - cycleStartMs;
-        if (cycleMs > maxCycleMs) {
-          String _l = "Poller: cycle timeout (" + String(cycleMs) + "ms)";
+        if (cycleMs > maxCycleMs || (!ok && String(deyeProtocol ? deyeProtocol->getLastError() : "").indexOf("Poll cycle") >= 0)) {
+          String _l = "Poller: cycle limit 60s hit (" + String(cycleMs) + "ms), reconnecting transport";
           RuntimeStats::noteLog(_l.c_str());
+          Serial.println(_l);
+          if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+            transport.reconnect();
+            if (transport.getTransport()) transport.getTransport()->setCycleDeadlineMs(0);
+            deyeProtocol->setTransport(transport.getTransport());
+            xSemaphoreGive(transportMutex);
+          }
+          identified = false;
         }
         // Re-review power scale once an hour.
 

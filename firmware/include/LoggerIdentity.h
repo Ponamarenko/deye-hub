@@ -13,5 +13,25 @@ inline uint32_t migrateKnownLoggerSerial(const std::string& loggerIp,uint32_t co
   return (loggerIp=="192.168.25.14" && configuredSn==3576343269u)
       ? 3576343262u : configuredSn;
 }
-inline std::string inverterSerialFromRegisters(const uint16_t regs[8]) { std::string out; out.reserve(10); for(int i=3;i<=7;i++){ const char hi=char((regs[i]>>8)&0xff),lo=char(regs[i]&0xff); if(hi>='0'&&hi<='9')out.push_back(hi); else if(hi!='\0'&&hi!=' ')return {}; if(lo>='0'&&lo<='9')out.push_back(lo); else if(lo!='\0'&&lo!=' ')return {}; } return out.size()==10?out:std::string(); }
+inline bool validInverterSerial(const std::string& s) {
+  if (s.size() < 8 || s.size() > 10) return false;
+  for (unsigned char c : s) {
+    if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+  }
+  return true;
+}
+// Serial occupies regs[3..7] (5 words = 10 bytes, high byte first). Trailing
+// NUL/space padding is trimmed; internal spaces/NUL fail unified validation.
+inline std::string inverterSerialFromRegisters(const uint16_t regs[8]) {
+  std::string out;
+  out.reserve(10);
+  for (int i = 3; i <= 7; i++) {
+    const char hi = char((regs[i] >> 8) & 0xFF);
+    const char lo = char(regs[i] & 0xFF);
+    out.push_back(hi);
+    out.push_back(lo);
+  }
+  while (!out.empty() && (out.back() == '\0' || out.back() == ' ')) out.pop_back();
+  return validInverterSerial(out) ? out : std::string();
+}
 } // namespace autoconfig

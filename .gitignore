@@ -165,3 +165,7 @@ docs/api/
 docker-compose.override.yml
 # Reverse-engineering dumps (vendor binaries, not for publishing)
 reverse/
+
+# Release source archives (built artifacts)
+release/*.tar.gz
+release/*.zip

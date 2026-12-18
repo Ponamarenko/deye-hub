@@ -3,6 +3,11 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include "../../include/ConfigMigration.h"
+
+#ifndef DEYE_POLL_INTERVAL_DEFAULT
+#define DEYE_POLL_INTERVAL_DEFAULT 5
+#endif
 
 enum TransportMode {
   TRANSPORT_BLE = 0,
@@ -27,6 +32,7 @@ struct Config {
   bool inverter_auto = true;              // Allow verified automatic logger IP replacement
   uint8_t modbus_slave_id = 1;           // Modbus slave ID (usually 1)
   uint16_t rs485_baud = 9600;            // RS-485 baud rate
+  bool ble_enabled = false;              // BLE stack compiled in but radio/init off unless enabled
   bool ble_keep_connected = false;       // true = persistent BLE connection
   String ble_mac;                        // BLE logger MAC address (optional, for direct connect)
   String ble_name;                       // BLE logger name prefix (e.g., "AP_" for auto-discovery)
@@ -67,7 +73,7 @@ struct Config {
 
 
   // Polling
-  uint16_t poll_interval_sec = 5;       // 5..300
+  uint16_t poll_interval_sec = DEYE_POLL_INTERVAL_DEFAULT;       // 5..300
   uint16_t transport_timeout_ms = 10000; // per Modbus request, 500..10000
   // Read slow (COLD) blocks every N poll cycles; 0 = auto (once per 60 s).
   uint16_t poll_cold_every = 0;
@@ -94,6 +100,7 @@ class ConfigManager {
 private:
   StaticJsonDocument<3072> config;
   bool provisioningMode = false;
+  bool bleStackActive = false;
 
   void setDefaults();
   bool validateConfig();
@@ -162,8 +169,11 @@ public:
   String getIngestToken() const { return config["ingest_token"] | ""; }
   String getMqttCaCert() const { return config["mqtt_ca_cert"] | ""; }
 
-  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | 5; }
-  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | 5000; }
+  uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT; }
+  uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS; }
+  bool getBleEnabled() const { return config["ble_enabled"] | false; }
+  String getInverterModel() const { return config["inverter_model"] | "legacy_map"; }
+  bool isBleStackActive() const { return bleStackActive; }
   uint16_t getPollColdEvery() const { return config["poll_cold_every"] | 0; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
@@ -183,6 +193,7 @@ public:
 
   bool isProvisioningMode() const { return provisioningMode; }
   void setProvisioningMode(bool mode) { provisioningMode = mode; }
+  void setBleStackActive(bool active) { bleStackActive = active; }
 
   // Safe getters/setters that don't clear the internal JSON document
   String getWiFiSSIDSafe() const;

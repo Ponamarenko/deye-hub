@@ -191,6 +191,10 @@ void WebServerManager::begin(bool provisioningMode) {
     b["sketch_bytes"]=ESP.getSketchSize(); b["free_sketch_bytes"]=ESP.getFreeSketchSpace();
     b["heap_bytes"]=ESP.getHeapSize(); b["free_heap_bytes"]=ESP.getFreeHeap();
     b["min_free_heap_bytes"]=ESP.getMinFreeHeap(); b["psram_bytes"]=ESP.getPsramSize();
+    b["psram_found"]=ESP.getPsramSize()>0;
+    b["psram_free_bytes"]=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    b["heap_internal_bytes"]=heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    b["alloc_extmem_threshold_bytes"]=2048;
     b["uptime_sec"]=millis()/1000; b["clock_source"]="browser";
     JsonObject st=d.createNestedObject("storage");
     st["LittleFS_mounted"]=true;
@@ -597,6 +601,7 @@ void WebServerManager::handleSave() {
     if (server.hasArg("logger_http_pass") && server.arg("logger_http_pass").length() > 0) newCfg.logger_http_pass = server.arg("logger_http_pass");
     if (server.hasArg("modbus_slave_id")) newCfg.modbus_slave_id = server.arg("modbus_slave_id").toInt();
     if (server.hasArg("rs485_baud")) newCfg.rs485_baud = server.arg("rs485_baud").toInt();
+    newCfg.ble_enabled = server.hasArg("ble_enabled");
     newCfg.ble_keep_connected = server.hasArg("ble_keep_connected");
     if (server.hasArg("ble_mac")) newCfg.ble_mac = server.arg("ble_mac");
     newCfg.read_only = server.hasArg("full_config") ? true : server.hasArg("read_only");
@@ -788,6 +793,8 @@ void WebServerManager::handleApiConfig() {
   d["logger_http_pass_set"] = !c.logger_http_pass.isEmpty();  // password value is never exposed
   d["modbus_slave_id"] = c.modbus_slave_id;
   d["rs485_baud"] = c.rs485_baud;
+  d["ble_enabled"] = c.ble_enabled;
+  d["ble_stack_active"] = config.isBleStackActive();
   d["ble_mac"] = c.ble_mac;
   d["ble_keep_connected"] = c.ble_keep_connected;
   d["read_only"] = c.read_only;
@@ -912,6 +919,12 @@ void WebServerManager::handleStatus() {
   doc["heap_psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   doc["heap_min_internal"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
   doc["heap_largest_internal"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  doc["heap_psram_largest"] = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+  doc["psram_size"] = ESP.getPsramSize();
+  doc["psram_found"] = ESP.getPsramSize() > 0;
+  doc["alloc_extmem_threshold_bytes"] = 2048;
+  doc["ble_enabled"] = config.getBleEnabled();
+  doc["ble_stack_active"] = config.isBleStackActive();
   doc["uptime"] = millis() / 1000;
   doc["partition"] = running ? running->label : "?";
   doc["partition_name"] = slotName(running);
@@ -1040,6 +1053,10 @@ void WebServerManager::handleApiBleDiscover() {
     }
   }
 
+  if (!config.getBleEnabled() || !config.isBleStackActive()) {
+    server.send(409, "application/json; charset=utf-8", "{\"error\":\"BLE отключён в настройках (ble_enabled=false)\",\"ble_enabled\":false}");
+    return;
+  }
   String mac, name;
   bool found = BleWibleTransport::discover(mac, name, 5000);
 
@@ -1063,6 +1080,10 @@ void WebServerManager::handleApiBleScan() {
     }
   }
 
+  if (!config.getBleEnabled() || !config.isBleStackActive()) {
+    server.send(409, "application/json; charset=utf-8", "{\"error\":\"BLE отключён в настройках (ble_enabled=false)\",\"ble_enabled\":false}");
+    return;
+  }
   std::vector<BleWibleTransport::BleDevice> devices;
   BleWibleTransport::scanDevices(devices, 5000);
 
@@ -1602,6 +1623,7 @@ void WebServerManager::handleApiDiagnosticScan() {
   doc["verify_pass"] = state.verifyPass;
   doc["stable_count"] = state.stableCount;
   doc["unstable_count"] = state.unstableCount;
+  doc["skipped_count"] = state.skippedCount;
   
   JsonArray results = doc.createNestedArray("results");
   for (size_t i = 0; state.results && i < state.currentIndex; i++) {
@@ -1611,7 +1633,10 @@ void WebServerManager::handleApiDiagnosticScan() {
     o["addr_dec"] = r.addr;
     o["name"] = r.name;
     o["success"] = r.success;
-    if (r.success) {
+    if (r.skipped) {
+      o["skipped"] = true;
+      o["error"] = r.error;
+    } else if (r.success) {
       o["raw"] = r.rawValue[0];
       if (r.count > 1) {
         JsonArray rawArr = o.createNestedArray("raw_values");
@@ -1629,6 +1654,7 @@ void WebServerManager::handleApiDiagnosticScan() {
       if (r.formula && r.formula[0]) o["formula"] = r.formula;
       if (r.category && r.category[0]) o["category"] = r.category;
       if (r.unstable) o["unstable"] = true;
+      if (r.suspect) o["suspect"] = true;
       if (r.addr == 0x0003) {
         char asciiBuf[32];
         RegisterDecode::asciiU16(r.rawValue, r.count, asciiBuf, sizeof(asciiBuf));
@@ -1680,6 +1706,12 @@ void WebServerManager::handleApiDiagnosticScanStart() {
     server.send(503, "application/json", "{\"error\":\"Мало внутренней памяти для сканирования (heap " + String(freeHeap) + ")\",\"free_heap\":" + String(freeHeap) + "}");
     return;
   }
+  String scanModel = server.hasArg("model") ? server.arg("model") : String("auto");
+  if (scanModel == "auto") {
+    const String m = config.getInverterModel();
+    scanModel = (m == "sg04lp3_eu" || m == "sg05lp3_sm2") ? "lp3" : "lp1";
+  }
+  registerScanner.setScanModel(scanModel);
   registerScanner.begin(transport);
   if (!registerScanner.start()) {
     RuntimeStats::noteLog("RegisterScanner start rejected: no memory for results buffer");
@@ -1739,7 +1771,9 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       o["formula"] = r.formula ? r.formula : "";
       o["category"] = r.category ? r.category : "";
       o["timestamp"] = r.timestamp;
-      o["status"] = r.success ? "ok" : "fail";
+      o["status"] = r.skipped ? "skipped" : (r.success ? "ok" : "fail");
+      o["suspect"] = r.suspect;
+      o["skipped"] = r.skipped;
       if (!r.success) o["error"] = r.error;
       if (r.addr == 0x0003 && r.success) {
         char asciiBuf[32];
@@ -1754,7 +1788,7 @@ void WebServerManager::handleApiDiagnosticScanExport() {
     server.send(200, "application/json; charset=utf-8", out);
   } else {
     // CSV format
-    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp,status,error\n";
+    String csv = "addr_hex,addr_dec,name,raw,raw_values,scaled,calculated,unit,formula,category,timestamp,status,suspect,error\n";
     for (size_t i = 0; state.results && i < state.currentIndex; i++) {
       const auto& r = state.results[i];
       String rawVals = String(r.rawValue[0]);
@@ -1771,7 +1805,7 @@ void WebServerManager::handleApiDiagnosticScanExport() {
       csv += String(r.unit ? r.unit : "") + ",";
       csv += "\"" + String(r.formula ? r.formula : "") + "\",";
       csv += String(r.category ? r.category : "") + ",";
-      csv += String(r.timestamp) + "," + (r.success ? "ok" : "fail") + "," + r.error + "\n";
+      csv += String(r.timestamp) + "," + (r.skipped ? "skipped" : (r.success ? "ok" : "fail")) + "," + (r.suspect ? "1" : "0") + "," + r.error + "\n";
     }
     server.sendHeader("Content-Disposition", "attachment; filename=register_scan.csv");
     server.sendHeader("Cache-Control", "no-store");

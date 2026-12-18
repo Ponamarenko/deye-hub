@@ -403,7 +403,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
         <div class="card-hdr">
           <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l2-4 2 8 2-4h6"/></svg></span>Экран инвертора</span>
           <span class="pill" id="ov-fresh">—</span>
-          <button class="btn btn-sec" type="button" onclick="forceRead()" title="Принудительное чтение телеметрии">🔄 Обновить</button>
         </div>
         <svg class="deye-svg" viewBox="0 0 420 260" role="img" aria-label="Экран инвертора Deye">
           <defs>
@@ -582,6 +581,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <div class="fg"><label>Скорость RS-485</label>
                 <select id="cfg_rs485_baud" name="rs485_baud"><option value="9600">9600</option><option value="19200">19200</option><option value="115200">115200</option></select></div>
               <div class="fg"><label>Modbus Slave ID</label><input id="cfg_modbus_slave_id" name="modbus_slave_id" type="number" value="1"></div>
+              <div class="fg" style="grid-column:span 3"><label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" id="cfg_ble_enabled" name="ble_enabled"> Включить BLE (NimBLE)</label><div class="hint">По умолчанию выключено: NimBLE не инициализируется и не занимает RAM. Нужно только для протокола BLE · WiBLE.</div></div>
             </div>
           </div>
           <div class="form-section">
@@ -614,7 +614,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               </select></div>
               <div class="fg" data-local="1"><label for="deye-rated-kw">Номинал инвертора, кВт</label><input id="deye-rated-kw" type="number" min="0.5" max="100" step="0.5" inputmode="decimal" placeholder="не задан" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="saveRatedKw(this.value)"><div class="hint" id="deye-rated-hint">Пусто — шкала 100 кВт.</div></div>
               <div class="fg"><label>Интервал опроса (сек)</label><input id="cfg_poll_interval_sec" name="poll_interval_sec" type="number" min="1" value="5"></div>
-              <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="5000"></div>
+              <div class="fg"><label>Таймаут запроса (мс)</label><input id="cfg_transport_timeout_ms" name="transport_timeout_ms" type="number" min="500" max="10000" value="10000"></div>
             </div>
           </div>
           <div class="actions form-actions">
@@ -632,16 +632,12 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
       <div class="card">
         <div class="card-hdr"><span>Сканер регистров инвертора</span><span class="pill" id="scan-state">—</span></div>
         <div class="metric-sub">Только чтение (FC03) по известным диапазонам регистров LP1/LP3 через общий транспорт с поллером. Во время сканирования опрос телеметрии может прерываться. Ошибка одного регистра не останавливает остальные — причина пишется в живой лог.</div>
-        <div class="fg" style="margin-bottom:10px">
-          <label>Модель инвертора</label>
-          <select id="scan-model" onchange="setScanModel()">
-            <option value="auto">Авто (из профиля)</option>
-            <option value="lp1">LP1 (SUN-12K-SG04LP1/05LP1)</option>
-            <option value="lp3">LP3 (SUN-12K-SG04LP3/05LP3)</option>
-          </select>
-          <div class="hint">Выберите модель для сканирования соответствующих регистров. "Авто" — по текущему профилю инвертора.</div>
-        </div>
         <div class="actions" style="margin:12px 0">
+          <select id="scan-model" style="max-width:230px" title="Какие регистры сканировать">
+            <option value="auto">Модель: авто (по профилю)</option>
+            <option value="lp1">Только LP1 (однофазные)</option>
+            <option value="lp3">LP3 (трёхфазные)</option>
+          </select>
           <button class="btn" id="scan-start" onclick="startScan()">▶ Начать сканирование</button>
           <button class="btn btn-danger" id="scan-stop" onclick="stopScan()" disabled>■ Остановить</button>
           <button class="btn btn-sec" id="scan-verify" onclick="verifyScan()" disabled>✓ Повторная проверка</button>
@@ -819,7 +815,6 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
               <button class="btn btn-sec btn-sm" onclick="exportConfig()">Скачать конфиг JSON</button>
               <label class="btn btn-sec btn-sm" style="cursor:pointer">Восстановить JSON<input type="file" accept=".json" style="display:none" onchange="importConfig(this)"></label>
               <a class="btn btn-sec btn-sm" href="/status" target="_blank" rel="noopener">Полный /status</a>
-              <button class="btn btn-sec btn-sm" onclick="exportCaCert()">Экспорт CA сертификата</button>
             </div>
           </div>
         </div>
@@ -931,21 +926,6 @@ async function post(url, body) {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch (_) { j = {message: t}; }
   if (!r.ok) throw Error(j.error || j.message || ('HTTP ' + r.status));
   return j;
-}
-
-async function forceRead() {
-  try {
-    const r = await post('/api/force-read');
-    if (r.success) {
-      toast('Запрос на чтение отправлен', 'ok');
-      // Refresh overview after a short delay
-      setTimeout(() => refreshOverview(), 2000);
-    } else {
-      toast('Ошибка: ' + (r.message || 'неизвестная'), 'err');
-    }
-  } catch (e) {
-    toast('Ошибка принудительного чтения: ' + e.message, 'err');
-  }
 }
 async function postSave(body) {
   const r = await fetch('/save?format=json', {method: 'POST', credentials: 'same-origin',
@@ -1326,6 +1306,7 @@ async function loadDeviceConfig() {
     set('cfg_poll_interval_sec', c.poll_interval_sec);
     set('cfg_transport_timeout_ms', c.transport_timeout_ms);
     const autoEl = $('cfg_inverter_auto'); if (autoEl) autoEl.checked = !!c.inverter_auto;
+    const bleEl = $('cfg_ble_enabled'); if (bleEl) bleEl.checked = !!c.ble_enabled;
     const pw = $('cfg_wifi_password');
     if (pw) pw.placeholder = c.wifi_password_set ? '•••••••• (сохранён)' : '••••••••';
     ['formLinkManual','formLinkDeye','formNetWifi'].forEach(id => { const f = $(id); if (f) captureBaseline(f); });
@@ -1358,6 +1339,8 @@ async function saveDeviceConfig(ev) {
   pick.forEach(k => { const e = form.elements.namedItem(k); if (e) fd.set(k, e.value); });
   const autoEl = form.elements.namedItem('inverter_auto');
   if (autoEl && autoEl.checked) fd.set('inverter_auto', '1');
+  const bleEl = form.elements.namedItem('ble_enabled');
+  if (bleEl && bleEl.checked) fd.set('ble_enabled', '1');
   const pwEl = form.elements.namedItem('wifi_password');
   if (pwEl && pwEl.value) fd.set('wifi_password', pwEl.value);
   const lpwEl = form.elements.namedItem('logger_http_pass');
@@ -1390,7 +1373,7 @@ function renderScanTable() {
     else if (r.calculated !== undefined) val = fmtScanVal(r.calculated);
     else if (r.value !== undefined) val = fmtScanVal(r.value);
     const raw = Array.isArray(r.raw_values) ? r.raw_values.join(' ') : (r.raw !== undefined ? String(r.raw) : '—');
-    const status = r.success ? (r.unstable ? 'нестабильно' : 'OK') : 'ошибка: ' + esc(r.error || '');
+    const status = r.skipped ? 'пропущен' : (r.success ? ((r.suspect ? 'подозрительно' : 'OK') + (r.unstable ? ' · нестабильно' : '')) : 'ошибка: ' + esc(r.error || ''));
     return '<tr><td>0x' + esc(r.addr) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.category || '') + '</td><td>' + esc(raw) + '</td><td>' + val + '</td><td>' + esc(r.unit || '') + '</td><td>' + status + '</td></tr>';
   }).join('');
   box.innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">Результатов пока нет</td></tr>';
@@ -1413,19 +1396,9 @@ async function pollScan() {
     if (!d.running) loadRegReport();
   } catch (e) { setText('scan-progress', 'Ошибка: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна, обновится автоматически' : e.message)); }
 }
-function setScanModel() {
-  const model = $('scan-model').value;
-  // Store selected model for scan start
-  window.scanModel = model;
-}
-
 async function startScan() {
   $('scan-start').disabled = true; $('scan-stop').disabled = false;
-  const model = $('scan-model').value;
-  try { 
-    await post('/api/diagnostic/scan/start', {model: model}); 
-    pollScan(); 
-  }
+  try { const model = $('scan-model') ? $('scan-model').value : 'auto'; await post('/api/diagnostic/scan/start?model=' + encodeURIComponent(model)); pollScan(); }
   catch (e) {
     // Keep the reason visible: polling here would overwrite it with 0/0.
     setText('scan-progress', 'Ошибка старта: ' + e.message);
@@ -1504,6 +1477,7 @@ async function loadDiscover() {
       $('disc-results').innerHTML = '<div class="cand-list" style="gap:6px">' + list.map(c => {
         const proto = protoText(c);
         const pillCls = (c.v5 === 'ok' || c.v5 === 'raw502_ok') ? 'ok' : 'warn';
+        const verified = pillCls === 'ok' && !c.error;
         const snWarn = (cfgSn && c.sn && String(c.sn) !== cfgSn) ? ' ⚠ конфиг: ' + esc(cfgSn) : '';
         const err = c.error ? ' <span style="color:var(--bad)" title="' + esc(c.error) + '">' + esc(c.error.length > 42 ? c.error.slice(0, 42) + '…' : c.error) + '</span>' : '';
         return '<div class="cand" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px">' +
@@ -1512,7 +1486,7 @@ async function loadDiscover() {
           '<span style="font-size:.78rem;color:var(--dim)">SN логг.: <b style="color:var(--text)">' + (c.sn ? esc(String(c.sn)) + snWarn : '—') + '</b> · SN инв.: <b style="color:var(--text)">' + esc(c.inverter_serial || '—') + '</b> · MAC: ' + esc(c.mac || '—') + err + '</span>' +
           '<span style="margin-left:auto;display:flex;gap:6px">' +
           (c.port80 ? '<a class="btn btn-sec btn-sm" href="http://' + esc(c.ip) + ':80/" target="_blank" rel="noopener">Веб-страница</a>' : '') +
-          '<button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' +
+          (verified ? '<button class="btn btn-sec btn-sm" type="button" onclick="applyCandidate(\'' + esc(String(c.ip)).replace(/'/g,'') + '\',\'' + esc(String(c.sn || '')).replace(/'/g,'') + '\')">Применить</button>' : '<span class="pill warn" title="Открытый порт или неполный ответ не считается подтверждением">не подтверждён</span>') +
           '</span></div>';
       }).join('') + '</div>';
     }
@@ -1520,6 +1494,9 @@ async function loadDiscover() {
   } catch (e) { setText('disc-status', 'Ошибка статуса: ' + (/NetworkError|Failed to fetch/i.test(e.message) ? 'плата временно недоступна (идёт поиск), обновится автоматически' : e.message)); }
 }
 async function applyCandidate(ip, sn) {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip))) { toast('Некорректный IP кандидата', 'err'); return; }
+  if (sn && !/^\d+$/.test(String(sn))) { toast('Некорректный SN кандидата', 'err'); return; }
+  if (!confirm('Применить проверенного кандидата ' + ip + (sn ? ' (SN ' + sn + ')' : '') + '? Плата сохранит настройки и перезагрузится.')) return;
   const fd = new URLSearchParams(); fd.set('inverter_ip', ip); fd.set('inverter_sn', sn || '0'); fd.set('full_config', '1');
   try {
     await postSave(fd.toString());
@@ -1688,8 +1665,8 @@ function copyLog() {
 async function loadOta() {
   try {
     otaData = await get('/ota/status');
-    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')  Версия: ' + (otaData.running_version || '—'));
-    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')  Версия: ' + (otaData.next_version || '—'));
+    setText('ota-running', otaData.running_name + ' (' + otaData.running_label + ')');
+    setText('ota-next', otaData.next_name + ' (' + otaData.next_label + ')');
     setText('ota-ver', otaData.fw_version || '—');
     setText('ota-free', otaData.free_sketch_kb + ' KB');
     setPill('ota-state', otaData.can_switch ? 'Другой образ доступен' : 'Нет проверенного образа', otaData.can_switch ? 'warn' : '');
@@ -1734,23 +1711,6 @@ async function exportConfig() {
     toast('Конфиг скачан', 'ok');
   } catch (e) { toast('Ошибка: ' + e.message, 'err'); }
 }
-
-async function exportCaCert() {
-  try {
-    const qr = await get('/api/cloud/qr-config');
-    if (!qr.ca || qr.ca.trim() === '') {
-      toast('CA сертификат не настроен (настройте TLS и CA в настройках MQTT)', 'warn');
-      return;
-    }
-    const blob = new Blob([qr.ca], {type: 'application/x-pem-file'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'deye-hub-ca.crt';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('CA сертификат экспортирован', 'ok');
-  } catch (e) { toast('Ошибка экспорта CA: ' + e.message, 'err'); }
-}
-
 async function importConfig(input) {
   const f = input.files && input.files[0]; if (!f) return;
   try {

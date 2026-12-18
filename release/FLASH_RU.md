@@ -1,4 +1,4 @@
-# Deye Hub v1.5.28-firmware — прошивка
+# Deye Hub v1.5.45-firmware — прошивка
 
 ## Очистить полностью память:
 python -m esptool --chip esp32s3 --port COMx erase-flash

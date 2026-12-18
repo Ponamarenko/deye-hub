@@ -78,6 +78,7 @@ void ConfigManager::setDefaults() {
   config["inverter_sn"] = 0;
   config["modbus_slave_id"] = 1;
   config["rs485_baud"] = 9600;
+  config["ble_enabled"] = false;
   config["ble_keep_connected"] = false;
   config["ble_mac"] = "";
   config["ble_name"] = "AP_";
@@ -100,10 +101,10 @@ void ConfigManager::setDefaults() {
   config["link_require_sig"] = false;
   config["mqtt_allow_insecure"] = false;
   config["remote_write_enabled"] = false;
-  config["poll_interval_sec"] = 5;
-  config["transport_timeout_ms"] = 10000;
+  config["poll_interval_sec"] = DEYE_POLL_INTERVAL_DEFAULT;
+  config["transport_timeout_ms"] = DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
   config["poll_cold_every"] = 0;
-  config["cfg_schema"] = 2;
+  config["cfg_schema"] = DEYE_CFG_SCHEMA;
   config["hostname"] = "";
   config["ap_always_on"] = false;
   config["fallback_ap"] = true;
@@ -130,7 +131,7 @@ bool ConfigManager::validateConfig() {
     Serial.println("Config validation failed: mqtt_client_id is empty");
     return false;
   }
-  uint16_t interval = config["poll_interval_sec"] | 5;
+  uint16_t interval = config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT;
   if (interval < 5 || interval > 300) {
     Serial.println("Config validation failed: poll_interval_sec out of range (5-300)");
     return false;
@@ -244,20 +245,21 @@ bool ConfigManager::load() {
   if (config["mqtt_bridge_enabled"].isNull()) config["mqtt_bridge_enabled"] = true;
   if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
   if (config["ingest_token"].isNull()) config["ingest_token"] = "";
-  if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = 5;
-  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = 10000;
+  if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = DEYE_POLL_INTERVAL_DEFAULT;
+  if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
+  if (config["ble_enabled"].isNull()) config["ble_enabled"] = false;
   if (config["poll_cold_every"].isNull()) config["poll_cold_every"] = 0;
   // Миграция transport_timeout_ms: старые конфиги имеют 5000, новое дефолтное значение 10000.
-  // Мигрируем один раз, когда cfg_schema < 2.
+  // Мигрируем один раз, когда cfg_schema < 2; явные значения пользователя сохраняются.
   if (config["cfg_schema"].isNull()) config["cfg_schema"] = 1;
-  const uint16_t cfgSchema = config["cfg_schema"] | 1;
-  const uint16_t curTimeout = config["transport_timeout_ms"] | 0;
-  if (cfgSchema < 2 && (curTimeout == 0 || curTimeout == 5000)) {
-    config["transport_timeout_ms"] = 10000;
-    config["cfg_schema"] = 2;
+  uint16_t cfgSchema = config["cfg_schema"] | 1;
+  uint16_t curTimeout = config["transport_timeout_ms"] | 0;
+  if (migrateTransportTimeoutMs(cfgSchema, curTimeout)) {
+    config["transport_timeout_ms"] = curTimeout;
     transportTimeoutMigrated = true;
     Serial.println("ConfigManager: migrated transport_timeout_ms 5000 -> 10000 ms (cfg_schema 1 -> 2)");
   }
+  if ((uint16_t)(config["cfg_schema"] | 1) != cfgSchema) config["cfg_schema"] = cfgSchema;
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
   if (config["fallback_ap"].isNull()) config["fallback_ap"] = true;
@@ -334,6 +336,7 @@ bool ConfigManager::save(const Config& cfg) {
   // --- Конец исправления ---
   doc["modbus_slave_id"] = cfg.modbus_slave_id;
   doc["rs485_baud"] = cfg.rs485_baud;
+  doc["ble_enabled"] = cfg.ble_enabled;
   doc["ble_keep_connected"] = cfg.ble_keep_connected;
   doc["ble_mac"] = cfg.ble_mac;
   doc["ble_name"] = cfg.ble_name;
@@ -435,6 +438,7 @@ Config ConfigManager::get() const {
   // --- Конец исправления ---
   cfg.modbus_slave_id = config["modbus_slave_id"] | 1;
   cfg.rs485_baud = config["rs485_baud"] | 9600;
+  cfg.ble_enabled = config["ble_enabled"] | false;
   cfg.ble_keep_connected = config["ble_keep_connected"] | false;
   cfg.ble_mac = config["ble_mac"] | "";
   cfg.ble_name = config["ble_name"] | "AP_";
@@ -453,8 +457,9 @@ Config ConfigManager::get() const {
   cfg.link_secret = config["link_secret"] | "";
   cfg.link_require_sig = config["link_require_sig"] | false;
   cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
-  cfg.poll_interval_sec = config["poll_interval_sec"] | 5;
-  cfg.transport_timeout_ms = config["transport_timeout_ms"] | 5000;
+  cfg.poll_interval_sec = config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT;
+  cfg.transport_timeout_ms = config["transport_timeout_ms"] | DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
+  cfg.cfg_schema = config["cfg_schema"] | 1;
   cfg.poll_cold_every = config["poll_cold_every"] | 0;
   cfg.hostname = config["hostname"] | "";
   cfg.ap_always_on = config["ap_always_on"] | false;

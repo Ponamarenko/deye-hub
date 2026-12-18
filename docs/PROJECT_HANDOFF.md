@@ -1,3 +1,13 @@
+## Latest firmware work — 2026-12-18: v1.5.45-firmware (tasks 1-12 audit fixes)
+
+- Released: https://github.com/Ponamarenko/dev-server/releases/tag/v1.5.45-firmware (assets below; checksums verified after upload).
+- Firmware: timeout default 10 s + cfg_schema migration; V5/raw budget helper with host tests 500..10000; strict seq DEYE_STRICT_SEQ=1 with seq=0 fix, stale counters/log caps and 0-byte/3-timeout reconnect; drain 2 KB/20 ms; hard 60 s poll-cycle deadline with mutex release + reconnect under the same mutex.
+- BLE opt-in toggle (ble_enabled default false, NimBLE not initialized when off, BLE APIs 409); unified inverter serial validation; battery status_raw + 0x00BD docs; PSRAM/heap diagnostics in /status and /api/system.
+- Scanner: model selector (auto/lp1/lp3), LP3 skip on single-phase default, mutex timeout retries, suspect/skipped flags in API/CSV/JSON/UI. Search apply only for verified candidates with confirmation/IP/SN guards.
+- Server: random per-device bearer tokens, HMAC-SHA256 hash stored in DB (token_hash/token_created_at), admin returns token once, ingest verifies; server tests 12 passed. platformio cleanup: removed ineffective brownout define, NimBLE pinned 1.4.3, poll default macro, DEYE_WDT_PANIC=0 explicit.
+- Checks: ESP32-S3 build SUCCESS (flash 1,465,953 B, RAM 154,104 B); host tests all pass; server pytest 12 passed.
+- Not validated on hardware: owner to flash and verify QR CA/export, OTA versions, BLE toggle, scanner and long-run transport/reconnect behaviour.
+
 # Deye Hub — shared agent handoff
 
 ## Latest firmware work — 2026-12-17: v1.5.29-firmware released

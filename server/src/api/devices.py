@@ -2,7 +2,7 @@
 API для работы с устройствами
 """
 
-from fastapi import APIRouter, HTTPException, Depends, Body
+from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 import logging

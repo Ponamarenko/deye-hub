@@ -11,8 +11,6 @@
 
 SolarmanV5Transport::SolarmanV5Transport(const String& ip, uint32_t sn, uint8_t slaveID)
   : inverterIP(ip), inverterSN(sn), slaveID(slaveID) {
-  // Initialize recentSeq to 0xFF so seq=0 doesn't match stale entries.
-  for (int i = 0; i < 8; ++i) recentSeq[i] = 0xFF;
 }
 
 SolarmanV5Transport::~SolarmanV5Transport() {
@@ -65,6 +63,7 @@ void SolarmanV5Transport::disconnect() {
     Serial.println("Solarman: Disconnected");
   }
   connected = false;
+  consecutiveTimeouts = 0;
 }
 
 void SolarmanV5Transport::drainStaleInput() {
@@ -75,13 +74,14 @@ void SolarmanV5Transport::drainStaleInput() {
   uint8_t buf[128];
   size_t drained = 0;
   const uint32_t start = millis();
-  while (drained < 2048 && millis() - start < 100) {
+  while (drained < 2048 && millis() - start < 20) {
     const int avail = tcpClient.available();
     if (avail <= 0) break;
     const int want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
     const int got = tcpClient.read(buf, want);
     if (got <= 0) break;
     drained += (size_t)got;
+    esp_task_wdt_reset();
   }
 }
 
@@ -102,9 +102,6 @@ bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* re
   uint8_t frame[256];
   const uint16_t payloadLen = 15 + mbLen;           // type(1)+sensor(2)+3 time(12)+modbus
   const uint16_t seq = sequenceNumber++;
-  // Track sequence number for late reply filtering
-  recentSeq[recentSeqIdx] = seq;
-  recentSeqIdx = (recentSeqIdx + 1) % 8;
   size_t i = 0;
   frame[i++] = FRAME_START;
   frame[i++] = payloadLen & 0xFF;
@@ -189,6 +186,7 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     size_t got = 0;
     while (got < n) {
       if (millis() - start >= budgetMs) return false;
+      if (cycleDeadlineMs && (int32_t)(millis() - cycleDeadlineMs) >= 0) return false;
       const int available = tcpClient.available();
       if (available > 0) {
         const int read = tcpClient.read(dst + got, min((size_t)available, n - got));
@@ -202,11 +200,33 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     return true;
   };
+  auto noteReplyForStale = [&](bool stale) {
+    staleWindow[staleWindowIdx] = stale ? 1 : 0;
+    staleWindowIdx = (staleWindowIdx + 1) % 20;
+    if (staleWindowCount < 20) staleWindowCount++;
+    if (staleWindowCount == 20 && !staleWarned) {
+      uint8_t staleCount = 0;
+      for (uint8_t i = 0; i < 20; i++) staleCount += staleWindow[i] ? 1 : 0;
+      if (staleCount > 10) {
+        staleWarned = true;
+        Serial.printf("Solarman: WARNING >50%% stale replies in last 20 (%u/20)\n", (unsigned)staleCount);
+      }
+    }
+  };
   auto timeoutAndReset = [&]() -> bool {
     statTimeouts++;
+    consecutiveTimeouts++;
     lastError = "Response timeout after " + String((unsigned)totalBytesRead) + " bytes";
     Serial.printf("Solarman: %s\n", lastError.c_str());
     connected = tcpClient.connected();
+    // 0 bytes = silent/dead peer: close now so the next request reconnects.
+    // Timeouts with partial bytes are tolerated, but 3 consecutive timeouts of
+    // any type close the socket as well (never close on every timeout).
+    if (totalBytesRead == 0 || consecutiveTimeouts >= 3) {
+      if (totalBytesRead == 0 && tcpClient.connected()) lastError += " (closing connection)";
+      else if (consecutiveTimeouts >= 3) lastError += " (3 consecutive timeouts, closing connection)";
+      disconnect();
+    }
     return false;
   };
 
@@ -291,26 +311,24 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     if (ctrl != CTRL_CODE_RESPONSE) continue;
 
-    // Strict sequence checking: accept only the reply whose sequence byte matches
-    // the request just sent. Old behaviour (any of last 8 seq) is disabled.
-    // Seq 0 is now valid (recentSeq initialized to 0xFF to avoid false match on 0).
-    bool seqMatches = ((h[4] & 0xFF) == (sequenceNumber & 0xFF));
-    
-    if (!seqMatches) {
-      // Late or mismatched reply - drop and count
+    // Strict sequence checking (DEYE_STRICT_SEQ=1): accept only the reply
+    // whose sequence byte matches the request just sent (seqLow, including 0).
+    // The old "any of last 8 sequences" acceptance branch is removed and
+    // strict mode is never auto-disabled.
+    const uint8_t expectedSeq = seqLow;
+    const uint8_t gotSeq = h[4] & 0xFF;
+    if (gotSeq != expectedSeq) {
       statLateDropped++;
       statStaleReplies++;
-      const uint8_t expected = sequenceNumber & 0xFF;
-      const uint8_t got = h[4] & 0xFF;
-      const uint8_t distance = (expected - got) & 0xFF;
+      const uint8_t distance = (expectedSeq - gotSeq) & 0xFF;
       statStaleDistanceLast = distance;
       const uint32_t ageMs = millis() - start;
       if (ageMs > statLateReplyMaxMs) statLateReplyMaxMs = ageMs;
-      static uint8_t lateLogged = 0;
-      if (lateLogged < 3) {
-        ++lateLogged;
-        Serial.printf("Solarman: stale reply dropped (expected seq %u, got %u, dist=%u, age=%lums)\n",
-                      expected, got, distance, (unsigned long)ageMs);
+      noteReplyForStale(true);
+      if (statStaleLogs < 10) {
+        statStaleLogs++;
+        Serial.printf("Solarman: stale reply dropped (expected=%u got=%u distance=%u age_ms=%lu)\n",
+                      expectedSeq, gotSeq, distance, (unsigned long)ageMs);
       }
       continue;
     }
@@ -359,6 +377,8 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     }
     memcpy(out, &buf[14], modbusLength);
     outLen = modbusLength;
+    consecutiveTimeouts = 0;
+    noteReplyForStale(false);
     lastError = "";
     return true;
   }
@@ -395,6 +415,16 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   // serial (see readResponse), the next one carries the real block.
   const uint16_t wanted = count * 2;
   for (uint8_t attempt = 0; attempt < 5; attempt++) {  // Increased from 3 to 5 attempts
+    if (cycleDeadlineMs && (int32_t)(millis() - cycleDeadlineMs) >= 0) {
+      lastError = "Poll cycle limit reached";
+      return false;
+    }
+    uint32_t remainingMs = timeoutMs;
+    if (cycleDeadlineMs) {
+      const uint32_t left = (int32_t)(cycleDeadlineMs - millis()) > 0 ? cycleDeadlineMs - millis() : 0;
+      if (left < remainingMs) remainingMs = left;
+      if (remainingMs == 0) { lastError = "Poll cycle limit reached"; return false; }
+    }
     responseLen = 0;
     bool responseWasRaw = false;
     bool received = false;
@@ -406,15 +436,16 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
     }
 
     if (wireMode == WireMode::RAW_MODBUS) {
-      received = sendRawFrame(request, 8, response, responseLen, timeoutMs, &responseWasRaw);
+      received = sendRawFrame(request, 8, response, responseLen, remainingMs, &responseWasRaw);
     } else {
+      // Raw Modbus fallback is only allowed while framing is UNKNOWN.
       const uint32_t v5Budget = (wireMode == WireMode::UNKNOWN)
-          ? v5BudgetMs(timeoutMs)
-          : timeoutMs;
+          ? min(v5BudgetMs(remainingMs), remainingMs)
+          : remainingMs;
       received = sendFrame(request, 8, response, responseLen, v5Budget, &responseWasRaw);
       if (!received && wireMode == WireMode::UNKNOWN && connected &&
-          lastError != "Serial mismatch" && timeoutMs > v5Budget) {
-        const uint32_t rawBudget = rawBudgetMs(timeoutMs);
+          lastError != "Serial mismatch" && remainingMs > v5Budget) {
+        const uint32_t rawBudget = min(rawBudgetMs(remainingMs), remainingMs - v5Budget);
         Serial.println("Solarman: V5 response absent; trying raw Modbus RTU on the same logger socket");
         received = sendRawFrame(request, 8, response, responseLen, rawBudget, &responseWasRaw);
       }
@@ -427,7 +458,9 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
         if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
         return false;
       }
+      esp_task_wdt_reset();
       vTaskDelay(pdMS_TO_TICKS(100 * (attempt + 1)));  // Progressive delay between attempts
+      esp_task_wdt_reset();
       continue;
     }
     wireMode = responseWasRaw ? WireMode::RAW_MODBUS : WireMode::SOLARMAN_V5;

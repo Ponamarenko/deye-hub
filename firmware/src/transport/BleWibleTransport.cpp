@@ -1,6 +1,11 @@
 #include "BleWibleTransport.h"
 
 BleWibleTransport* BleWibleTransport::s_instance = nullptr;
+bool BleWibleTransport::s_enabled = false;
+void BleWibleTransport::setEnabled(bool enabled) {
+  s_enabled = enabled;
+  if (!enabled && NimBLEDevice::getInitialized()) NimBLEDevice::deinit();
+}
 
 BleWibleTransport::BleWibleTransport(const String& mac, const String& name, bool keepConnected)
   : targetMac(mac), targetName(name), keepConnected(keepConnected) {
@@ -15,6 +20,7 @@ BleWibleTransport::~BleWibleTransport() {
 }
 
 bool BleWibleTransport::connect() {
+  if (!s_enabled) { lastError = "BLE disabled in settings (ble_enabled=false)"; return false; }
   if (connected && client && client->isConnected()) {
     return true;
   }
@@ -365,6 +371,7 @@ uint16_t BleWibleTransport::calculateCRC16(const uint8_t* data, size_t len) {
   return crc;
 }
 int BleWibleTransport::scanDevices(std::vector<BleDevice>& out, uint32_t timeoutMs) {
+  if (!s_enabled) return 0;
   out.clear();
   if (!NimBLEDevice::getInitialized()) {
     NimBLEDevice::init("DeyeHub");
@@ -388,6 +395,7 @@ int BleWibleTransport::scanDevices(std::vector<BleDevice>& out, uint32_t timeout
 }
 
 bool BleWibleTransport::discover(String& outMac, String& outName, uint32_t timeoutMs) {
+  if (!s_enabled) return false;
   if (!NimBLEDevice::getInitialized()) {
     NimBLEDevice::init("DeyeHub");
   }

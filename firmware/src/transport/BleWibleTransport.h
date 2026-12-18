@@ -34,6 +34,7 @@ private:
 
   // Static instance used by the NimBLE notification callback.
   static BleWibleTransport* s_instance;
+  static bool s_enabled;
   
   // Internal methods
   bool discoverServices();
@@ -64,6 +65,8 @@ public:
   bool getReadOnly() const override { return readOnly; }
   
   void setKeepConnected(bool keep) { keepConnected = keep; }
+  static void setEnabled(bool enabled);
+  static bool isEnabled() { return s_enabled; }
 
   struct BleDevice {
     String mac;

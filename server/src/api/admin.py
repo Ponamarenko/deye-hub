@@ -11,6 +11,7 @@ import hashlib
 
 from src.database.database import Database
 from src.config.config import Settings
+from src.security.device_tokens import generate_device_token, hash_device_token
 
 logger = logging.getLogger(__name__)
 admin_router = APIRouter(prefix="/api", tags=["admin"])
@@ -240,12 +241,15 @@ async def admin_generate_device_token(
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
     
-    # Генерация токена: SHA256("deye-hub-{device_id}")
-    token = hashlib.sha256(f"deye-hub-{device_id}".encode()).hexdigest()
-    
+    # Random token, returned once; only an HMAC hash is stored.
+    token = generate_device_token()
+    token_hash = hash_device_token(token, Settings().secret_key)
+    await db.set_device_token_hash(device_id, token_hash)
+
     return {
         "device_id": device_id,
         "token": token,
         "token_type": "Bearer",
         "generated_at": datetime.utcnow().isoformat(),
+        "note": "Store this token now: it is shown once and only its hash is kept.",
     }

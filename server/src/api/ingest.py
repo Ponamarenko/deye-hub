@@ -12,20 +12,18 @@ import json
 
 from src.database.database import Database
 from src.config.config import Settings
+from src.security.device_tokens import verify_device_token
 
 logger = logging.getLogger(__name__)
 ingest_router = APIRouter(prefix="/api/v1", tags=["ingest"])
 
 
-def verify_device_token(device_id: str, provided_token: str) -> bool:
-    """
-    Проверка токена устройства.
-    Токен хранится в БД как SHA256 хеш. Сравнение через hmac.compare_digest.
-    """
-    # В реальной реализации токен должен браться из БД
-    # Здесь заглушка - токен генерируется из device_id для демо
-    expected_token = hashlib.sha256(f"deye-hub-{device_id}".encode()).hexdigest()
-    return hmac.compare_digest(expected_token, provided_token)
+def get_device_token_hash(device: Any) -> Optional[str]:
+    if device is None:
+        return None
+    if isinstance(device, dict):
+        return device.get("token_hash")
+    return getattr(device, "token_hash", None)
 
 
 async def get_device_from_db(db: Database, device_id: str) -> Optional[dict]:
@@ -79,8 +77,13 @@ async def ingest_telemetry(
     
     device_id = body_device_id
     
-    # Проверка токена устройства
-    if not verify_device_token(device_id, token):
+    # Random per-device bearer token: only an HMAC-SHA256 hash is stored.
+    device = await get_device_from_db(db, device_id)
+    stored_hash = get_device_token_hash(device)
+    if not stored_hash:
+        logger.warning(f"Device token not configured for {device_id}")
+        raise HTTPException(status_code=401, detail="Device token not configured")
+    if not verify_device_token(token, stored_hash, Settings().secret_key):
         logger.warning(f"Invalid token for device {device_id}")
         raise HTTPException(status_code=401, detail="Invalid device token")
     

@@ -3,6 +3,7 @@
 #include "RuntimeStats.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -150,6 +151,24 @@ void RegisterScanner::begin(IModbusTransport* t) {
   transport = t;
 }
 
+void RegisterScanner::setScanModel(const String& model) {
+  if (model == "lp3") modelFilter = 2;
+  else if (model == "lp1") modelFilter = 1;
+  else if (model == "all") modelFilter = 3;
+  else modelFilter = 1;  // auto/single-phase default
+}
+
+bool RegisterScanner::includeRegister(const ExtReg& reg) const {
+  if (modelFilter == 2 || modelFilter == 3) return true;
+  return reg.addr < 0x0200;  // 1P default: skip LP3 address space
+}
+
+bool RegisterScanner::isSuspectRegister(const ExtReg& reg) {
+  // 0x00BD conflicts between battery status (legacy map) and PV4 power in
+  // independent maps; never present it as confirmed (see docs matrix).
+  return reg.addr == 0x00BD;
+}
+
 bool RegisterScanner::start() {
   if (state.running) return true;
   if (state.results) { free(state.results); state.results = nullptr; }
@@ -165,6 +184,7 @@ bool RegisterScanner::start() {
   state.verifyPass = false;
   state.stableCount = 0;
   state.unstableCount = 0;
+  state.skippedCount = 0;
   state.currentIndex = 0;
   state.totalRegisters = EXTENDED_COUNT < 256 ? EXTENDED_COUNT : 256;
   state.successCount = 0;
@@ -204,7 +224,8 @@ void RegisterScanner::loop() {
   }
   if (!state.results) { state.running = false; return; }
   if (state.verifyPass) {
-    while (state.verifyIndex < state.totalRegisters && !state.results[state.verifyIndex].success) state.verifyIndex++;
+    while (state.verifyIndex < state.totalRegisters &&
+           (!state.results[state.verifyIndex].success || state.results[state.verifyIndex].skipped)) state.verifyIndex++;
     if (state.verifyIndex >= state.totalRegisters) {
       state.running = false;
       Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
@@ -245,6 +266,19 @@ void RegisterScanner::loop() {
   }
   const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
   RegScanResult& result = state.results[state.currentIndex];
+  if (!includeRegister(reg)) {
+    result.addr = reg.addr;
+    result.name = reg.name;
+    result.category = reg.category;
+    result.timestamp = millis();
+    result.success = false;
+    result.skipped = true;
+    result.error = "skipped: LP3 profile not selected";
+    state.skippedCount++;
+    state.currentIndex++;
+    vTaskDelay(pdMS_TO_TICKS(5));
+    return;
+  }
   
   scanRegister(reg, result);
   
@@ -276,6 +310,8 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   memset(result.rawValue, 0, sizeof(result.rawValue));
   result.error = "";
   result.unstable = false;
+  result.skipped = false;
+  result.suspect = isSuspectRegister(reg);
   result.formula = reg.formula;
   result.category = reg.category;
   
@@ -284,8 +320,18 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
     return;
   }
   
-  if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(2000)) != pdTRUE) {
-    result.error = "Mutex timeout";
+  bool mutexTaken = false;
+  for (int t = 0; t < 3 && !mutexTaken; t++) {
+    if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+      mutexTaken = true;
+    } else {
+      esp_task_wdt_reset();
+      vTaskDelay(pdMS_TO_TICKS(50));
+    }
+  }
+  if (!mutexTaken) {
+    result.error = "Mutex timeout after 3 retries";
+    result.suspect = true;
     return;
   }
   
@@ -308,6 +354,15 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   result.success = true;
   result.scaledValue = decodeValue(reg, result.rawValue);
   result.calculatedValue = calculateProperValue(reg, result.rawValue);
+  // Range sanity: out-of-family values are flagged suspect, not hidden.
+  const float v = result.calculatedValue;
+  if (reg.unit && !isnan(v)) {
+    if (strcmp(reg.unit, "%") == 0 && (v < 0 || v > 100)) result.suspect = true;
+    else if (strcmp(reg.unit, "°C") == 0 && (v < -40 || v > 120)) result.suspect = true;
+    else if (strcmp(reg.unit, "V") == 0 && (v < 0 || v > 1000)) result.suspect = true;
+    else if (strcmp(reg.unit, "Hz") == 0 && (v < 40 || v > 70)) result.suspect = true;
+    else if (strcmp(reg.unit, "W") == 0 && fabsf(v) > 100000.0f) result.suspect = true;
+  }
 }
 
 float RegisterScanner::decodeValue(const ExtReg& reg, const uint16_t* raw) {
