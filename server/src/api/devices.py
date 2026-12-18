@@ -4,7 +4,7 @@ API для работы с устройствами
 
 from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from typing import List, Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 from src.database.database import Database, Device
@@ -110,8 +110,8 @@ async def create_device(
             modbus_slave_id=device_data.get("modbus_slave_id", 1),
             mqtt_config=device_data.get("mqtt_config"),
             config=device_data.get("config"),
-            created_at=datetime.utcnow(),
-            last_seen=datetime.utcnow()
+            created_at=datetime.now(timezone.utc),
+            last_seen=datetime.now(timezone.utc)
         )
         
         async with db.get_session() as session:
@@ -123,7 +123,7 @@ async def create_device(
         if mqtt_client.is_connected():
             await mqtt_client.publish_device_status(device_id, {
                 "status": "created",
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             })
         
         return {"message": "Device created successfully", "device_id": device_id}
@@ -164,7 +164,7 @@ async def update_device(
                 if field in device_data:
                     setattr(device, field, device_data[field])
             
-            device.updated_at = datetime.utcnow()
+            device.updated_at = datetime.now(timezone.utc)
             
             await session.commit()
             
@@ -173,7 +173,7 @@ async def update_device(
         if mqtt_client.is_connected():
             await mqtt_client.publish_device_status(device_id, {
                 "status": "updated",
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             })
         
         return {"message": "Device updated successfully", "device_id": device_id}
@@ -219,7 +219,7 @@ async def delete_device(
         if mqtt_client.is_connected():
             await mqtt_client.publish_device_status(device_id, {
                 "status": "deleted",
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             })
         
         return {"message": "Device deleted successfully", "device_id": device_id}
@@ -311,7 +311,7 @@ async def get_device_status(
         
         if last_seen:
             last_seen_dt = datetime.fromisoformat(last_seen.replace('Z', '+00:00'))
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             delta = now - last_seen_dt
             
             if delta.total_seconds() < 60:

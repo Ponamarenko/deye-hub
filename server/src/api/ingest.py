@@ -4,7 +4,7 @@ API для приема телеметрии от устройств (Ingest end
 
 from fastapi import APIRouter, HTTPException, Depends, Request, Header, Body
 from typing import Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 import hmac
 import hashlib
@@ -122,10 +122,10 @@ async def ingest_telemetry(
         # ts - это uptime в секундах, нужно преобразовать в абсолютное время
         # Примерно: server_time - (current_uptime - ts)
         # Для простоты используем текущее время сервера
-        telemetry_time = datetime.utcnow()
+        telemetry_time = datetime.now(timezone.utc)
     else:
         # rtc или ntp - ts это unix timestamp
-        telemetry_time = datetime.utcfromtimestamp(ts)
+        telemetry_time = datetime.fromtimestamp(ts, timezone.utc)
     
     # Подготовка данных для сохранения
     save_data = {
@@ -163,5 +163,5 @@ async def ingest_telemetry(
         "status": "ok",
         "device_id": device_id,
         "seq": seq,
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }

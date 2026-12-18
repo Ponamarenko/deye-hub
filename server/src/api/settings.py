@@ -4,7 +4,7 @@ API для работы с настройками устройств
 
 from fastapi import APIRouter, HTTPException, Depends, Body
 from typing import Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 from src.database.database import Database, DeviceSettings
@@ -75,8 +75,8 @@ async def update_device_settings(
             grid_charge_a=settings_data.get("grid_charge_a"),
             tou_enabled=settings_data.get("tou_enabled", False),
             tou_slots=settings_data.get("tou_slots"),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc)
         )
         
         async with db.get_session() as session:

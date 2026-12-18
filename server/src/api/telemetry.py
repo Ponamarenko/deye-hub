@@ -4,7 +4,7 @@ API для работы с телеметрией
 
 from fastapi import APIRouter, HTTPException, Query, Depends
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 import logging
 
 from src.database.database import Database, Telemetry
@@ -27,7 +27,7 @@ async def get_device_telemetry(
     try:
         # Установка временных границ если не указаны
         if not end_time:
-            end_time = datetime.utcnow()
+            end_time = datetime.now(timezone.utc)
         if not start_time:
             start_time = end_time - timedelta(hours=24)
         
@@ -64,7 +64,7 @@ async def get_latest_telemetry(
     """
     try:
         # Получение телеметрии за последний час
-        end_time = datetime.utcnow()
+        end_time = datetime.now(timezone.utc)
         start_time = end_time - timedelta(hours=1)
         
         telemetry_data = await db.get_telemetry(device_id, start_time, end_time)
@@ -91,7 +91,7 @@ async def get_latest_telemetry(
 @telemetry_router.get("/telemetry/{device_id}/stats")
 async def get_telemetry_stats(
     device_id: str,
-    period: str = Query("24h", regex="^(1h|24h|7d|30d)$", description="Time period (1h, 24h, 7d, 30d)"),
+    period: str = Query("24h", pattern="^(1h|24h|7d|30d)$", description="Time period (1h, 24h, 7d, 30d)"),
     db: Database = Depends(lambda: Database())
 ):
     """
@@ -99,7 +99,7 @@ async def get_telemetry_stats(
     """
     try:
         # Определение временного периода
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         if period == "1h":
             start_time = now - timedelta(hours=1)
         elif period == "24h":
@@ -166,8 +166,8 @@ async def get_telemetry_stats(
 async def get_telemetry_history(
     device_id: str,
     metric: str = Query(..., description="Metric name (e.g., pv1_w, battery_soc, grid_power_w)"),
-    period: str = Query("24h", regex="^(1h|24h|7d|30d)$", description="Time period"),
-    aggregation: str = Query("raw", regex="^(raw|avg|min|max|sum)$", description="Aggregation method"),
+    period: str = Query("24h", pattern="^(1h|24h|7d|30d)$", description="Time period"),
+    aggregation: str = Query("raw", pattern="^(raw|avg|min|max|sum)$", description="Aggregation method"),
     db: Database = Depends(lambda: Database())
 ):
     """
@@ -175,7 +175,7 @@ async def get_telemetry_history(
     """
     try:
         # Определение временного периода
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         if period == "1h":
             start_time = now - timedelta(hours=1)
         elif period == "24h":
@@ -243,7 +243,7 @@ async def get_device_alerts(
     """
     try:
         # Получение последней телеметрии
-        end_time = datetime.utcnow()
+        end_time = datetime.now(timezone.utc)
         start_time = end_time - timedelta(hours=24)
         
         telemetry_data = await db.get_telemetry(device_id, start_time, end_time)

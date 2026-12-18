@@ -21,7 +21,7 @@ from sqlalchemy.orm import sessionmaker, relationship
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 from typing import AsyncGenerator, Optional
 
 from src.config.config import Settings
@@ -244,7 +244,7 @@ class Database:
         async for session in self.timescaledb.get_session():
             try:
                 telemetry = Telemetry(
-                    time=datetime.utcnow(),
+                    time=datetime.now(timezone.utc),
                     device_id=device_id,
                     inverter_sn=telemetry_data.get("inverter_sn"),
                     state=telemetry_data.get("state"),
@@ -317,8 +317,8 @@ class Database:
                 if device is None:
                     return False
                 device.token_hash = token_hash
-                device.token_created_at = datetime.utcnow()
-                device.updated_at = datetime.utcnow()
+                device.token_created_at = datetime.now(timezone.utc)
+                device.updated_at = datetime.now(timezone.utc)
                 await session.commit()
                 return True
             except Exception as e:
@@ -368,9 +368,9 @@ class Database:
                     device.modbus_slave_id = device_data.get("modbus_slave_id", device.modbus_slave_id)
                     device.mqtt_config = device_data.get("mqtt_config", device.mqtt_config)
                     device.config = device_data.get("config", device.config)
-                    device.updated_at = datetime.utcnow()
+                    device.updated_at = datetime.now(timezone.utc)
                 
-                device.last_seen = datetime.utcnow()
+                device.last_seen = datetime.now(timezone.utc)
                 await session.commit()
                 await session.refresh(device)
                 return device

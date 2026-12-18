@@ -1,7 +1,7 @@
 {
-  "version": "v1.5.45-firmware",
-  "url": "https://github.com/Ponamarenko/dev-server/releases/download/v1.5.45-firmware/firmware.bin",
-  "sha256": "d8fb98691b3ee26d12d557c4bcd3a20d4438755ce598cf6f63cf18f6a203ebcb",
+  "version": "v1.5.46-firmware",
+  "url": "https://github.com/Ponamarenko/dev-server/releases/download/v1.5.46-firmware/firmware.bin",
+  "sha256": "14a91f47fb2c7a0a18139837b1b52f080edaf680b423744dbd8c943118be3ac6",
   "size": 1466320,
   "notes": "See FLASH_RU.md"
 }

@@ -7,7 +7,7 @@ import json
 import logging
 from typing import Dict, Set, Optional, Callable
 import paho.mqtt.client as mqtt
-from datetime import datetime
+from datetime import datetime, timezone
 
 from src.config.config import Settings
 
@@ -161,7 +161,7 @@ class MQTTClient:
         payload = {
             "command": command,
             "params": params or {},
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
         await self.publish(topic, json.dumps(payload))
@@ -298,7 +298,7 @@ class MQTTClient:
             response = {
                 "status": "received",
                 "command": command,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             await self.publish_device_status(device_id, response)
 
@@ -322,7 +322,7 @@ class MQTTClient:
         system_status = {
             "server": "deye-hub",
             "version": "1.0.0",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "status": "running",
         }
 
