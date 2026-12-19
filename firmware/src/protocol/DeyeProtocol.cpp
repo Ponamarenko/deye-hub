@@ -81,16 +81,13 @@ bool DeyeProtocol::readI16(uint16_t addr, int16_t& out) {
 }
 
 bool DeyeProtocol::writeU16(uint16_t addr, uint16_t value) {
-  if (!transport) {
-    lastError = "No transport";
-    return false;
-  }
-  if (transport->getReadOnly()) {
-    lastError = "WRITE BLOCKED (read_only)";
-    Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
-    return false;
-  }
-  return transport->writeMultipleRegisters(addr, &value, 1);
+  (void)addr;
+  (void)value;
+  // Production firmware is absolutely read-only. This must not reach any
+  // transport, regardless of configuration or transport state.
+  lastError = "WRITE BLOCKED (read_only)";
+  Serial.println("DeyeProtocol: WRITE BLOCKED (read_only)");
+  return false;
 }
 
 // A factory serial is 8..10 ASCII letters/digits. Anything else is a stale or

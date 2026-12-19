@@ -48,5 +48,5 @@ class OtaClient {
 
   bool fetchManifest(const String& url, ota::Manifest& out, String& error);
   bool install(const String& url, uint32_t expectedSize, const char* sha256Hex, String& error);
-  void beginHttp(class HTTPClient& http, class WiFiClientSecure& secure, const String& url);
+  bool beginHttp(class HTTPClient& http, class WiFiClientSecure& secure, const String& url);
 };

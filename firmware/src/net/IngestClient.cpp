@@ -7,11 +7,11 @@
 #include <esp_system.h>
 #include "version.h"
 #include "../protocol/TelemetryCache.h"
+#include "../include/OtaSecurity.h"
 
 namespace {
 
-// The board may not have a CA bundle; https works but without pinning. Kept
-// explicit so this is a known limitation, not a silent one.
+// HTTPS only with a pinned CA certificate (fail-closed; see OtaSecurity).
 constexpr uint32_t HTTP_TIMEOUT_MS = 5000;
 
 const char* tsQuality(uint32_t& ts) {
@@ -82,16 +82,23 @@ bool IngestClient::postJson(const String& payload) {
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setReuse(false);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
 
-  bool began = false;
   WiFiClientSecure secure;
-  if (url.startsWith("https://")) {
-    // TODO: Implement proper TLS validation for production
-    // For now, using setInsecure() but this needs CA certificate pinning
-    secure.setInsecure();
-    http.begin(secure, url);
-  } else {
-    lastError = "OTA must use HTTPS";
+  String host;
+  if (!ota::parseHttpsHost(url, host)) {
+    lastError = "ingest URL must use HTTPS";
+    return false;
+  }
+  if (!ota::loadTrustedCertificates(secure)) {
+    lastError = "ingest TLS not configured (pinned CA missing)";
+    return false;
+  }
+  // Hostname, chain and expiry are verified by mbedtls during the handshake,
+  // using the pinned CA loaded above.
+  if (!http.begin(secure, url)) {
+    lastError = "ingest HTTP begin failed";
+    http.end();
     return false;
   }
 

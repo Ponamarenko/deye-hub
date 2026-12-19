@@ -36,7 +36,7 @@ public:
   
   void setTimeout(uint32_t timeoutMs) override { this->timeoutMs = timeoutMs; }
   uint32_t getTimeout() const override { return timeoutMs; }
-  void setReadOnly(bool readOnly) override { this->readOnly = readOnly; }
+  void setReadOnly(bool /*readOnly*/) override { this->readOnly = true; }
   bool getReadOnly() const override { return readOnly; }
   
   void setBaudRate(uint32_t baud) { baudRate = baud; }

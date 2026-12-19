@@ -76,3 +76,17 @@
 - База: 532b065
 - Ветка: `audit-security-fixes`
 - Не затронуты: v1.5.39-firmware (отсутствует), v1.5.46-firmware
+## Дополнение 2026-12-19 — v1.5.49-firmware (ветка fix/v1.5.48-audit)
+
+| Дефект | Исправление | Тест/проверка | Статус |
+|---|---|---|---|
+| `setInsecure()` в IngestClient | Ingest и OTA используют pinned CA, редиректы выключены, fail-closed без конфигурации | grep по firmware/src+include: пусто; CI-шаг против setInsecure; host `test_ota_signature` | Исправлено в коде; production CA/ключ не настроены |
+| TransportManager: IP-смена могла снять read-only | `setReadOnly(true)` при init/switch/reconnect/setInverterIP; сеттеры транспортов игнорируют false | `test_transport_write_blocking_transport` (реальные Solarman/RS485), `test_real_transport_write_blocking` | Исправлено |
+| DeyeProtocol write path | `writeU16` безусловно блокируется до транспорта | те же тесты + аудит вызовов | Исправлено |
+| OTA: подпись только framework | Реальный Ed25519 (libsodium) в `OtaSignature.h`, проверка до парсинга; ключ/пин из конфигурации | `test_ota_signature`: valid/tampered/corrupt/unknown/malformed | Реализовано; production ключ/CA отсутствуют -> fail-closed |
+| Solarman sequence тесты отсутствовали/не компилировались | Восстановлены реальные тесты против mock TCP | 11 кейсов PASS | Исправлено |
+| Rescan comprehensive тест имел неверные ожидания | Исправлены числовые ожидания cooldown/wrap/RSSI | PASS | Исправлено |
+
+Локальный телефонный контур: существует HTTP Web Portal на порту 80 (Basic Auth на API).
+HTTPS/WSS на 8443 и локальное OTA на 8444 пока НЕ реализованы; 8883 не используется.
+Это следующий этап, а не готовая функция.

@@ -14,13 +14,18 @@ status=0
 for src in "$here"/test_*.cpp; do
   name="$(basename "$src" .cpp)"
   echo "== $name =="
-  # Tests named *_transport compile real firmware sources against the host
-  # stand-ins in stubs/ (Arduino API, WiFiClient with a scripted logger).
+  # Tests named *_transport or *_sequence_validation or test_modbus_write_blocking
+  # compile real firmware sources against the host stubs/ (Arduino API, WiFiClient with a scripted logger).
   extra=()
+  link_extra=()
   case "$name" in
-    *_transport) extra=(-I"$here/stubs" -I"$root/include" -Wno-sign-compare -Wno-unused-parameter) ;;
+    *_transport|*_sequence_validation|test_modbus_write_blocking|test_solarman_sequence_validation)
+      extra=(-I"$here/stubs" -I"$root/include" -I"$root/src/transport" -Wno-sign-compare -Wno-unused-parameter) ;;
+    test_ota_signature)
+      extra=(-I"$root/include")
+      link_extra=(-lsodium) ;;
   esac
-  if ! "$cxx" -std=c++11 -O2 -Wall -Wextra -Werror ${extra[@]+"${extra[@]}"} -I"$root/src" -o "$out/$name" "$src"; then
+  if ! "$cxx" -std=c++11 -O2 -Wall -Wextra -Werror ${extra[@]+"${extra[@]}"} -I"$root/src" -o "$out/$name" "$src" ${link_extra[@]+"${link_extra[@]}"}; then
     echo "$name: compile failed"
     status=1
     continue

@@ -66,7 +66,9 @@ bool TransportManager::switchTransport(TransportMode mode) {
     // interval (previously 5 s per block, 8 blocks, 8 s watchdog).
     currentTransport->setTimeout(config.getTransportTimeoutMs());
     // Mirror both local safety flags into the transport: either one blocks writes.
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  // Set read-only mode: production firmware is always read-only
+  // Config-based read_only/local_lock are ignored for security
+  currentTransport->setReadOnly(true);
     bool connected = currentTransport->connect();
     if (!connected) {
       lastError = currentTransport->getLastError();
@@ -89,7 +91,9 @@ bool TransportManager::reconnect() {
     currentTransport->disconnect();
     delay(1000);
     currentTransport->setTimeout(config.getTransportTimeoutMs());
-    currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  // Set read-only mode: production firmware is always read-only
+  // Config-based read_only/local_lock are ignored for security
+  currentTransport->setReadOnly(true);
     return currentTransport->connect();
   }
   return false;
@@ -119,7 +123,8 @@ bool TransportManager::setInverterIP(const String& ip) {
   if (currentTransport && currentTransport != solarmanTransport) currentTransport->disconnect();
   currentTransport = solarmanTransport;
   currentTransport->setTimeout(config.getTransportTimeoutMs());
-  currentTransport->setReadOnly(config.getReadOnly() || config.getLocalLock());
+  // Production firmware is always read-only; config/local lock cannot enable writes.
+  currentTransport->setReadOnly(true);
   const bool ok = currentTransport->connect();
   if (!ok) lastError = currentTransport->getLastError();
   else lastError = "";

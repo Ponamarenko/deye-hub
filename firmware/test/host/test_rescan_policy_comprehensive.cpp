@@ -47,13 +47,13 @@ void testCooldownMechanism() {
   // Test 2: Rescan too soon after previous should be blocked
   std::cout << "Test 2: Rescan too soon blocked" << std::endl;
   assert(!autoconfig::rescanAllowed(true, -60, 500000, 100000));  // 6.7 min since last
-  assert(!autoconfig::rescanAllowed(true, -60, 899999, 100000)); // 14.9 min since last
+  assert(!autoconfig::rescanAllowed(true, -60, 999999, 100000)); // 899999 ms since last
   std::cout << "✓ Early rescan blocked" << std::endl;
   
   // Test 3: Rescan after cooldown period should be allowed
   std::cout << "Test 3: Rescan after cooldown allowed" << std::endl;
-  assert(autoconfig::rescanAllowed(true, -60, 900000, 100000));  // Exactly 15 min
-  assert(autoconfig::rescanAllowed(true, -60, 1000000, 100000)); // 16.6 min since last
+  assert(autoconfig::rescanAllowed(true, -60, 1000000, 100000)); // Exactly 900000 ms later
+  assert(autoconfig::rescanAllowed(true, -60, 1100000, 100000)); // 1000000 ms since last
   std::cout << "✓ Rescan after cooldown allowed" << std::endl;
   
   std::cout << "=== COOLDOWN MECHANISM TESTS PASSED ===" << std::endl;
@@ -70,9 +70,10 @@ void testMillisWrapAround() {
   assert(autoconfig::rescanAllowed(true, -60, nowMs, lastRescanMs));
   std::cout << "✓ millis() wrap-around handled correctly" << std::endl;
   
-  // Test case where time difference appears negative due to wrap
-  nowMs = 100UL;  // Wrapped to small value
-  lastRescanMs = 4294900000UL;  // Large value that wrapped
+  // Test case where time difference appears negative due to wrap:
+  // last is exactly 900000 ms before now, across the uint32_t boundary.
+  nowMs = 100000UL;
+  lastRescanMs = 4294167296UL;
   
   // Should still work correctly
   assert(autoconfig::rescanAllowed(true, -60, nowMs, lastRescanMs));
@@ -92,8 +93,8 @@ void testEdgeCases() {
   std::cout << "✓ Large time difference handled correctly" << std::endl;
   
   // Test boundary conditions
-  assert(!autoconfig::rescanAllowed(true, -85, 0, 0));  // Zero time, at threshold
-  assert(autoconfig::rescanAllowed(true, -84, 0, 0));   // Zero time, above threshold
+  assert(autoconfig::rescanAllowed(true, -85, 0, 0));   // Zero time, at threshold
+  assert(!autoconfig::rescanAllowed(true, -86, 0, 0));  // Zero time, below threshold
   
   std::cout << "✓ Boundary conditions handled correctly" << std::endl;
   std::cout << "=== EDGE CASE TESTS PASSED ===" << std::endl;
@@ -125,7 +126,7 @@ int main() {
   
   std::cout << "\n🎉 ALL RESCAN POLICY TESTS PASSED" << std::endl;
   std::cout << "✓ WiFi dependency enforced correctly" << std::endl;
-  std:cout << "✓ RSSI threshold at -85 dBm working" << std::endl;
+  std::cout << "✓ RSSI threshold at -85 dBm working" << std::endl;
   std::cout << "✓ 15-minute cooldown period enforced" << std::endl;
   std::cout << "✓ millis() wrap-around handled properly" << std::endl;
   std::cout << "✓ Manual rescan unaffected by policy" << std::endl;

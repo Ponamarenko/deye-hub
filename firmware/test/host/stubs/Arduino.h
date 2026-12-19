@@ -44,3 +44,13 @@ static uint32_t g_nowMs = 0;
 inline uint32_t millis() { return g_nowMs; }
 inline void vTaskDelay(int ticks) { g_nowMs += static_cast<uint32_t>(ticks); }
 #define pdMS_TO_TICKS(x) (x)
+
+// Minimal GPIO/delay stand-ins for RS485Transport host tests.
+constexpr int LOW = 0;
+constexpr int HIGH = 1;
+constexpr int INPUT = 0;
+constexpr int OUTPUT = 1;
+inline void pinMode(int /*pin*/, int /*mode*/) {}
+inline void digitalWrite(int /*pin*/, int /*level*/) {}
+inline void delay(unsigned long ms) { g_nowMs += (uint32_t)ms; }
+inline void delayMicroseconds(int /*us*/) {}

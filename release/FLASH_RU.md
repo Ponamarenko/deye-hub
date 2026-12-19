@@ -1,25 +1,37 @@
-# Deye Hub v1.5.45-firmware — прошивка
+# Deye Hub v1.5.49-firmware — прошивка
 
-## Очистить полностью память:
-python -m esptool --chip esp32s3 --port COMx erase-flash
+## Состав USB recovery пакета
 
-## Прошивка Загрузочного раздела:
-python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x0 bootloader.bin
+- `bootloader.bin` — загрузчик (адрес `0x0`)
+- `partitions.bin` — таблица разделов из `firmware/partitions.csv` (адрес `0x8000`)
+- `firmware.bin` — приложение app0 (адрес `0x20000`)
 
-## Прошивка Разметки:
-python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x8000 partitions.bin
+Таблица разделов (фактическая, `firmware/partitions.csv`): `nvs 0x9000/0x5000`,
+`otadata 0xE000/0x2000`, `phy_init 0x10000/0x1000`, `app0 0x20000/0x1D0000`,
+`app1 0x1F0000/0x1D0000`, `spiffs 0x3C0000/0x40000`.
+`0x10000` — это `phy_init`, а не приложение; приложение пишется с `0x20000`.
 
-## Прошивка Основного раздела (app0):
-python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x20000 firmware.bin
+## USB (только если нужен recovery; обычный путь — OTA ниже)
 
-## Прошивка Аварийного раздела (app1):
-python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x1F0000 firmware.bin
+Выполнять из папки с файлами пакета. Порт: Linux/macOS — `/dev/ttyUSB0`,
+Windows — `COM7` (подставьте свой порт). Режим флеша: DIO, 40 МГц, 4MB.
 
-## Прошивка всех разделов:
-python -m esptool --chip esp32s3 --port COMx write-flash --flash-mode dio --flash-freq 40m --flash-size 4MB 0x20000 firmware.bin 0x1F0000 firmware.bin
+```bash
+python -m esptool --chip esp32s3 --port <PORT> write-flash -z \
+  --flash-mode dio --flash-freq 40m --flash-size 4mb \
+  0x0 bootloader.bin 0x8000 partitions.bin 0x20000 firmware.bin
+```
 
-Файлы: папка USB_RECOVERY/ или USB_RECOVERY.zip (bootloader.bin, partitions.bin, firmware.bin).
-Linux/macOS: -p /dev/ttyUSB0, Windows: -p COM7. Режим флеша DIO/40 МГц.
+Полное стирание флеша (`erase-flash`) штатным шагом не требуется: оно удалит
+NVS (Wi-Fi/MQTT настройки). Используйте его только для полного сброса устройства.
 
-## OTA
-http://<ip-платы>/update -> загрузить firmware.bin из релиза.
+## OTA (локальная страница платы)
+
+1. Подключитесь к плате по локальной сети.
+2. Откройте `http://<ip-платы>/update`.
+3. Загрузите `firmware.bin` из этого релиза и дождитесь перезагрузки.
+
+Примечание: удалённое OTA с подписанным манифестом в этой сборке настроено
+fail-closed и без реального Ed25519-ключа/CA-пина на устройстве будет отклонять
+манифесты. Локальная загрузка через страницу `/update` — путь прошивки для
+этого релиза.

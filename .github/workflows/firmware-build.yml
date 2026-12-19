@@ -36,6 +36,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Reject insecure TLS opt-outs
+        run: |
+          if grep -RIn "setInsecure" firmware/src firmware/include; then
+            echo "setInsecure() found in firmware sources" >&2
+            exit 1
+          fi
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
       - name: Build ESP32-S3 firmware
@@ -47,6 +53,8 @@ jobs:
           test -f "$SDKCONFIG"
           grep -qx 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' "$SDKCONFIG"
           echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
+      - name: Install libsodium development headers (OTA signature host test)
+        run: sudo apt-get update && sudo apt-get install -y libsodium-dev
       - name: Run host logic tests
         run: CXX=g++ bash firmware/test/host/run.sh
       - name: Validate Portal JavaScript syntax
