@@ -5,7 +5,9 @@
 - Read-only: TransportManager forces `setReadOnly(true)` on init/switch/reconnect/IP change; transport setters ignore `false`; `DeyeProtocol::writeU16` blocked unconditionally. FC16 never sent; FC03 still works.
 - Tests: host tests 15/15 PASS (incl. real Solarman/RS485 write-path tests, BLE model test, OTA signature negatives, Solarman sequence 11 cases). ESP32-S3 build SUCCESS: Flash 1,499,249 B (< 1,900,544 B OTA slot), RAM 154,104 B.
 - Local phone link: existing HTTP portal on port 80 only. HTTPS/WSS 8443, local OTA 8444 and cloud/MQTT 8883 are NOT implemented/used yet — next stage, do not present as ready.
-- CI/release: pending push of this commit; exact workflow run URL and release checksums to be recorded after CI. Hardware not validated.
+- CI: SUCCESS run https://github.com/Ponamarenko/deye-hub/actions/runs/50512707421 for exact commit `dc6d371a77526f935c9073a33c339fae98666169` (host tests + ESP32-S3 build + artifact upload).
+- Release: https://github.com/Ponamarenko/dev-server/releases/tag/v1.5.49-firmware (tag `v1.5.49-firmware` at `dc6d371`). Assets from that CI artifact: `firmware.bin` 1,499,600 B SHA-256 `8569e233943d7197a808fac942317f4177e508969c0308c9efe760855566b6ac`; `USB_RECOVERY.zip` SHA-256 `dbd2f6efb28646ae9de5b74883ef61daefa201940ded6d29e69da85b0d6f5772`; source archive SHA-256 `bc22e0a307f40f422f3cd086470a38be072399db8b46f43465f538199676b28c`.
+- Hardware not validated: owner to flash via USB recovery/USB or local `/update` page and verify on the real board.
 
 ## Previous firmware work — 2026-12-18: v1.5.47-firmware (security audit and fixes)
 
