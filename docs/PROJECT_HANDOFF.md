@@ -1,4 +1,9 @@
-## Latest firmware work — 2026-12-19: v1.5.49-firmware (final audit fixes)
+## Latest firmware work — 2026-12-20: v1.5.50-firmware (fix)
+
+- Release: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.50-firmware (tag at `b372ac86f053ff63f10f03aad444369bb6e38836`). CI: https://github.com/Ponamarenko/deye-hub/actions/runs/50584794737 (SUCCESS, exact tag commit). Assets from that CI artifact: `firmware.bin` 1,500,064 B SHA-256 `45f5f27a24f5186534683ee80716ca2be5bea1f5247a0ec49f03ca9106c5283a`; `USB_RECOVERY.zip` SHA-256 `4cb095b3f56ba98b6cda8ee147c7fa6e17933cf91ad02d010a97467e02bd4929`; source archive SHA-256 `ed9d7051730264bb417ad8847cead246dfa3c13344ef893ff610f2294dbd72e5`.
+- Fixes vs v1.5.49: wrong logger serial frames rejected/counted (`wrong_serial`); release workflow valid YAML + tag/version check + host tests before publish; RS485 buffers initialized; fake transport test removed; version single-source in `version.h` with embedded `DEYE_BUILD_SHA`; detached manifest signature (`manifest.json.sig`) support + signing tool/docs. Production OTA still fail-closed (no real key/CA pin). Hardware not validated.
+
+## Previous firmware work — 2026-12-19: v1.5.49-firmware (final audit fixes)
 
 - Branch `fix/v1.5.48-audit` from base `68b4e7c` (tag `v1.5.48-firmware` unchanged). Version synced to `1.5.49` in `firmware/include/version.h` and `firmware/platformio.ini`.
 - TLS: last `setInsecure()` removed (IngestClient). OTA/ingest HTTPS require pinned CA; redirects disabled; fail-closed without trusted config. Real Ed25519 manifest verification via libsodium (`OtaSignature.h`), signature checked before manifest parsing. Production public key/CA pin are NOT configured in this build, so remote OTA and HTTPS ingest refuse until provisioned; no test/private keys in firmware.
