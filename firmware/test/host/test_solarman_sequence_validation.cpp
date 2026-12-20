@@ -203,18 +203,29 @@ static void reconnectAfterDrop() {
 }
 
 // 9) Wrong serial number in reply does not replace the configured SN.
-static void wrongSerialNotAdopted() {
+static void wrongSerialRejected() {
   freshWorld();
   auto* t = makeTransport(0x80);
   g_logger.onWrite = [](const std::vector<uint8_t>& w) {
     if (w[0] == 0xA5) g_logger.deliverAt(millis(), v5Reply(reqSeq(w), 123456u, kGood));
   };
-  uint16_t out[2] = {0, 0};
-  for (int i = 0; i < 3; ++i) assert(t->readHoldingRegisters(0x00A0, 2, out, 64));
-  assert(t->getSerial() == kSn);
-  assert(g_serialLog.find("serial mismatch") != std::string::npos);
+  uint16_t out[2] = {0xAAAA, 0xBBBB};
+  assert(!t->readHoldingRegisters(0x00A0, 2, out, 64));   // wrong-SN data must not be used
+  assert(out[0] == 0xAAAA && out[1] == 0xBBBB);            // output untouched
+  assert(t->getSerial() == kSn);                           // configured SN unchanged
+  assert(t->getStatWrongSerial() >= 1);
+  assert(g_serialLog.find("wrong serial dropped") != std::string::npos);
+
+  // A wrong-SN frame followed by the correct one: only the correct is used.
+  g_logger.onWrite = [](const std::vector<uint8_t>& w) {
+    if (w[0] != 0xA5) return;
+    g_logger.deliverAt(millis() + 50, v5Reply(reqSeq(w), 123456u, kOld));
+    g_logger.deliverAt(millis() + 120, v5Reply(reqSeq(w), kSn, kGood));
+  };
+  assert(t->readHoldingRegisters(0x00A0, 2, out, 64));
+  assert(out[0] == 0x1111 && out[1] == 0x2222);
   delete t;
-  std::cout << "sequence: wrong serial number not adopted PASS\n";
+  std::cout << "sequence: wrong serial rejected, correct frame used PASS\n";
 }
 
 // 10) Only foreign-sequence replies: honest failure, no garbage in output.
@@ -264,7 +275,7 @@ int main() {
   partialTcpReply();
   twoFramesInOneRead();
   reconnectAfterDrop();
-  wrongSerialNotAdopted();
+  wrongSerialRejected();
   onlyForeignRepliesFail();
   staleFromPreviousSession();
   std::cout << "ALL SOLARMAN SEQUENCE VALIDATION TESTS PASSED\n";

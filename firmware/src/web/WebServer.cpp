@@ -883,6 +883,7 @@ void WebServerManager::handleStatus() {
 
   doc["device_id"] = config.getMqttClientId();
   doc["fw_version"] = DEYE_HUB_VERSION;
+  doc["build_sha"] = DEYE_BUILD_SHA;
   doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
@@ -960,6 +961,7 @@ void WebServerManager::handleStatus() {
       sol["rtt_avg_ms"] = tr->getStatRttAvgMs();
       sol["rtt_max_ms"] = tr->getStatRttMaxMs();
       sol["stale_replies"] = tr->getStatStaleReplies();
+      sol["wrong_serial"] = tr->getStatWrongSerial();
       sol["stale_distance_last"] = tr->getStatStaleDistanceLast();
       sol["late_reply_max_ms"] = tr->getStatLateReplyMaxMs();
       sol["contention_suspected"] = (tr->getStatLateDropped() > 5 || tr->getStatTimeouts() > 10 || tr->getStatRttMaxMs() > 2000);

@@ -336,7 +336,20 @@ bool SolarmanV5Transport::readResponse(uint8_t seqLow, uint8_t* out, size_t maxL
     const uint32_t sn = h[6] | (static_cast<uint32_t>(h[7]) << 8) |
                         (static_cast<uint32_t>(h[8]) << 16) |
                         (static_cast<uint32_t>(h[9]) << 24);
-    
+
+    // Wrong logger serial: never use this frame as data. With a configured SN
+    // only frames from that logger are accepted; SN learning (SN=0) is below.
+    if (inverterSN != 0 && sn != inverterSN) {
+      statWrongSerial++;
+      statBadReplies++;
+      lastError = "Serial mismatch";
+      if (statWrongSerial <= 10) {
+        Serial.printf("Solarman: wrong serial dropped (configured=%u received=%u)\n",
+                      (unsigned)inverterSN, (unsigned)sn);
+      }
+      continue;
+    }
+
     // SN adoption protection: require 3 consecutive frames with same SN
     if (sn != 0) {
       if (pendingSN == sn) {

@@ -129,7 +129,7 @@ bool Rs485Transport::readHoldingRegisters(uint16_t startAddr, uint16_t count, ui
   request[6] = crc & 0xFF;
   request[7] = (crc >> 8) & 0xFF;
   
-  uint8_t response[256];
+  uint8_t response[256] = {0};
   size_t responseLen = 0;
   
   if (!sendRequest(request, 8, response, responseLen)) {
@@ -220,7 +220,7 @@ bool Rs485Transport::writeMultipleRegisters(uint16_t startAddr, const uint16_t* 
   request[requestLen + 1] = (crc >> 8) & 0xFF;
   requestLen += 2;
   
-  uint8_t response[256];
+  uint8_t response[256] = {0};
   size_t responseLen = 0;
   
   if (!sendRequest(request, requestLen, response, responseLen)) {

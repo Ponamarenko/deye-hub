@@ -80,9 +80,21 @@ bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& err
     http.end();
     return false;
   }
-  const String signature = http.header("X-Manifest-Signature");
+  String signature = http.header("X-Manifest-Signature");
   const String body = http.getString();
   http.end();
+
+  if (signature.isEmpty()) {
+    // Detached signature: <manifest-url>.sig (e.g. a GitHub Release asset
+    // next to manifest.json, which cannot set response headers).
+    WiFiClientSecure secure2;
+    HTTPClient http2;
+    if (beginHttp(http2, secure2, url + ".sig") && http2.GET() == 200) {
+      signature = http2.getString();
+      signature.trim();
+    }
+    http2.end();
+  }
 
   if (signature.isEmpty()) {
     Serial.println("OTA: No manifest signature found");

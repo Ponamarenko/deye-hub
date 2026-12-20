@@ -17,6 +17,7 @@ private:
   bool serialLearned = false;
   uint32_t statTimeouts = 0, statLateDropped = 0, statBadReplies = 0, statReconnects = 0;
   uint32_t statStaleReplies = 0;
+  uint32_t statWrongSerial = 0;
   uint8_t statStaleDistanceLast = 0;
   uint32_t statLateReplyMaxMs = 0;
   uint32_t cycleDeadlineMs = 0;
@@ -77,7 +78,8 @@ public:
   uint32_t getStatReconnects() const override { return statReconnects; }
   uint32_t getStatRttAvgMs() const override { return statRttCount ? statRttSumMs / statRttCount : 0; }
   uint32_t getStatRttMaxMs() const override { return statRttMaxMs; }
-  uint32_t getStatStaleReplies() const { return statStaleReplies; }
+  uint32_t getStatStaleReplies() const override { return statStaleReplies; }
+  uint32_t getStatWrongSerial() const override { return statWrongSerial; }
   uint8_t getStatStaleDistanceLast() const { return statStaleDistanceLast; }
   uint32_t getStatLateReplyMaxMs() const { return statLateReplyMaxMs; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
