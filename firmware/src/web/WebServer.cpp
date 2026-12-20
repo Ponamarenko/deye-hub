@@ -998,6 +998,7 @@ void WebServerManager::handleStatus() {
 
   String output;
   serializeJsonPretty(doc, output);
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json; charset=utf-8", output);
 }
@@ -1152,6 +1153,8 @@ void WebServerManager::handleApiLive() {
   out += buildLiveFields(cached);
   out += "}";
 
+  // Read-only telemetry for the local phone app (WebView origin differs).
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", out);
 }
@@ -1182,6 +1185,7 @@ void WebServerManager::handleApiHistory() {
     if (p >= 2 && p <= HistoryBuffer::CAPACITY) maxPoints = (uint16_t)p;
   }
 
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", HistoryBuffer::json(maxPoints));
 }
