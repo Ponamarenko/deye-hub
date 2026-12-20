@@ -1,3 +1,10 @@
+## Latest firmware work — 2026-12-20: v1.5.51-firmware (fix)
+
+- Release: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.51-firmware (tag at `c05ba8091780dea1e57c5e43ef7a94f95d32cdd5`). CI: https://github.com/Ponamarenko/deye-hub/actions/runs/50593343347 (SUCCESS, exact tag commit). `firmware.bin` 1,500,208 B SHA-256 `c3c3a5f618119841f21d7eb384a17ead3c8ee6aacdbf1dee8f76a58705f86b47`; `USB_RECOVERY.zip` SHA-256 `cac2be18d5f1248d72e224355c90ad2cf282fb5e60a64ef069bdacf2091198f7`; source archive SHA-256 `c6b9213b8bd6af1b1aefbcd1d8e7959d22f412bd07e2a7842b157c356ea291ca`.
+- CORS `Access-Control-Allow-Origin: *` added to read-only GET APIs (`/api/live`, `/status`, `/api/history`) for the local phone app WebView.
+- Phone app: ТЕХНІКА board test 0.3.3 (build 51), release https://github.com/Ponamarenko/dev-server/releases/tag/tehnika-0.3.3-board, source commit in dev-server `a6a94a93902e144574b21962e54352fefeac33fb`. `deye-board.js` polls board `/api/live` every 5 s and renders via `lcd.setTelemetry` + status panel. Verified with a fake board in jsdom; on the real phone/board — owner to test (needs firmware v1.5.51+ for CORS).
+- Hardware not validated.
+
 ## Latest firmware work — 2026-12-20: v1.5.50-firmware (fix)
 
 - Release: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.50-firmware (tag at `b372ac86f053ff63f10f03aad444369bb6e38836`). CI: https://github.com/Ponamarenko/deye-hub/actions/runs/50584794737 (SUCCESS, exact tag commit). Assets from that CI artifact: `firmware.bin` 1,500,064 B SHA-256 `45f5f27a24f5186534683ee80716ca2be5bea1f5247a0ec49f03ca9106c5283a`; `USB_RECOVERY.zip` SHA-256 `4cb095b3f56ba98b6cda8ee147c7fa6e17933cf91ad02d010a97467e02bd4929`; source archive SHA-256 `ed9d7051730264bb417ad8847cead246dfa3c13344ef893ff610f2294dbd72e5`.

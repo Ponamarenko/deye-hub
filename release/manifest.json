@@ -1,7 +1,7 @@
 {
-  "version": "v1.5.50-firmware",
-  "url": "https://github.com/Ponamarenko/deye-hub/releases/download/v1.5.50-firmware/firmware.bin",
-  "sha256": "45f5f27a24f5186534683ee80716ca2be5bea1f5247a0ec49f03ca9106c5283a",
-  "size": 1500064,
+  "version": "v1.5.51-firmware",
+  "url": "https://github.com/Ponamarenko/deye-hub/releases/download/v1.5.51-firmware/firmware.bin",
+  "sha256": "c3c3a5f618119841f21d7eb384a17ead3c8ee6aacdbf1dee8f76a58705f86b47",
+  "size": 1500208,
   "notes": "See FLASH_RU.md"
 }

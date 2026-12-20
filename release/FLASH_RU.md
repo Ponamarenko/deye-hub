@@ -1,4 +1,4 @@
-# Deye Hub v1.5.50-firmware — прошивка
+# Deye Hub v1.5.51-firmware — прошивка
 
 ## Состав USB recovery пакета
 

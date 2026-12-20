@@ -1,8 +1,5 @@
-## Firmware v1.5.50-firmware (fix)
+## Firmware v1.5.51-firmware
 
-- Fix: Solarman V5 frames with a wrong logger serial number are now dropped and counted (`wrong_serial` in /status), never used as telemetry data.
-- Fix: release workflow is valid again; tag-vs-version check and host tests run before publishing; releases are published to `Ponamarenko/deye-hub`.
-- Fix: RS485 response buffers initialized; removed a fake transport test, kept/added tests against the real transport code.
-- Version is now single-source (`version.h`); the build embeds the git commit SHA (`build_sha` in /status).
-- OTA manifest signing: detached `manifest.json.sig` delivery supported by the firmware, signing tool (`firmware/tools/sign_manifest.py`) and docs (`docs/ota.md`) added. Without a configured Ed25519 key / CA pin, remote OTA remains fail-closed.
+- Local phone app support: read-only GET APIs (`/api/live`, `/status`, `/api/history`) now send `Access-Control-Allow-Origin: *`, so the Deye Hub mobile shell (WebView) can read telemetry from the board on the LAN.
+- No changes to the Modbus transport or read-only policy.
 - Checks: host tests pass; ESP32-S3 build succeeds in CI. Hardware not validated - owner to flash and verify.
