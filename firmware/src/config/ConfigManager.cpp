@@ -50,7 +50,7 @@ bool ConfigManager::isPlaceholderDeviceId(const String& id) {
 }
 
 String ConfigManager::ensureDeviceId() {
-  String current = config["mqtt_client_id"] | "";
+  String current = getDeviceId();
   if (!isPlaceholderDeviceId(current)) return current;
 
   String generated = generateDeviceId();
@@ -59,7 +59,8 @@ String ConfigManager::ensureDeviceId() {
     return current;
   }
 
-  config["mqtt_client_id"] = generated;
+  config["device_id"] = generated;
+  config.remove("mqtt_client_id");
   Serial.printf("ConfigManager::ensureDeviceId: '%s' -> '%s'\n", current.c_str(), generated.c_str());
   save();  // may fail while SSID is empty; the value is saved with the next config save
   return generated;
@@ -85,22 +86,8 @@ void ConfigManager::setDefaults() {
   config["read_only"] = true;
   config["power_scale"] = 0;
   config["local_lock"] = false;
-  config["mqtt_server"] = "";
-  config["mqtt_port"] = 1883;
-  config["mqtt_use_tls"] = false;
-  config["mqtt_client_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
-  config["mqtt_username"] = "";
-  config["mqtt_password"] = "";
-  config["mqtt_ca_cert"] = "";
-  config["mqtt_bridge_enabled"] = true;
-  config["mqtt_bridge_device_id"] = "";
-  config["ingest_url"] = "";
-  config["ingest_token"] = "";
+  config["device_id"] = "";  // auto: derived from MAC after WiFi init (ensureDeviceId)
   config["ota_manifest_url"] = "";
-  config["link_secret"] = "";
-  config["link_require_sig"] = false;
-  config["mqtt_allow_insecure"] = false;
-  config["remote_write_enabled"] = false;
   config["poll_interval_sec"] = DEYE_POLL_INTERVAL_DEFAULT;
   config["transport_timeout_ms"] = DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
   config["poll_cold_every"] = 0;
@@ -122,13 +109,8 @@ bool ConfigManager::validateConfig() {
     Serial.println("Config validation failed: wifi_ssid is empty");
     return false;
   }
-  uint16_t port = config["mqtt_port"] | 1883;
-  if (port < 1 || port > 65535) {
-    Serial.println("Config validation failed: invalid mqtt_port");
-    return false;
-  }
-  if (config["mqtt_client_id"].isNull() || config["mqtt_client_id"].as<String>().isEmpty()) {
-    Serial.println("Config validation failed: mqtt_client_id is empty");
+  if (getDeviceId().isEmpty()) {
+    Serial.println("Config validation failed: device_id is empty");
     return false;
   }
   uint16_t interval = config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT;
@@ -224,27 +206,15 @@ bool ConfigManager::load() {
   if (config["read_only"].isNull()) config["read_only"] = true;
   if (config["power_scale"].isNull()) config["power_scale"] = 0;
   if (config["local_lock"].isNull()) config["local_lock"] = false;
-  if (config["mqtt_server"].isNull()) config["mqtt_server"] = "";
-  if (config["mqtt_port"].isNull()) config["mqtt_port"] = 1883;
-  if (config["mqtt_use_tls"].isNull()) config["mqtt_use_tls"] = false;
-  if (isPlaceholderDeviceId(config["mqtt_client_id"] | "")) {
+  if (isPlaceholderDeviceId(getDeviceId())) {
     String generated = generateDeviceId();
     if (!generated.isEmpty()) {
-      config["mqtt_client_id"] = generated;
+      config["device_id"] = generated;
+      config.remove("mqtt_client_id");
       Serial.printf("ConfigManager::load: device_id generated from MAC: %s\n", generated.c_str());
     }
   }
-  if (config["mqtt_username"].isNull()) config["mqtt_username"] = "";
-  if (config["mqtt_password"].isNull()) config["mqtt_password"] = "";
-  if (config["ingest_url"].isNull()) config["ingest_url"] = "";
   if (config["ota_manifest_url"].isNull()) config["ota_manifest_url"] = "";
-  if (config["link_secret"].isNull()) config["link_secret"] = "";
-  if (config["link_require_sig"].isNull()) config["link_require_sig"] = false;
-  if (config["mqtt_allow_insecure"].isNull()) config["mqtt_allow_insecure"] = false;
-  if (config["remote_write_enabled"].isNull()) config["remote_write_enabled"] = false;
-  if (config["mqtt_bridge_enabled"].isNull()) config["mqtt_bridge_enabled"] = true;
-  if (config["mqtt_bridge_device_id"].isNull()) config["mqtt_bridge_device_id"] = "";
-  if (config["ingest_token"].isNull()) config["ingest_token"] = "";
   if (config["poll_interval_sec"].isNull()) config["poll_interval_sec"] = DEYE_POLL_INTERVAL_DEFAULT;
   if (config["transport_timeout_ms"].isNull()) config["transport_timeout_ms"] = DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
   if (config["ble_enabled"].isNull()) config["ble_enabled"] = false;
@@ -305,8 +275,7 @@ void ConfigManager::setWiFiSSID(const String& ssid) {
 
 bool ConfigManager::save(const Config& cfg) {
   if (cfg.wifi_ssid.isEmpty() ||
-      cfg.mqtt_port < 1 ||
-      cfg.mqtt_client_id.isEmpty() ||
+      cfg.device_id.isEmpty() ||
       cfg.poll_interval_sec < 5 || cfg.poll_interval_sec > 300 ||
       cfg.transport_timeout_ms < 500 || cfg.transport_timeout_ms > 10000 ||
       cfg.poll_cold_every > 100) {
@@ -343,22 +312,8 @@ bool ConfigManager::save(const Config& cfg) {
   doc["read_only"] = cfg.read_only;
   doc["power_scale"] = cfg.power_scale;
   doc["local_lock"] = cfg.local_lock;
-  doc["mqtt_server"] = cfg.mqtt_server;
-  doc["mqtt_port"] = cfg.mqtt_port;
-  doc["mqtt_use_tls"] = cfg.mqtt_use_tls;
-  doc["mqtt_client_id"] = cfg.mqtt_client_id;
-  doc["mqtt_username"] = cfg.mqtt_username;
-  doc["mqtt_password"] = cfg.mqtt_password;
-  doc["mqtt_ca_cert"] = cfg.mqtt_ca_cert;
-  doc["ingest_url"] = cfg.ingest_url;
-  doc["ingest_token"] = cfg.ingest_token;
+  doc["device_id"] = cfg.device_id;
   doc["ota_manifest_url"] = cfg.ota_manifest_url;
-  doc["link_secret"] = cfg.link_secret;
-  doc["link_require_sig"] = cfg.link_require_sig;
-  doc["mqtt_allow_insecure"] = cfg.mqtt_allow_insecure;
-  doc["remote_write_enabled"] = cfg.remote_write_enabled;
-  doc["mqtt_bridge_enabled"] = cfg.mqtt_bridge_enabled;
-  doc["mqtt_bridge_device_id"] = cfg.mqtt_bridge_device_id;
   doc["poll_interval_sec"] = cfg.poll_interval_sec;
   doc["transport_timeout_ms"] = cfg.transport_timeout_ms;
   doc["poll_cold_every"] = cfg.poll_cold_every;
@@ -445,18 +400,8 @@ Config ConfigManager::get() const {
   cfg.read_only = config["read_only"] | true;
   cfg.power_scale = config["power_scale"] | 0;
   cfg.local_lock = config["local_lock"] | false;
-  cfg.mqtt_server = config["mqtt_server"] | "";
-  cfg.mqtt_port = config["mqtt_port"] | 1883;
-  cfg.mqtt_use_tls = config["mqtt_use_tls"] | false;
-  cfg.mqtt_client_id = config["mqtt_client_id"] | "";
-  cfg.mqtt_username = config["mqtt_username"] | "";
-  cfg.mqtt_password = config["mqtt_password"] | "";
-  cfg.ingest_url = config["ingest_url"] | "";
-  cfg.ingest_token = config["ingest_token"] | "";
+  cfg.device_id = getDeviceId();
   cfg.ota_manifest_url = config["ota_manifest_url"] | "";
-  cfg.link_secret = config["link_secret"] | "";
-  cfg.link_require_sig = config["link_require_sig"] | false;
-  cfg.mqtt_allow_insecure = config["mqtt_allow_insecure"] | false;
   cfg.poll_interval_sec = config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT;
   cfg.transport_timeout_ms = config["transport_timeout_ms"] | DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS;
   cfg.cfg_schema = config["cfg_schema"] | 1;

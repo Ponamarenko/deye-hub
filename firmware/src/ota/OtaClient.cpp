@@ -70,7 +70,7 @@ bool OtaClient::fetchManifest(const String& url, ota::Manifest& out, String& err
   }
   const char* wantedHeaders[] = {"X-Manifest-Signature"};
   http.collectHeaders(wantedHeaders, 1);
-  http.addHeader("X-Device-Id", config.getMqttClientId());
+  http.addHeader("X-Device-Id", config.getDeviceId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
   http.addHeader("Accept", "application/json");
 
@@ -173,7 +173,7 @@ bool OtaClient::install(const String& url, uint32_t expectedSize, const char* sh
     error = "OTA transport setup failed";
     return false;
   }
-  http.addHeader("X-Device-Id", config.getMqttClientId());
+  http.addHeader("X-Device-Id", config.getDeviceId());
   http.addHeader("X-Fw-Version", DEYE_HUB_VERSION);
 
   const int code = http.GET();

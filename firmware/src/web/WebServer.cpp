@@ -1,6 +1,5 @@
 #include "WebServer.h"
 #include "PortalPage.h"
-#include "QrCodeJs.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -125,7 +124,7 @@ void WebServerManager::begin(bool provisioningMode) {
           Serial.printf("WiFi: invalid static_ip '%s', using DHCP\n", staticIp.c_str());
         }
       }
-      String host = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
+      String host = config.getHostname().isEmpty() ? config.getDeviceId() : config.getHostname();
       host.replace(" ", "-");
       if (!host.isEmpty()) WiFi.setHostname(host.c_str());
       WiFi.begin(config.getWiFiSSIDSafe().c_str(), config.getWiFiPassword().c_str());
@@ -219,164 +218,6 @@ void WebServerManager::begin(bool provisioningMode) {
     server.send(200,"application/json; charset=utf-8",out);
   });
 
-  server.on("/cloud", HTTP_GET, [this]() {
-    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-    server.sendHeader("Location", "/#cloud");
-    server.send(302, "text/plain", "");
-  });
-  server.on("/qrcode.js", HTTP_GET, [this]() {
-    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-    server.send_P(200, "application/javascript; charset=utf-8", QR_CODE_JS);
-  });
-  server.on("/api/cloud/config", HTTP_GET, [this]() {
-    if (!authenticate()) { server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return; }
-    const Config c = config.get();
-    StaticJsonDocument<768> d;
-    d["mqtt_server"] = c.mqtt_server; d["mqtt_port"] = c.mqtt_port;
-    d["mqtt_use_tls"] = c.mqtt_use_tls ? 1 : 0; d["mqtt_client_id"] = c.mqtt_client_id;
-    d["mqtt_username"] = c.mqtt_username; d["mqtt_allow_insecure"] = c.mqtt_allow_insecure;
-    d["mqtt_password_set"] = !c.mqtt_password.isEmpty();
-    d["mqtt_bridge_enabled"] = c.mqtt_bridge_enabled;
-    d["mqtt_bridge_device_id"] = c.mqtt_bridge_device_id;
-    d["ca_present"] = LittleFS.exists("/certs/ca.crt");
-    String json; serializeJson(d, json);
-    server.sendHeader("Cache-Control", "no-store, private");
-    server.send(200, "application/json; charset=utf-8", json);
-  });
-  server.on("/api/cloud/status", HTTP_GET, [this]() {
-    if (!configMode && !captivePortalActive && !authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
-    }
-    Config c = config.get();
-    StaticJsonDocument<768> d;
-    d["wifi_connected"] = WiFi.isConnected();
-    d["mqtt_connected"] = network.isMQTTConnected();
-    d["tls_enabled"] = c.mqtt_use_tls;
-    d["ca_present"] = LittleFS.exists("/certs/ca.crt");
-    d["server"] = c.mqtt_server;
-    d["port"] = c.mqtt_port;
-    d["pub_ok"] = network.getPubOk();
-    d["pub_fail"] = network.getPubFail();
-    d["pub_dropped"] = network.getPubDropped();
-    d["last_publish_age_s"] = network.getLastPublishMs() ? (uint32_t)((millis() - network.getLastPublishMs()) / 1000) : 0;
-    d["offline_queued"] = network.getOfflineQueued();
-    d["remote_write_enabled"] = c.remote_write_enabled;
-    String json; serializeJson(d, json);
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(200, "application/json", json);
-  });
-  server.on("/api/cloud/qr-config", HTTP_GET, [this]() {
-    if (!configMode && !captivePortalActive && !authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
-    }
-    if (!network.isMQTTConnected()) {
-      server.sendHeader("Cache-Control", "no-store");
-      server.send(409, "application/json", "{\"error\":\"MQTT broker is not connected\"}");
-      return;
-    }
-    Config c = config.get();
-    if (c.mqtt_server.isEmpty() || c.mqtt_client_id.isEmpty()) {
-      server.sendHeader("Cache-Control", "no-store");
-      server.send(409, "application/json", "{\"error\":\"MQTT settings are incomplete\"}");
-      return;
-    }
-    StaticJsonDocument<2048> d;
-    d["v"] = 1;
-    d["h"] = c.mqtt_server;
-    d["p"] = c.mqtt_port;
-    d["tls"] = c.mqtt_use_tls;
-    d["u"] = c.mqtt_username;
-    d["pw"] = c.mqtt_password;
-    d["d"] = c.mqtt_client_id;
-    d["t"] = "deye";
-    // CA certificate for TLS (if TLS enabled and CA is configured)
-    if (c.mqtt_use_tls && c.mqtt_ca_cert.length() > 0) {
-      d["ca"] = c.mqtt_ca_cert;
-    }
-    // Bridge config
-    d["bridge_enabled"] = c.mqtt_bridge_enabled;
-    d["bridge_device_id"] = c.mqtt_bridge_device_id.length() > 0 ? c.mqtt_bridge_device_id : c.mqtt_client_id;
-    String json; serializeJson(d, json);
-    server.sendHeader("Cache-Control", "no-store, private");
-    server.send(200, "application/json", json);
-  });
-  server.on("/cloud/save", HTTP_POST, [this]() {
-    if (!configMode && !captivePortalActive && !authenticate()) {
-      server.requestAuthentication(BASIC_AUTH, "Deye Hub"); return;
-    }
-    Config next = config.get();
-    String host = server.arg("mqtt_server"); host.trim();
-    String clientId = server.arg("mqtt_client_id"); clientId.trim();
-    const long port = server.arg("mqtt_port").toInt();
-    if (host.isEmpty() || clientId.isEmpty() || port < 1 || port > 65535) {
-      server.send(400, "text/plain; charset=utf-8", "Укажите адрес брокера, Client ID и корректный порт 1..65535."); return;
-    }
-    next.mqtt_server = host;
-    next.mqtt_port = (uint16_t)port;
-    next.mqtt_use_tls = server.arg("mqtt_use_tls") == "1";
-    next.mqtt_client_id = clientId;
-    next.mqtt_username = server.arg("mqtt_username");
-    if (server.hasArg("clear_password")) next.mqtt_password = "";
-    else if (server.hasArg("mqtt_password") && !server.arg("mqtt_password").isEmpty()) next.mqtt_password = server.arg("mqtt_password");
-    next.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
-    next.mqtt_bridge_enabled = server.arg("mqtt_bridge_enabled") == "1";
-    next.mqtt_bridge_device_id = server.arg("mqtt_bridge_device_id");
-    next.mqtt_ca_cert = server.arg("ca_pem");
-
-    String pem = server.arg("ca_pem");
-    pem.trim();
-    const bool hadOldCa = LittleFS.exists("/certs/ca.crt");
-    String oldCa;
-    if (hadOldCa) {
-      File oldFile = LittleFS.open("/certs/ca.crt", "r");
-      if (oldFile) { oldCa = oldFile.readString(); oldFile.close(); }
-      if (oldCa.isEmpty()) { server.send(500, "text/plain; charset=utf-8", "Не удалось прочитать текущий CA-сертификат."); return; }
-    }
-    const bool clearCa = server.hasArg("clear_ca");
-    if (!clearCa && !pem.isEmpty() &&
-        (!pem.startsWith("-----BEGIN CERTIFICATE-----") || pem.indexOf("-----END CERTIFICATE-----") < 0)) {
-      server.send(400, "text/plain; charset=utf-8", "CA-сертификат должен быть в PEM-формате BEGIN/END CERTIFICATE."); return;
-    }
-    const bool caWillExist = clearCa ? false : (!pem.isEmpty() || hadOldCa);
-    if (next.mqtt_use_tls && !next.mqtt_allow_insecure && !caWillExist) {
-      server.send(400, "text/plain; charset=utf-8", "Для TLS нужен CA-сертификат EMQX. Вставьте PEM или включите небезопасный режим только для диагностики."); return;
-    }
-    auto restoreCa = [&]() {
-      if (hadOldCa) {
-        if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
-        File restore = LittleFS.open("/certs/ca.crt", "w");
-        if (restore) { restore.print(oldCa); restore.close(); }
-      } else {
-        LittleFS.remove("/certs/ca.crt");
-      }
-    };
-    bool caChanged = false;
-    if (clearCa) {
-      LittleFS.remove("/certs/ca.crt");
-      caChanged = true;
-    } else if (!pem.isEmpty()) {
-      if (!LittleFS.exists("/certs")) LittleFS.mkdir("/certs");
-      File ca = LittleFS.open("/certs/ca.crt", "w");
-      if (!ca) { server.send(500, "text/plain; charset=utf-8", "Не удалось открыть файл сертификата."); return; }
-      size_t written = ca.print(pem);
-      ca.close();
-      if (written != pem.length()) {
-        restoreCa();
-        server.send(500, "text/plain; charset=utf-8", "Не удалось полностью сохранить CA-сертификат."); return;
-      }
-      caChanged = true;
-    }
-    if (!config.save(next)) {
-      if (caChanged) restoreCa();
-      server.send(400, "text/plain; charset=utf-8", "Не удалось сохранить конфигурацию. CA-сертификат восстановлен, остальные настройки не применены."); return;
-    }
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(200, "application/json; charset=utf-8", R"JSON({"ok":true,"restarting":true})JSON");
-    server.client().flush();
-    delay(1200);
-    ESP.restart();
-  });
-
   server.on("/save", HTTP_POST, [this]() { handleSave(); });
   server.on("/finish", HTTP_POST, [this]() {
     server.send(200, "text/html; charset=utf-8", "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#080d18'><body style='margin:0;padding:32px;background:#080d18;color:#edf3ff;font:16px system-ui'><main style='max-width:640px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'><h2>Перезагрузка</h2><p>Подключитесь к Wi-Fi и откройте устройство по IP-адресу.</p></main></body></html>");
@@ -396,7 +237,6 @@ void WebServerManager::begin(bool provisioningMode) {
   server.on("/api/probe", HTTP_GET, [this]() { handleApiProbe(); });
   server.on("/api/ble/discover", HTTP_GET, [this]() { handleApiBleDiscover(); });
   server.on("/api/ble/scan", HTTP_GET, [this]() { handleApiBleScan(); });
-  server.on("/api/rotate_token", HTTP_POST, [this]() { handleApiRotateToken(); });
   server.on("/api/live", HTTP_GET, [this]() { handleApiLive(); });
   server.on("/api/force-read", HTTP_POST, [this]() { handleApiForceRead(); });
   server.on("/api/writes", HTTP_GET, [this]() { handleApiWrites(); });
@@ -443,7 +283,7 @@ void WebServerManager::stop() {
 
 void WebServerManager::handleRoot() {
   // Keep first-boot provisioning intact. The authenticated LAN root is the
-  // modern portal; configuration and cloud credentials stay behind auth.
+  // modern portal; configuration stays behind auth.
   if (configMode || captivePortalActive) {
     server.send(200, "text/html; charset=utf-8", renderConfigPage());
     return;
@@ -503,7 +343,7 @@ code{background:#09111e;padding:2px 5px;border-radius:4px}
     html += R"HTML(">
 <button type="submit">Сохранить и подключить</button>
 </form>
-<div class="small">После успешного подключения к Wi‑Fi точка доступа <code>DeyeHub-XXXXXX</code> больше не нужна. Дальнейшая настройка (инвертор/MQTT) выполняется с компьютера по IP адресу устройства.</div>
+<div class="small">После успешного подключения к Wi‑Fi точка доступа <code>DeyeHub-XXXXXX</code> больше не нужна. Дальнейшая настройка (инвертор) выполняется с компьютера по IP адресу устройства.</div>
 </div>
 <script>
 async function scan(){
@@ -539,7 +379,7 @@ void WebServerManager::handleSave() {
   }
 
   Config newCfg = config.get();
-  const bool wifiOnly = server.hasArg("wifi_ssid") && !server.hasArg("full_config") && !server.hasArg("mqtt_server");
+  const bool wifiOnly = server.hasArg("wifi_ssid") && !server.hasArg("full_config");
 
   // arg() возвращает String по значению: копируем в переменную, c_str() временного объекта не берём
   String snArg = server.arg("inverter_sn");
@@ -611,30 +451,10 @@ void WebServerManager::handleSave() {
       if (ps == 0 || ps == 1 || ps == 10) newCfg.power_scale = (uint8_t)ps;
     }
 
-    if (server.hasArg("mqtt_server")) newCfg.mqtt_server = server.arg("mqtt_server");
-    if (server.hasArg("mqtt_port")) newCfg.mqtt_port = server.arg("mqtt_port").toInt();
-    if (server.hasArg("mqtt_use_tls")) newCfg.mqtt_use_tls = server.arg("mqtt_use_tls").toInt();
-    if (server.hasArg("mqtt_client_id")) {
-      String idArg = server.arg("mqtt_client_id");
+    if (server.hasArg("device_id")) {
+      String idArg = server.arg("device_id");
       idArg.trim();
-      // Пустое поле = сгенерировать заново из MAC-адреса
-      newCfg.mqtt_client_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
-    }
-    if (server.hasArg("mqtt_username")) newCfg.mqtt_username = server.arg("mqtt_username");
-    if (server.hasArg("mqtt_password")) newCfg.mqtt_password = server.arg("mqtt_password");
-    if (server.hasArg("ingest_url")) {
-      newCfg.ingest_url = server.arg("ingest_url");
-      newCfg.ingest_url.trim();
-    }
-    if (server.hasArg("ingest_token")) {
-      newCfg.ingest_token = server.arg("ingest_token");
-      newCfg.ingest_token.trim();
-    }
-    if (!newCfg.ingest_url.isEmpty() &&
-        !newCfg.ingest_url.startsWith("http://") &&
-        !newCfg.ingest_url.startsWith("https://")) {
-      server.send(400, "text/plain; charset=utf-8", "HTTP-приём: адрес должен начинаться с http:// или https://");
-      return;
+      newCfg.device_id = idArg.isEmpty() ? config.generateDeviceId() : idArg;
     }
     if (server.hasArg("ota_manifest_url")) {
       newCfg.ota_manifest_url = server.arg("ota_manifest_url");
@@ -673,21 +493,6 @@ void WebServerManager::handleSave() {
     }
     if (server.hasArg("web_username")) newCfg.web_username = server.arg("web_username");
     if (server.hasArg("web_password")) newCfg.web_password = server.arg("web_password");
-    if (server.hasArg("link_secret")) {
-      newCfg.link_secret = server.arg("link_secret");
-      newCfg.link_secret.trim();
-      if (newCfg.link_secret.length() > 64) {
-        server.send(400, "text/plain; charset=utf-8", "Секрет подписи: не больше 64 символов");
-        return;
-      }
-    }
-    if (!server.hasArg("full_config")) newCfg.link_require_sig = server.hasArg("link_require_sig");
-    if (!server.hasArg("full_config")) newCfg.mqtt_allow_insecure = server.hasArg("mqtt_allow_insecure");
-    if (newCfg.link_require_sig && newCfg.link_secret.isEmpty()) {
-      server.send(400, "text/plain; charset=utf-8", "Подпись включена, но секрет пуст: команды будут отклонены");
-      return;
-    }
-
     // Проверка по ИТОГОВЫМ значениям. SN может быть 0: прошивка возьмёт его
     // из ответа логгера (или из автопоиска), IP обязателен.
     if (newCfg.transport_mode == TRANSPORT_WIFI_SOLARMAN && newCfg.inverter_ip.isEmpty()) {
@@ -802,7 +607,7 @@ void WebServerManager::handleApiConfig() {
   d["poll_interval_sec"] = c.poll_interval_sec;
   d["transport_timeout_ms"] = c.transport_timeout_ms;
   d["poll_cold_every"] = c.poll_cold_every;
-  d["ingest_url"] = c.ingest_url;
+  d["device_id"] = c.device_id;
   d["ota_manifest_url"] = c.ota_manifest_url;
   d["static_ip"] = c.static_ip;
   d["gateway"] = c.gateway;
@@ -881,13 +686,13 @@ void WebServerManager::handleStatus() {
   RuntimeStats::Snapshot st = RuntimeStats::get();
   const esp_partition_t* running = esp_ota_get_running_partition();
 
-  doc["device_id"] = config.getMqttClientId();
+  doc["device_id"] = config.getDeviceId();
   doc["fw_version"] = DEYE_HUB_VERSION;
   doc["build_sha"] = DEYE_BUILD_SHA;
   doc["free_sketch_kb"] = ESP.getFreeSketchSpace() / 1024;
   doc["wifi_connected"] = WiFi.isConnected();
   doc["ip"] = WiFi.localIP().toString();
-  doc["hostname"] = config.getHostname().isEmpty() ? config.getMqttClientId() : config.getHostname();
+  doc["hostname"] = config.getHostname().isEmpty() ? config.getDeviceId() : config.getHostname();
   doc["rssi"] = WiFi.RSSI();
   doc["transport"] = (TransportMode)config.getTransportMode();
   doc["transport_name"] = st.transportName;
@@ -988,13 +793,6 @@ void WebServerManager::handleStatus() {
   disc["ip"] = st.discoveryIp;
   disc["sn"] = st.discoverySn;
   disc["error"] = st.discoveryError;
-
-  JsonObject ing = doc.createNestedObject("ingest");
-  ing["enabled"] = !config.getIngestUrl().isEmpty();
-  ing["sent"] = st.ingestSent;
-  ing["failed"] = st.ingestFailed;
-  ing["spool"] = st.ingestSpool;
-  ing["error"] = st.ingestError;
 
   String output;
   serializeJsonPretty(doc, output);
@@ -1140,7 +938,7 @@ void WebServerManager::handleApiLive() {
   uint32_t age = TelemetryCache::ageMs();
 
   String out;
-  out.reserve(cached.length() + 1600);
+  out.reserve(cached.length() + 4800);
   out += "{\"age_ms\":";
   out += (age == UINT32_MAX) ? String(-1) : String((long)age);
   out += ",\"stale\":";
@@ -1230,33 +1028,6 @@ void WebServerManager::handleApiWrite() {
   String out;
   serializeJson(doc, out);
   server.send(202, "application/json", out);
-}
-
-void WebServerManager::handleApiRotateToken() {
-  if (!authenticate()) {
-    server.requestAuthentication(BASIC_AUTH, "Deye Hub");
-    return;
-  }
-
-  char token[33];
-  snprintf(token, sizeof(token), "%08lX%08lX%08lX%08lX",
-           (unsigned long)esp_random(), (unsigned long)esp_random(),
-           (unsigned long)esp_random(), (unsigned long)esp_random());
-
-  Config c = config.get();
-  c.ingest_token = token;
-  if (!config.save(c)) {
-    server.send(500, "application/json", "{\"error\":\"config save failed\"}");
-    return;
-  }
-
-  StaticJsonDocument<128> doc;
-  doc["token"] = token;
-  doc["note"] = "обновите токен на сервере: старый перестанет приниматься после перезагрузки";
-  String out;
-  serializeJson(doc, out);
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", out);
 }
 
 void WebServerManager::handleOtaStatus() {
@@ -1572,7 +1343,7 @@ void WebServerManager::handleNotFound() {
       "<!doctype html><html lang='ru'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='theme-color' content='#080d18'>"
       "<body style='margin:0;padding:28px;background:#080d18;color:#edf3ff;font:15px system-ui'><main style='max-width:760px;margin:auto;background:#111a2b;border:1px solid #263650;border-radius:16px;padding:24px'>"
       "<h2>Страница не найдена</h2><p style='color:#91a2bd'>Запрошенный адрес отсутствует. Перейдите в нужный раздел Deye Hub.</p>"
-      "<nav style='display:flex;gap:12px;flex-wrap:wrap'><a style='color:#f5b942' href='/'>Обзор</a><a style='color:#f5b942' href='/#wifi'>Wi-Fi</a><a style='color:#f5b942' href='/#cloud'>Облако</a><a style='color:#f5b942' href='/#firmware'>Прошивка</a><a style='color:#f5b942' href='/#security'>Безопасность</a><a style='color:#f5b942' href='/#diagnostics'>Диагностика</a></nav></main></body></html>");
+      "<nav style='display:flex;gap:12px;flex-wrap:wrap'><a style='color:#f5b942' href='/'>Обзор</a><a style='color:#f5b942' href='/#wifi'>Wi-Fi</a><a style='color:#f5b942' href='/#firmware'>Прошивка</a><a style='color:#f5b942' href='/#security'>Безопасность</a><a style='color:#f5b942' href='/#diagnostics'>Диагностика</a></nav></main></body></html>");
   }
 }
 

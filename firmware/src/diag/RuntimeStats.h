@@ -17,7 +17,6 @@ void noteDiscovery(bool found, const String& ip, uint32_t sn, const String& erro
 // Serial the Solarman transport actually puts in the V5 header (0 = none yet).
 void noteTransportSerial(uint32_t sn);
 
-void noteIngest(uint32_t sent, uint32_t failed, uint16_t spool, const char* lastError);
 
 void noteWake(bool fromDeepSleep);
 void noteOtaState(const char* state);
@@ -47,10 +46,6 @@ struct Snapshot {
   char discoveryIp[20];
   uint32_t discoverySn;
   char discoveryError[48];
-  uint32_t ingestSent;
-  uint32_t ingestFailed;
-  uint16_t ingestSpool;
-  char ingestError[48];
   char otaState[24];
   char rebootReason[48];
   // Wi-Fi metrics

@@ -1,5 +1,6 @@
 #include "LiveFields.h"
 #include <ArduinoJson.h>
+#include <math.h>
 
 namespace {
 
@@ -36,15 +37,31 @@ void putText(JsonObject& out, const char* key, JsonVariantConst src) {
   out[key] = src.as<const char*>();
 }
 
+// Derive a current from power and voltage when no dedicated CT current
+// register is available. Returns null when either input is missing/zero.
+void putDerivedCurrent(JsonObject& out, const char* key,
+                       JsonVariantConst powerW, JsonVariantConst voltageV) {
+  if (powerW.isNull() || voltageV.isNull()) {
+    out[key] = nullptr;
+    return;
+  }
+  const float v = voltageV.as<float>();
+  if (!isfinite(v) || fabsf(v) < 1.0f) {
+    out[key] = nullptr;
+    return;
+  }
+  out[key] = powerW.as<float>() / v;
+}
+
 }  // namespace
 
 String buildLiveFields(const String& telemetryJson) {
-  DynamicJsonDocument doc(3072);
+  DynamicJsonDocument doc(4096);
   if (telemetryJson.isEmpty() || deserializeJson(doc, telemetryJson)) return String("null");
 
   const JsonVariantConst root = doc.as<JsonVariantConst>();
 
-  DynamicJsonDocument outDoc(2048);
+  DynamicJsonDocument outDoc(6144);
   JsonObject out = outDoc.to<JsonObject>();
 
   // PV power is the sum of the channels present in this snapshot. A channel
@@ -64,6 +81,7 @@ String buildLiveFields(const String& telemetryJson) {
     out["pv_power"] = nullptr;
   }
 
+  // ---- PV (legacy names kept for the board web UI, canonical aliases for the app) ----
   put(out, "pv_energy_today", root["pv"]["today_kwh"]);
   put(out, "pv_energy_total", root["pv"]["total_kwh"]);
   put(out, "pv1_voltage", root["pv"]["pv1_v"]);
@@ -75,15 +93,36 @@ String buildLiveFields(const String& telemetryJson) {
   put(out, "pv3_voltage", root["pv"]["pv3_v"]);
   put(out, "pv3_current", root["pv"]["pv3_a"]);
   put(out, "pv3_power", root["pv"]["pv3_w"]);
+  put(out, "today_production", root["pv"]["today_kwh"]);
+  put(out, "total_production", root["pv"]["total_kwh"]);
 
+  // ---- Grid ----
   put(out, "grid_power", root["grid"]["power_w"]);
   put(out, "grid_voltage", root["grid"]["voltage_v"]);
   put(out, "grid_frequency", root["grid"]["freq_hz"]);
   putEither(out, "grid_energy_today", root["grid"]["import_today_kwh"],
             root["grid"]["today_import_kwh"]);
+  put(out, "grid_energy_export_today", root["grid"]["export_today_kwh"]);
+  put(out, "grid_energy_import_total", root["grid"]["total_import_kwh"]);
+  put(out, "grid_energy_export_total", root["grid"]["total_export_kwh"]);
+  put(out, "grid_ct_power", root["grid"]["ct_power_w"]);
   putBool(out, "grid_connected", root["grid"]["relay"]);
-  out["grid_current"] = nullptr;  // not read: no confirmed CT current register
+  putDerivedCurrent(out, "grid_current", root["grid"]["power_w"], root["grid"]["voltage_v"]);
 
+  // Canonical aliases expected by the phone application's indicator tiles.
+  put(out, "today_energy_import", root["grid"]["import_today_kwh"]);
+  put(out, "today_energy_export", root["grid"]["export_today_kwh"]);
+  put(out, "total_energy_import", root["grid"]["total_import_kwh"]);
+  put(out, "total_energy_export", root["grid"]["total_export_kwh"]);
+  put(out, "external_power", root["grid"]["ct_power_w"]);
+  put(out, "grid_tie_power", root["grid"]["power_w"]);
+  if (!root["grid"]["relay"].isNull()) {
+    out["grid_binary"] = root["grid"]["relay"].as<bool>();
+  } else {
+    out["grid_binary"] = nullptr;
+  }
+
+  // ---- Battery ----
   put(out, "battery_power", root["battery"]["power_w"]);
   put(out, "battery_soc", root["battery"]["soc"]);
   put(out, "battery_voltage", root["battery"]["voltage_v"]);
@@ -91,19 +130,45 @@ String buildLiveFields(const String& telemetryJson) {
   putEither(out, "battery_temperature", root["battery"]["temperature_c"],
             root["battery"]["temp_c"]);
   putText(out, "battery_state", root["battery"]["status"]);
+  put(out, "battery_status_raw", root["battery"]["status_raw"]);
+  putEither(out, "battery_charge_today", root["battery"]["charge_today_kwh"], root["battery"]["today_charge_kwh"]);
+  putEither(out, "battery_discharge_today", root["battery"]["discharge_today_kwh"], root["battery"]["today_discharge_kwh"]);
+  putEither(out, "battery_charge_total", root["battery"]["charge_total_kwh"], root["battery"]["total_charge_kwh"]);
+  putEither(out, "battery_discharge_total", root["battery"]["discharge_total_kwh"], root["battery"]["total_discharge_kwh"]);
+  put(out, "battery", root["battery"]["soc"]);
+  put(out, "battery_temperature_c", root["battery"]["temperature_c"]);
 
+  // ---- Load / generator ----
   put(out, "load_power", root["load"]["power_w"]);
   put(out, "load_voltage", root["load"]["voltage_v"]);
   put(out, "load_energy_today", root["load"]["today_kwh"]);
-  out["load_current"] = nullptr;  // not read
-
+  put(out, "load_energy_total", root["load"]["total_kwh"]);
+  put(out, "load_inverter_power", root["load"]["inverter_w"]);
+  putDerivedCurrent(out, "load_current", root["load"]["power_w"], root["load"]["voltage_v"]);
   put(out, "generator_power", root["load"]["gen_w"]);
-  out["generator_voltage"] = nullptr;         // not read
+  out["generator_voltage"] = nullptr;         // not read: no confirmed register
   out["generator_current"] = nullptr;         // not read
   out["generator_energy_today"] = nullptr;    // not read
 
+  put(out, "today_load_consumption", root["load"]["today_kwh"]);
+  put(out, "total_load_consumption", root["load"]["total_kwh"]);
+  put(out, "internal_power", root["load"]["inverter_w"]);
+
+  // ---- Temperatures, alarms, state ----
+  put(out, "ac_temperature", root["temp"]["ac_c"]);
+  put(out, "dc_temperature", root["temp"]["dc_c"]);
+  put(out, "temperature", root["temp"]["ac_c"]);
+  putText(out, "alarm", root["alarm"]);
+  putText(out, "fault", root["fault"]);
+  putText(out, "device_alarm", root["alarm"]);
+  putText(out, "device_fault", root["fault"]);
+  put(out, "state_code", root["state_code"]);
   putText(out, "inverter_status", root["state"]);
+  putText(out, "device_state", root["state"]);
   putText(out, "serial_number", root["serial"]);
+  putText(out, "device_serial_number", root["serial"]);
+  put(out, "coarse_scale", root["coarse_scale"]);
+  putText(out, "scale_confidence", root["scale_confidence"]);
 
   String json;
   serializeJson(out, json);

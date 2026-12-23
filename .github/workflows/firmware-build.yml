@@ -83,7 +83,7 @@ jobs:
           assert "CONTROL_HTML" not in web + header
           assert "handleConfig()" not in web + header
           assert 'href="/config"' not in portal
-          assert "/api/log" in portal and "/api/cloud/qr-config" in portal and "/save?format=json" in portal
+          assert "/api/log" in portal and "/save?format=json" in portal
           assert "4. Система" in portal and "startDemo" not in portal
           assert 'd["wifi_password"]' not in web
           assert "Deye Hub Wi-Fi Setup" in web
@@ -91,15 +91,15 @@ jobs:
           assert "CLOUD_HTML" not in web + header
           assert "document.open" not in web + portal and "document.write" not in web + portal
           assert 'server.on("/ota", HTTP_POST' in web and 'server.on("/update", HTTP_POST' in web
-          assert 'server.on("/api/cloud/config", HTTP_GET' in web
+          assert 'server.on("/api/live", HTTP_GET' in web
           assert 'server.on("/api/security/unlock", HTTP_POST' in web
           assert 'server.on("/api/system", HTTP_GET' in web
-          assert 'd["mqtt_password"]' not in web[web.index('server.on("/api/cloud/config"'):web.index('server.on("/api/cloud/status"')]
+          assert '/api/cloud/' not in web and '/qrcode.js' not in web
           assert 'name="read_only"' not in portal
           ids = re.findall(r'\bid="([^"]+)"', portal)
           assert len(ids) == len(set(ids)), "Duplicate Portal element IDs"
           tabs = set(re.findall(r'id="tab-([^"]+)"', portal))
-          assert {"link-search", "link-deye", "link-registers", "net-wifi", "net-ap", "net-mqtt", "sys-log", "sys-qr", "sys-service"} <= tabs, "Constructor submenu pages missing"
+          assert {"link-search", "link-deye", "link-registers", "net-wifi", "net-ap", "sys-log", "sys-service"} <= tabs, "Constructor submenu pages missing"
           targets = set(re.findall(r"switchTab\('([^']+)'", portal))
           assert targets and targets <= tabs, "Navigation target without a Portal page"
           refs = set(re.findall(r"\$\('([^']+)'\)", portal))

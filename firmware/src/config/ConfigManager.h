@@ -45,28 +45,8 @@ struct Config {
   // Local hardware-independent lock: blocks writes even if read_only is off
   bool local_lock = false;
 
-  // MQTT / Server
-  String mqtt_server;                    // host or IP
-  uint16_t mqtt_port = 8883;             // 8883 (TLS) or 1883 (plain)
-  bool mqtt_use_tls = true;              // verify server certificate
-  String mqtt_client_id;                 // unique device ID (device_id)
-  String mqtt_username;                  // username / client_id
-  String mqtt_password;                  // password or API key
-  String mqtt_ca_cert;                   // CA certificate for TLS (PEM format)
-
-  // MQTT Bridge: dual-topic publishing (deye/... + deyehub/v1/...)
-  bool mqtt_bridge_enabled = true;       // publish to both old and new topics
-  String mqtt_bridge_device_id;          // override for deyehub/v1/... deviceId; empty = use mqtt_client_id
-
-  // Signed MQTT commands: HMAC-SHA256 over the canonical text (see src/link).
-  String link_secret;                    // shared secret, empty = unsigned mode
-  bool link_require_sig = false;         // refuse unsigned commands
-  bool mqtt_allow_insecure = false;      // TLS without a certificate check
-  bool remote_write_enabled = false;     // allow inverter writes via MQTT (default off)
-
-  // HTTP(S) ingest (alternative to MQTT); empty URL = disabled
-  String ingest_url;                     // e.g. https://host/api/v1/ingest
-  String ingest_token;                   // device token, sent as Bearer
+  // Device identity (NVS key "mqtt_client_id" kept for config compatibility)
+  String device_id;
 
   // Self-update: JSON manifest checked every 6 hours; empty = no pull OTA
   String ota_manifest_url;               // e.g. https://host/api/v1/ota/manifest
@@ -152,22 +132,12 @@ public:
   String getBleMac() const { return config["ble_mac"] | ""; }
   String getBleName() const { return config["ble_name"] | "AP_"; }
 
-  String getMqttServer() const { return config["mqtt_server"] | ""; }
-  uint16_t getMqttPort() const { return config["mqtt_port"] | 1883; }
-  bool getMqttUseTls() const { return config["mqtt_use_tls"] | false; }
-  String getMqttClientId() const { return config["mqtt_client_id"] | ""; }
-  String getMqttUsername() const { return config["mqtt_username"] | ""; }
-  String getMqttPassword() const { return config["mqtt_password"] | ""; }
-  bool getMqttBridgeEnabled() const { return config["mqtt_bridge_enabled"] | true; }
-  String getMqttBridgeDeviceId() const { return config["mqtt_bridge_device_id"] | ""; }
-  String getIngestUrl() const { return config["ingest_url"] | ""; }
+  String getDeviceId() const {
+    JsonVariantConst v = config["device_id"];
+    if (!v.isNull()) return v.as<String>();
+    return config["mqtt_client_id"] | "";
+  }
   String getOtaManifestUrl() const { return config["ota_manifest_url"] | ""; }
-  String getLinkSecret() const { return config["link_secret"] | ""; }
-  bool getLinkRequireSig() const { return config["link_require_sig"] | false; }
-  bool getMqttAllowInsecure() const { return config["mqtt_allow_insecure"] | false; }
-  bool getRemoteWriteEnabled() const { return config["remote_write_enabled"] | false; }
-  String getIngestToken() const { return config["ingest_token"] | ""; }
-  String getMqttCaCert() const { return config["mqtt_ca_cert"] | ""; }
 
   uint16_t getPollIntervalSec() const { return config["poll_interval_sec"] | DEYE_POLL_INTERVAL_DEFAULT; }
   uint16_t getTransportTimeoutMs() const { return config["transport_timeout_ms"] | DEYE_DEFAULT_TRANSPORT_TIMEOUT_MS; }
