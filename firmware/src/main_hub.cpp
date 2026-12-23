@@ -33,6 +33,10 @@
 
 #include "config/ConfigManager.h"
 #include "transport/TransportManager.h"
+#include "diag/RegisterScanner.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+SemaphoreHandle_t transportMutex = nullptr;
 #include "protocol/DeyeProtocol.h"
 #include "network/NetworkManager.h"
 #include "link/LinkAuth.h"
@@ -483,8 +487,59 @@ static void handleLiveJson() {
   const bool has = liveUpdatedMs != 0 && !liveTelemetryJson.isEmpty();
   const long ageMs = has ? (long)(millis() - liveUpdatedMs) : -1L;
 
+  // Auto-start extended register scan (background) when stale/never done.
+  IModbusTransport* trHub = transport.getTransport();
+  const auto& rsHub = registerScanner.getState();
+  const uint32_t nowHub = millis();
+  if (!rsHub.running && trHub && trHub->isConnected() &&
+      (rsHub.lastFinishedMs == 0 || nowHub - rsHub.lastFinishedMs > 300000UL)) {
+    registerScanner.begin(trHub);
+    registerScanner.start();
+  }
+
+  // Build cached registers JSON.
+  String regsJson = "null";
+  if (rsHub.results && rsHub.currentIndex > 0) {
+    String buf;
+    buf.reserve(rsHub.currentIndex * 96);
+    buf += "[";
+    bool firstReg = true;
+    for (size_t i = 0; i < rsHub.currentIndex; i++) {
+      const auto& r = rsHub.results[i];
+      if (!firstReg) buf += ",";
+      firstReg = false;
+      buf += "{\"addr\":";
+      buf += r.addr;
+      buf += ",\"name\":\"";
+      buf += (r.name ? r.name : "");
+      buf += "\",\"success\":";
+      buf += (r.success ? "true" : "false");
+      if (r.success) {
+        buf += ",\"raw\":";
+        buf += r.rawValue[0];
+        if (r.count > 1) {
+          buf += ",\"raw_values\":[";
+          for (uint8_t j = 0; j < r.count; j++) {
+            if (j) buf += ",";
+            buf += r.rawValue[j];
+          }
+          buf += "]";
+        }
+        if (!isnan(r.scaledValue)) { buf += ",\"scaled\":"; buf += r.scaledValue; }
+        if (!isnan(r.calculatedValue)) { buf += ",\"calculated\":"; buf += r.calculatedValue; }
+        if (r.unit && r.unit[0]) { buf += ",\"unit\":\""; buf += r.unit; buf += "\""; }
+      } else if (!r.error.isEmpty()) {
+        buf += ",\"error\":\""; buf += r.error; buf += "\"";
+      }
+      if (r.category && r.category[0]) { buf += ",\"category\":\""; buf += r.category; buf += "\""; }
+      buf += "}";
+    }
+    buf += "]";
+    regsJson = buf;
+  }
+
   String out;
-  out.reserve(liveFieldsJson.length() + liveTelemetryJson.length() + 160);
+  out.reserve(liveFieldsJson.length() + liveTelemetryJson.length() + regsJson.length() + 160);
   out += "{\"age_ms\":";
   out += ageMs;
   out += ",\"stale\":";
@@ -493,6 +548,10 @@ static void handleLiveJson() {
   out += has ? liveTelemetryJson : String("null");
   out += ",\"fields\":";
   out += liveFieldsJson;
+  out += ",\"registers\":";
+  out += regsJson;
+  out += ",\"registers_age_ms\":";
+  out += (rsHub.lastFinishedMs ? (long)(nowHub - rsHub.lastFinishedMs) : -1);
   out += "}";
 
   setupServer.sendHeader("Cache-Control", "no-store");
@@ -542,6 +601,7 @@ static void startServices() {
   if (!deye) deye = new DeyeProtocol(transport.getTransport());
   deye->setTransport(transport.getTransport());
   deye->setRegisterProfile(cfg.inverter_profile);
+  registerScanner.begin(transport.getTransport());
 
   // GyverHUB keeps the strings, so they must outlive this function.
   static char hubNet[32];
@@ -631,6 +691,9 @@ void loop() {
 
   network.loop();
 
+  // Background extended register scan (non-blocking, cooperative).
+  registerScanner.loop();
+
   // Transport is created only after WiFi is up; retry it here if it failed.
   if (!transport.getTransport()) {
     static uint32_t lastInit = 0;
@@ -638,6 +701,7 @@ void loop() {
       lastInit = millis();
       if (transport.initialize() && transport.getTransport()) {
         deye->setTransport(transport.getTransport());
+        registerScanner.begin(transport.getTransport());
         pendingPoll = true;
       }
     }

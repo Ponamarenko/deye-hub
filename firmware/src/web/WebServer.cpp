@@ -1090,6 +1090,63 @@ void WebServerManager::handleApiLive() {
   // stay null: a card field never becomes a made-up zero.
   out += ",\"fields\":";
   out += buildLiveFields(cached);
+
+  // Auto-start extended register scan (background) when stale/never done.
+  extern RegisterScanner registerScanner;
+  extern IModbusTransport* getCurrentTransport();
+  IModbusTransport* trLive = getCurrentTransport();
+  const auto& rsLive = registerScanner.getState();
+  const uint32_t nowLive = millis();
+  if (!rsLive.running && trLive && trLive->isConnected() &&
+      (rsLive.lastFinishedMs == 0 || nowLive - rsLive.lastFinishedMs > 300000UL)) {
+    registerScanner.begin(trLive);
+    registerScanner.start();
+  }
+
+  // Publish cached extended register scan results (null until first scan done).
+  String regsJson = "null";
+  if (rsLive.results && rsLive.currentIndex > 0) {
+    String buf;
+    buf.reserve(rsLive.currentIndex * 96);
+    buf += "[";
+    bool firstReg = true;
+    for (size_t i = 0; i < rsLive.currentIndex; i++) {
+      const auto& r = rsLive.results[i];
+      if (!firstReg) buf += ",";
+      firstReg = false;
+      buf += "{\"addr\":";
+      buf += r.addr;
+      buf += ",\"name\":\"";
+      buf += (r.name ? r.name : "");
+      buf += "\",\"success\":";
+      buf += (r.success ? "true" : "false");
+      if (r.success) {
+        buf += ",\"raw\":";
+        buf += r.rawValue[0];
+        if (r.count > 1) {
+          buf += ",\"raw_values\":[";
+          for (uint8_t j = 0; j < r.count; j++) {
+            if (j) buf += ",";
+            buf += r.rawValue[j];
+          }
+          buf += "]";
+        }
+        if (!isnan(r.scaledValue)) { buf += ",\"scaled\":"; buf += r.scaledValue; }
+        if (!isnan(r.calculatedValue)) { buf += ",\"calculated\":"; buf += r.calculatedValue; }
+        if (r.unit && r.unit[0]) { buf += ",\"unit\":\""; buf += r.unit; buf += "\""; }
+      } else if (!r.error.isEmpty()) {
+        buf += ",\"error\":\""; buf += r.error; buf += "\"";
+      }
+      if (r.category && r.category[0]) { buf += ",\"category\":\""; buf += r.category; buf += "\""; }
+      buf += "}";
+    }
+    buf += "]";
+    regsJson = buf;
+  }
+  out += ",\"registers\":";
+  out += regsJson;
+  out += ",\"registers_age_ms\":";
+  out += (rsLive.lastFinishedMs ? (long)(nowLive - rsLive.lastFinishedMs) : -1);
   out += "}";
 
   server.sendHeader("Cache-Control", "no-store");

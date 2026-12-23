@@ -39,6 +39,7 @@ struct RegScanState {
   size_t verifyIndex = 0;
   size_t stableCount = 0;
   size_t unstableCount = 0;
+  uint32_t lastFinishedMs = 0;  // millis() when last scan finished (0 = never)
 };
 
 class RegisterScanner {
