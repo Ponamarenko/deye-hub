@@ -137,14 +137,14 @@ class Esp32Link(private val activity: MainActivity) {
             else -> 2
         })
         values.put("soc", values.opt("battery_soc") ?: JSONObject.NULL)
+        // Real /api/live fields.battery holds SOC (0..100). LCD gauge needs power.
+        values.put("battery", values.opt("battery_power"))
         fun alias(out: String, vararg keys: String) {
-            if (!values.isNull(out) && values.opt(out) != null) return
             for (k in keys) { val v = values.opt(k); if (v != null && !values.isNull(k)) { values.put(out, v); return } }
         }
         alias("pv", "pv_power")
         alias("grid", "grid_power")
         alias("load", "load_power")
-        alias("battery", "battery_power")
         alias("batteryVoltage", "battery_voltage")
         alias("gridVoltage", "grid_voltage")
 
