@@ -310,6 +310,20 @@ void RegisterScanner::loop() {
 
     const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
     RegScanResult& result = state.results[state.currentIndex];
+    if (reg.addr == 0x0050) {
+      // 0x0050 is write-only (deep sleep trigger). The logger does not answer
+      // a read: it burned the 6 s deadline and stalled the scan. Never read it.
+      result.addr = reg.addr;
+      result.name = reg.name;
+      result.category = reg.category;
+      result.timestamp = millis();
+      result.success = false;
+      result.skipped = true;
+      result.error = "skipped: write-only register, never read";
+      state.skippedCount++;
+      state.currentIndex++;
+      continue;
+    }
     if (!includeRegister(reg)) {
       result.addr = reg.addr;
       result.name = reg.name;

@@ -1,3 +1,12 @@
+## Firmware v1.7.2-firmware
+
+### Fixes
+- Register scanner skips the write-only register 0x0050 (`deep_sleep_DANGER`). The logger does not answer a read, so the read used the full 6 s deadline and stalled the scan about 9 s with `link_error: Poll cycle limit reached`.
+- The register stays in the list as skipped (`skipped: write-only register, never read`) and is never read or written.
+- Read-only: no inverter writes, no partition or flash-mode changes.
+
+---
+
 ## Firmware v1.7.1-firmware
 
 ### Fixes

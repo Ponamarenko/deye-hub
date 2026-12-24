@@ -1,4 +1,11 @@
-## Latest firmware work — 2026-12-24: v1.7.1-firmware (register scan fix)
+## Latest firmware work — 2026-12-24: v1.7.2-firmware (skip write-only 0x0050 in scan)
+
+- Field data from 1.7.1: scan works, 70 registers OK, LP3 skipped on 1P profile; only 0x0050 `deep_sleep_DANGER` failed with `link_error: Poll cycle limit reached` (logger does not answer a read of this write-only register; the read used the 6 s deadline plus 3 s backoff).
+- `RegisterScanner::loop()` now marks 0x0050 as skipped (`skipped: write-only register, never read`) without touching the bus.
+- `firmware/include/version.h`: bumped to `1.7.2`.
+- Read-only preserved. No partition table, flash mode or OTA changes.
+
+## Firmware work — 2026-12-24: v1.7.1-firmware (register scan fix)
 
 - Field log on 1.7.0: scan failed most registers with `Mutex timeout after 3 retries` (poller holds `transportMutex` for a whole cycle) and `Transport not connected` after a timeout closed the socket.
 - `RegisterScanner` now waits for `transportMutex` (20 s) and scans up to 8 registers per lock, 200 ms apart; each read has a 6 s `cycleDeadlineMs`.
