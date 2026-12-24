@@ -75,7 +75,7 @@
                 }
                 const dl = document.createElement('dl');
                 const fields = c.transport === 'ble' ? [['Bluetooth', t('{seconds} с', { seconds: 30 })]] : [['IP-адреса', c.host], ['Порт', c.port], ['Unit ID', c.unit]];
-                if (c.transport !== 'modbus-tcp' && c.transport !== 'ble')
+                if (c.transport !== 'esp32-http' && c.transport !== 'modbus-tcp' && c.transport !== 'ble')
                     fields.push(['SN логера', c.serial]);
                 fields.push(['SN інвертора', c.transport === 'ble' && (sample === null || sample === void 0 ? void 0 : sample.profile) === 'micro-2250-4' ? null : sample === null || sample === void 0 ? void 0 : sample.inverterSerial], ['Профіль інвертора', (sample === null || sample === void 0 ? void 0 : sample.profileLabel) ? t(sample.profileLabel) : c.profile === 'auto' ? t('Авто') : c.profile]);
                 const model = sample === null || sample === void 0 ? void 0 : sample.modelInfo;

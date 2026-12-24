@@ -164,13 +164,6 @@
     $('dhConnect').onclick = submit;
     $('dhClose').onclick = function () { dialog.close(); };
 
-    var main = document.createElement('button');
-    main.type = 'button';
-    main.id = 'dhOpenMain';
-    main.textContent = 'ESP32 HTTP';
-    main.onclick = open;
-    document.body.appendChild(main);
-
     var anchor = $('findInverter') || $('connectionForm');
     if (anchor && anchor.parentNode) {
       var entry = document.createElement('button');
