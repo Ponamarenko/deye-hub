@@ -1,1 +1,1 @@
-c3c3a5f618119841f21d7eb384a17ead3c8ee6aacdbf1dee8f76a58705f86b47  firmware.bin
+ebf763cf72866cf8c8389d8a0ab0d45e4972de1c0ee8bab4a4e1e6eef7ee3ae7 *firmware.bin
