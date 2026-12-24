@@ -1,21 +1,15 @@
-## Firmware v1.7.0-firmware
+## Firmware v1.7.1-firmware
 
-### Major changes
-- **`/api/live` now returns extended register scan results**:
-  - `registers`: array of scanned registers (`addr`, `name`, `success`, `raw`, `raw_values`, `scaled`, `calculated`, `unit`, `category`, `error`), `null` until the first scan finishes.
-  - `registers_age_ms`: age of the last finished scan in milliseconds, `-1` if no scan has finished yet.
-- `RegisterScanner` records `lastFinishedMs` when a scan finishes or stops on an unhealthy link (5 consecutive timeouts).
-- `handleApiLive()` starts a background register scan automatically when the transport is connected and the cached scan is missing or older than 5 minutes.
-- `RegisterScanner::scanRegister()` tolerates a null `transportMutex` (GyverHub build).
+### Fixes
+- **Register scan no longer breaks telemetry polling.** The scanner now waits for `transportMutex` instead of failing a register after 1.5 s (the poller holds the mutex for a whole telemetry cycle).
+- **A dead link is no longer counted as failed registers.** When the transport is not connected or drops mid-scan, the scanner waits for the poller to reconnect and retries the same register.
+- **No more stale transport pointer.** The scanner asks `getCurrentTransport()` for every read, so a reconnect or transport switch cannot leave it on an old object.
+- **Bounded register read.** Each read gets a 6 s deadline (the transport retries up to 5 times). A timeout stops the batch, the scanner backs off for 3 s and lets the poller reconnect.
+- **Requests are paced** (200 ms between registers, one batch of up to 8 registers per lock) so the logger keeps up and the poller is delayed only briefly.
+- `/api/live` auto-scan cache is now 30 minutes (was 5 minutes).
 - All values are read-only. No inverter writes, no partition-table or flash-mode changes.
 
 ### Build
-- Flash: **1,438,697 B** (75.7% of the 1,900,544 B app slot).
-- RAM: **1.8%** (149,744 B / 8 MB).
 - Build command: `pio run -e esp32-s3-supermini`.
-
-### Migration
-- No breaking changes. New fields in `/api/live` are additive.
-- Hardware validation of the auto-scan and `registers` payload is pending on the owner's board.
 
 See root `RELEASE_NOTES.md` for the full change history.

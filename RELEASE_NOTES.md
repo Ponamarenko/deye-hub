@@ -1,3 +1,14 @@
+## Firmware v1.7.1-firmware
+
+### Fixes
+- Register scan no longer breaks telemetry polling: the scanner waits for `transportMutex` instead of failing a register after 1.5 s.
+- A dead link is no longer counted as failed registers: the scanner waits for reconnect and retries the same register.
+- Scanner always uses `getCurrentTransport()` and gives every read a 6 s deadline; timeouts stop the batch and back off for 3 s.
+- Requests are paced (200 ms) in batches of up to 8 registers per lock; `/api/live` auto-scan cache raised to 30 minutes.
+- Read-only: no inverter writes, no partition or flash-mode changes.
+
+---
+
 ## Firmware v1.7.0-firmware
 
 ### Major changes

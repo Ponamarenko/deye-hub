@@ -147,8 +147,12 @@ const RegisterScanner::ExtReg RegisterScanner::EXTENDED_REGISTERS[] = {
 
 const size_t RegisterScanner::EXTENDED_COUNT = sizeof(EXTENDED_REGISTERS) / sizeof(EXTENDED_REGISTERS[0]);
 
+// Implemented in main.cpp. The scanner always asks for the current transport:
+// a cached pointer goes stale when the poller reconnects or switches transport.
+IModbusTransport* getCurrentTransport();
+
 void RegisterScanner::begin(IModbusTransport* t) {
-  transport = t;
+  (void)t;
 }
 
 void RegisterScanner::setScanModel(const String& model) {
@@ -185,6 +189,7 @@ bool RegisterScanner::start() {
   state.stableCount = 0;
   state.unstableCount = 0;
   state.skippedCount = 0;
+  state.pauseUntilMs = 0;
   state.currentIndex = 0;
   state.totalRegisters = EXTENDED_COUNT < 256 ? EXTENDED_COUNT : 256;
   state.successCount = 0;
@@ -205,6 +210,7 @@ void RegisterScanner::startVerify() {
   state.stopRequested = false;
   state.linkUnhealthy = false;
   state.consecutiveTimeouts = 0;
+  state.pauseUntilMs = 0;
   state.running = true;
   Serial.println("RegisterScanner: verify pass started");
   RuntimeStats::noteLog("RegisterScanner: verify pass started");
@@ -223,82 +229,138 @@ void RegisterScanner::loop() {
     return;
   }
   if (!state.results) { state.running = false; return; }
-  if (state.verifyPass) {
-    while (state.verifyIndex < state.totalRegisters &&
-           (!state.results[state.verifyIndex].success || state.results[state.verifyIndex].skipped)) state.verifyIndex++;
-    if (state.verifyIndex >= state.totalRegisters) {
+  // Give the link time to recover after an error before the next batch.
+  if (state.pauseUntilMs && (int32_t)(millis() - state.pauseUntilMs) < 0) return;
+  // A dead link is not a failed register: wait for the poller to reconnect.
+  IModbusTransport* tr = getCurrentTransport();
+  if (!tr || !tr->isConnected()) {
+    state.consecutiveTimeouts = 0;
+    state.pauseUntilMs = millis() + 1000;
+    return;
+  }
+  // The poller holds the mutex for a whole 10-20 s telemetry cycle. Wait for
+  // the mutex instead of failing registers. One lock covers a small batch so
+  // the poller is delayed only briefly and the scan still moves forward.
+  if (transportMutex) {
+    esp_task_wdt_reset();
+    if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(20000)) != pdTRUE) return;
+  }
+  bool linkLost = false;
+  for (int n = 0; n < 8 && state.running && !linkLost; n++) {
+    tr = getCurrentTransport();
+    if (!tr || !tr->isConnected()) { linkLost = true; break; }
+
+    if (state.verifyPass) {
+      while (state.verifyIndex < state.totalRegisters &&
+             (!state.results[state.verifyIndex].success || state.results[state.verifyIndex].skipped)) state.verifyIndex++;
+      if (state.verifyIndex >= state.totalRegisters) {
+        state.running = false;
+        state.lastFinishedMs = millis();
+        Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
+        RuntimeStats::noteLog("RegisterScanner: verify finished");
+        break;
+      }
+      const size_t idx = state.verifyIndex;
+      RegScanResult prev = state.results[idx];
+      RegScanResult tmp{};
+      scanRegister(EXTENDED_REGISTERS[idx], tmp);
+      if (!tmp.success && tmp.error == "Transport not connected") {
+        linkLost = true;  // retry this register on the next batch
+        break;
+      }
+      state.verifyIndex++;
+      if (!tmp.success) {
+        state.results[idx].unstable = true;
+        state.unstableCount++;
+        if (tmp.error.startsWith("timeout") || tmp.error.startsWith("link_error")) state.consecutiveTimeouts++;
+        else state.consecutiveTimeouts = 0;
+        if (state.consecutiveTimeouts >= 5) {
+          state.linkUnhealthy = true;
+          state.running = false;
+          state.lastFinishedMs = millis();
+          state.pauseUntilMs = millis() + 5000;
+          Serial.println("RegisterScanner: link_unhealthy in verify");
+          break;
+        }
+      } else {
+        state.consecutiveTimeouts = 0;
+        bool same = tmp.count == prev.count;
+        for (uint8_t j = 0; same && j < tmp.count; j++) if (tmp.rawValue[j] != prev.rawValue[j]) same = false;
+        const bool unstable = !same || prev.unstable;
+        state.results[idx] = tmp;
+        state.results[idx].unstable = unstable;
+        if (unstable) state.unstableCount++; else state.stableCount++;
+      }
+      vTaskDelay(pdMS_TO_TICKS(150));
+      continue;
+    }
+
+    if (state.currentIndex >= state.totalRegisters) {
+      if (state.verifyMode) {
+        state.verifyPass = true; state.verifyIndex = 0; state.stableCount = 0; state.unstableCount = 0;
+        Serial.println("RegisterScanner: main pass finished, starting verify pass");
+        break;
+      }
       state.running = false;
       state.lastFinishedMs = millis();
-      Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
-      RuntimeStats::noteLog("RegisterScanner: verify finished");
-      return;
+      Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
+      RuntimeStats::noteLog("RegisterScanner: finished");
+      break;
     }
-    const size_t idx = state.verifyIndex++;
-    RegScanResult prev = state.results[idx];
-    RegScanResult tmp{};
-    scanRegister(EXTENDED_REGISTERS[idx], tmp);
-    if (!tmp.success) {
-      state.results[idx].unstable = true;
-      state.unstableCount++;
-      if (tmp.error.startsWith("timeout") || tmp.error.startsWith("link_error")) state.consecutiveTimeouts++;
-      if (state.consecutiveTimeouts >= 5) { state.linkUnhealthy = true; state.running = false; state.lastFinishedMs = millis(); Serial.println("RegisterScanner: link_unhealthy in verify"); return; }
-    } else {
+
+    const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
+    RegScanResult& result = state.results[state.currentIndex];
+    if (!includeRegister(reg)) {
+      result.addr = reg.addr;
+      result.name = reg.name;
+      result.category = reg.category;
+      result.timestamp = millis();
+      result.success = false;
+      result.skipped = true;
+      result.error = "skipped: LP3 profile not selected";
+      state.skippedCount++;
+      state.currentIndex++;
+      continue;
+    }
+
+    scanRegister(reg, result);
+
+    if (!result.success && result.error == "Transport not connected") {
+      linkLost = true;  // retry this register on the next batch
+      break;
+    }
+
+    if (result.success) {
+      state.successCount++;
       state.consecutiveTimeouts = 0;
-      bool same = tmp.count == prev.count;
-      for (uint8_t j = 0; same && j < tmp.count; j++) if (tmp.rawValue[j] != prev.rawValue[j]) same = false;
-      const bool unstable = !same || prev.unstable;
-      state.results[idx] = tmp;
-      state.results[idx].unstable = unstable;
-      if (unstable) state.unstableCount++; else state.stableCount++;
+    } else {
+      state.failCount++;
+      { String _l = "RegisterScanner fail addr=0x" + String(reg.addr, HEX) + " len=" + String(reg.count) + " err=" + result.error; RuntimeStats::noteLog(_l.c_str()); }
+      // A timeout means the link is in trouble. A Modbus exception (e.g.
+      // illegal address) is a valid answer: the link itself is fine.
+      if (result.error.startsWith("timeout") || result.error.startsWith("link_error")) state.consecutiveTimeouts++;
+      else state.consecutiveTimeouts = 0;
     }
-    vTaskDelay(pdMS_TO_TICKS(150));
-    return;
-  }
-  if (state.currentIndex >= state.totalRegisters) {
-    if (state.verifyMode) {
-      state.verifyPass = true; state.verifyIndex = 0; state.stableCount = 0; state.unstableCount = 0;
-      Serial.println("RegisterScanner: main pass finished, starting verify pass");
-      return;
-    }
-    state.running = false;
-    state.lastFinishedMs = millis();
-    Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
-    RuntimeStats::noteLog("RegisterScanner: finished");
-    return;
-  }
-  const ExtReg& reg = EXTENDED_REGISTERS[state.currentIndex];
-  RegScanResult& result = state.results[state.currentIndex];
-  if (!includeRegister(reg)) {
-    result.addr = reg.addr;
-    result.name = reg.name;
-    result.category = reg.category;
-    result.timestamp = millis();
-    result.success = false;
-    result.skipped = true;
-    result.error = "skipped: LP3 profile not selected";
-    state.skippedCount++;
     state.currentIndex++;
-    vTaskDelay(pdMS_TO_TICKS(5));
-    return;
+
+    if (state.consecutiveTimeouts >= 5) {
+      state.linkUnhealthy = true;
+      state.running = false;
+      state.lastFinishedMs = millis();
+      state.pauseUntilMs = millis() + 5000;
+      Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
+      break;
+    }
+    if (!result.success && (result.error.startsWith("timeout") || result.error.startsWith("link_error"))) {
+      // Back off: let the poller use (and if needed reconnect) the link.
+      state.pauseUntilMs = millis() + 3000;
+      break;
+    }
+    // Pace requests like the poller does; the logger needs time between reads.
+    vTaskDelay(pdMS_TO_TICKS(200));
+    if (tr && !tr->isConnected()) linkLost = true;
   }
-  
-  scanRegister(reg, result);
-  
-  if (result.success) { state.successCount++; state.consecutiveTimeouts = 0; }
-  else {
-    state.failCount++;
-    { String _l = "RegisterScanner fail addr=0x" + String(reg.addr, HEX) + " len=" + String(reg.count) + " err=" + result.error; RuntimeStats::noteLog(_l.c_str()); }
-    if (result.error.startsWith("timeout") || result.error.startsWith("link_error")) state.consecutiveTimeouts++;
-  }
-  state.currentIndex++;
-  if (state.consecutiveTimeouts >= 5) {
-    state.linkUnhealthy = true;
-    state.running = false;
-    state.lastFinishedMs = millis();
-    Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
-    return;
-  }
-  vTaskDelay(pdMS_TO_TICKS(150));
+  if (transportMutex) xSemaphoreGive(transportMutex);
 }
 
 void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
@@ -318,32 +380,20 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   result.formula = reg.formula;
   result.category = reg.category;
   
-  if (!transport || !transport->isConnected()) {
+  IModbusTransport* tr = getCurrentTransport();
+  if (!tr || !tr->isConnected()) {
     result.error = "Transport not connected";
     return;
   }
-  
-  bool mutexTaken = false;
-  for (int t = 0; t < 3 && !mutexTaken; t++) {
-    if (!transportMutex || xSemaphoreTake(transportMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-      mutexTaken = true;
-    } else {
-      esp_task_wdt_reset();
-      vTaskDelay(pdMS_TO_TICKS(50));
-    }
-  }
-  if (!mutexTaken) {
-    result.error = "Mutex timeout after 3 retries";
-    result.suspect = true;
-    return;
-  }
-  
-  bool ok = transport->readHoldingRegisters(reg.addr, reg.count, result.rawValue, 8);
-  
-  if (transportMutex) xSemaphoreGive(transportMutex);
-  
+  // Bound one register read. Without a deadline the transport retries up to
+  // 5 times and holds transportMutex for tens of seconds, which starves the
+  // telemetry poller.
+  tr->setCycleDeadlineMs(millis() + 6000);
+  bool ok = tr->readHoldingRegisters(reg.addr, reg.count, result.rawValue, 8);
+  tr->setCycleDeadlineMs(0);
+
   if (!ok) {
-    String te = transport ? String(transport->getLastError()) : "";
+    String te = String(tr->getLastError());
     const char* cls = "link_error";
     if (te.indexOf("exception: 2") >= 0) cls = "illegal_address";
     else if (te.indexOf("exception: 3") >= 0) cls = "illegal_value";

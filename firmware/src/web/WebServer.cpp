@@ -951,13 +951,14 @@ void WebServerManager::handleApiLive() {
   out += buildLiveFields(cached);
 
   // Auto-start extended register scan (background) when stale/never done.
+  // The scanner yields to the poller, so a 30 minute cache keeps the load low.
   extern RegisterScanner registerScanner;
   extern IModbusTransport* getCurrentTransport();
   IModbusTransport* trLive = getCurrentTransport();
   const auto& rsLive = registerScanner.getState();
   const uint32_t nowLive = millis();
   if (!rsLive.running && trLive && trLive->isConnected() &&
-      (rsLive.lastFinishedMs == 0 || nowLive - rsLive.lastFinishedMs > 300000UL)) {
+      (rsLive.lastFinishedMs == 0 || nowLive - rsLive.lastFinishedMs > 1800000UL)) {
     registerScanner.begin(trLive);
     registerScanner.start();
   }

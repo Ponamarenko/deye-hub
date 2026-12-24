@@ -42,6 +42,7 @@ struct RegScanState {
   size_t stableCount = 0;
   size_t unstableCount = 0;
   uint32_t lastFinishedMs = 0;  // millis() when last scan finished (0 = never)
+  uint32_t pauseUntilMs = 0;    // millis() until which the scanner yields to the poller
   size_t skippedCount = 0;
 };
 
@@ -60,7 +61,6 @@ public:
   bool isRunning() const { return state.running; }
   
 private:
-  IModbusTransport* transport = nullptr;
   RegScanState state;
   
   // Extended register list from modbus-registers JSON
@@ -81,6 +81,7 @@ private:
   uint8_t modelFilter = 1;  // 1 = LP1 (skip LP3), 2 = LP3, 3 = all
   bool includeRegister(const ExtReg& reg) const;
   static bool isSuspectRegister(const ExtReg& reg);
+  // Reads one register. The caller must hold transportMutex.
   void scanRegister(const ExtReg& reg, RegScanResult& result);
   float decodeValue(const ExtReg& reg, const uint16_t* raw);
   float calculateProperValue(const ExtReg& reg, const uint16_t* raw);
