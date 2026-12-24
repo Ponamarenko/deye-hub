@@ -5,6 +5,7 @@
 // Source of truth: firmware/data/web/index.html (regenerate with
 // firmware/tools/build_portal.py).
 static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -365,6 +366,7 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
     <div class="submenu" id="submenu-sys">
       <button class="nav-btn nav-sub" data-tab="sys-log" onclick="switchTab('sys-log', this)">Живой лог</button>
       <button class="nav-btn nav-sub" data-tab="sys-service" onclick="switchTab('sys-service', this)">Обслуживание</button>
+      <button class="nav-btn nav-sub" data-tab="sys-api" onclick="switchTab('sys-api', this)">API отладка</button>
     </div>
   </nav>
   <div class="sidefoot">Версия: <b id="sidever">—</b><br><span id="sideip">—</span></div>
@@ -751,6 +753,17 @@ static const char DEYE_HUB_PORTAL_HTML[] PROGMEM = R"DEYEPORTAL(
 
       </div>
     </div>
+    <div id="tab-sys-api" class="tab">
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title"><span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/></svg></span>API отладка</span>
+          <span class="pill" id="api-raw">JSON</span>
+        </div>
+        <div class="fg"><label>Эндпоинт</label><input id="api-endpoint" type="text" value="/api/live" placeholder="/api/live"></div>
+        <button class="btn" type="button" onclick="fetchApiRaw()">Запросить</button>
+        <pre id="api-raw-body" style="white-space:pre-wrap;font-size:11px;margin-top:8px">Нет данных</pre>
+      </div>
+    </div>
   </div>
 </div>
 </div>
@@ -794,7 +807,7 @@ const $ = id => document.getElementById(id);
 let statusData = null, otaData = null, settingsTimer = null, scanPoll = null, lastLogKey = '', discoverTimer = null;
 let activeTab = 'overview', logPaused = false, logStick = true, logLines = [], logFilter = 'ALL';
 const formBaselines = {};
-const sectionTabs = { overview: ['overview', 'overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap'], sys: ['sys-log', 'sys-service'] };
+const sectionTabs = { overview: ['overview', 'overview-state', 'overview-history'], link: ['link-search', 'link-deye', 'link-registers'], net: ['net-wifi', 'net-ap'], sys: ['sys-log', 'sys-service', 'sys-api'] };
 const sectionDefault = { overview: 'overview', link: 'link-search', net: 'net-wifi', sys: 'sys-log' };
 const sectionOf = {};
 Object.keys(sectionTabs).forEach(sec => sectionTabs[sec].forEach(t => sectionOf[t] = sec));
@@ -888,6 +901,7 @@ function switchTab(id, btn) {
   if (id === 'link-search') discoverTimer = setInterval(() => { loadDiscover(); }, 3000);
   if (id === 'sys-log') loadLog();
   if (id === 'sys-service') loadOta();
+  if (id === 'sys-api') fetchApiRaw();
   updateSavebar();
 }
 function openTab(id) { const btn = document.querySelector('.nav-btn[data-tab="' + id + '"]'); switchTab(id, btn); }
@@ -1549,6 +1563,20 @@ async function importConfig(input) {
   } catch (e) { toast('Ошибка восстановления: ' + e.message, 'err'); }
   input.value = '';
 }
+/* ---- API debug ---- */
+async function fetchApiRaw() {
+  const ep = $('api-endpoint') ? $('api-endpoint').value : '/api/live';
+  const body = $('api-raw-body');
+  body.textContent = 'Запрос…';
+  try {
+    const r = await fetch(ep, {cache: 'no-store', credentials: 'same-origin'});
+    const t = await r.text();
+    let pretty;
+    try { pretty = JSON.stringify(JSON.parse(t), null, 2); } catch (_) { pretty = t; }
+    body.textContent = 'HTTP ' + r.status + '\n' + pretty;
+  } catch (e) { body.textContent = 'Ошибка: ' + e.message; }
+}
+
 /* ---- startup ---- */
 document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab, b)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
