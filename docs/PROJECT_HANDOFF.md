@@ -1,3 +1,13 @@
+## Latest firmware work — 2026-12-24: v1.7.0-firmware (register scan results in /api/live)
+
+- Re-applied extended register scan publishing on top of v1.6.1 main (previous attempt lived only on feat/gyverhub-core and in dev-server).
+- `firmware/src/web/WebServer.cpp`: `handleApiLive()` now auto-starts `RegisterScanner` when transport is connected and cache is missing/older than 5 minutes, and appends `registers` and `registers_age_ms` to `/api/live`.
+- `firmware/src/diag/RegisterScanner.h/.cpp`: added `lastFinishedMs` (set on finish, verify finish, and unhealthy link stop); null `transportMutex` guard in `scanRegister()`.
+- `firmware/include/version.h`: bumped to `1.7.0`.
+- Read-only preserved. No partition table, flash mode or OTA changes.
+- Local build: `pio run -e esp32-s3-supermini` SUCCESS, Flash 1,438,697 B (75.7%), RAM 149,744 B (1.8%).
+- Release assets: `firmware.bin`, `SHA256SUMS.txt`, `USB_RECOVERY.zip`, `manifest.json`, `FLASH_RU.md`. Hardware validation pending (owner to check `/api/live` on the board).
+
 ## Latest firmware work — 2026-12-23: v1.6.1-firmware (register expansion from real board scan)
 
 - Commit: `5c4cfd5`. CI: https://github.com/Ponamarenko/deye-hub/actions/runs/51334512251 (SUCCESS, main build). Release pending tag `v1.6.1-firmware`. `firmware.bin` 1,437,645 B (75.6% flash), RAM 149,744 B (1.8%).

@@ -1,3 +1,20 @@
+## Firmware v1.7.0-firmware
+
+### Major changes
+- **`/api/live` returns extended register scan results**:
+  - `registers`: array of scanned registers (`addr`, `name`, `success`, `raw`, `raw_values`, `scaled`, `calculated`, `unit`, `category`, `error`), `null` until the first scan finishes.
+  - `registers_age_ms`: age of the last finished scan in milliseconds, `-1` if no scan has finished yet.
+- `RegisterScanner` records `lastFinishedMs` on scan finish and on unhealthy link stop.
+- `handleApiLive()` auto-starts a background register scan when transport is connected and cached scan is missing or older than 5 minutes.
+- `scanRegister()` tolerates a null `transportMutex`.
+- Read-only: no inverter writes, no partition or flash-mode changes.
+
+### Build
+- Flash: **1,438,697 B** (75.7% of 1.9 MB app slot), RAM: **1.8%** (149,744 B).
+- Host tests pass; ESP32-S3 build (`esp32-s3-supermini`) SUCCESS.
+
+---
+
 ## Firmware v1.6.0-firmware
 
 ### Major changes

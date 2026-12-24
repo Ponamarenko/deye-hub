@@ -228,6 +228,7 @@ void RegisterScanner::loop() {
            (!state.results[state.verifyIndex].success || state.results[state.verifyIndex].skipped)) state.verifyIndex++;
     if (state.verifyIndex >= state.totalRegisters) {
       state.running = false;
+      state.lastFinishedMs = millis();
       Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
       RuntimeStats::noteLog("RegisterScanner: verify finished");
       return;
@@ -240,7 +241,7 @@ void RegisterScanner::loop() {
       state.results[idx].unstable = true;
       state.unstableCount++;
       if (tmp.error.startsWith("timeout") || tmp.error.startsWith("link_error")) state.consecutiveTimeouts++;
-      if (state.consecutiveTimeouts >= 5) { state.linkUnhealthy = true; state.running = false; Serial.println("RegisterScanner: link_unhealthy in verify"); return; }
+      if (state.consecutiveTimeouts >= 5) { state.linkUnhealthy = true; state.running = false; state.lastFinishedMs = millis(); Serial.println("RegisterScanner: link_unhealthy in verify"); return; }
     } else {
       state.consecutiveTimeouts = 0;
       bool same = tmp.count == prev.count;
@@ -260,6 +261,7 @@ void RegisterScanner::loop() {
       return;
     }
     state.running = false;
+    state.lastFinishedMs = millis();
     Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
     RuntimeStats::noteLog("RegisterScanner: finished");
     return;
@@ -292,6 +294,7 @@ void RegisterScanner::loop() {
   if (state.consecutiveTimeouts >= 5) {
     state.linkUnhealthy = true;
     state.running = false;
+    state.lastFinishedMs = millis();
     Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
     return;
   }
@@ -322,7 +325,7 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   
   bool mutexTaken = false;
   for (int t = 0; t < 3 && !mutexTaken; t++) {
-    if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+    if (!transportMutex || xSemaphoreTake(transportMutex, pdMS_TO_TICKS(500)) == pdTRUE) {
       mutexTaken = true;
     } else {
       esp_task_wdt_reset();
@@ -337,7 +340,7 @@ void RegisterScanner::scanRegister(const ExtReg& reg, RegScanResult& result) {
   
   bool ok = transport->readHoldingRegisters(reg.addr, reg.count, result.rawValue, 8);
   
-  xSemaphoreGive(transportMutex);
+  if (transportMutex) xSemaphoreGive(transportMutex);
   
   if (!ok) {
     String te = transport ? String(transport->getLastError()) : "";
