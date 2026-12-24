@@ -183,22 +183,10 @@
     }
   }
 
-  function applyBrand() {
-    try { document.title = 'Т-Серис HTTP'; } catch (e) {}
-    var brand = document.querySelector('.brand-name strong');
-    if (brand) brand.textContent = 'Т-Серис HTTP';
-    var landscape = document.querySelector('#landscapeBrand span');
-    if (landscape) landscape.textContent = 'Т-Серис HTTP';
-    var heading = document.querySelector('#deviceHeading');
-    if (heading && !heading.textContent.trim()) heading.textContent = 'Т-Серис HTTP';
-  }
-
   function start() {
     if (!document.body) { setTimeout(start, 30); return; }
     wire();
-    applyBrand();
     prefill();
-    setTimeout(applyBrand, 300);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
