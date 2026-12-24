@@ -1,6 +1,7 @@
 #include "RegisterScanner.h"
 #include "RegisterDecode.h"
 #include "RuntimeStats.h"
+#include "../../include/ScanGate.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -196,6 +197,8 @@ bool RegisterScanner::start() {
   state.failCount = 0;
   Serial.printf("RegisterScanner: started (%u registers)\n", (unsigned)state.totalRegisters);
   RuntimeStats::noteLog("RegisterScanner: started");
+  // Pause poller during scan so both never hold transportMutex at once.
+  ScanGate::begin();
   return true;
 }
 
@@ -256,6 +259,7 @@ void RegisterScanner::loop() {
       if (state.verifyIndex >= state.totalRegisters) {
         state.running = false;
         state.lastFinishedMs = millis();
+        ScanGate::end();
         Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
         RuntimeStats::noteLog("RegisterScanner: verify finished");
         break;
@@ -303,6 +307,7 @@ void RegisterScanner::loop() {
       }
       state.running = false;
       state.lastFinishedMs = millis();
+      ScanGate::end();
       Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
       RuntimeStats::noteLog("RegisterScanner: finished");
       break;
@@ -362,6 +367,7 @@ void RegisterScanner::loop() {
       state.running = false;
       state.lastFinishedMs = millis();
       state.pauseUntilMs = millis() + 5000;
+      ScanGate::end();
       Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
       break;
     }

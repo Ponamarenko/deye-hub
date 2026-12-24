@@ -43,6 +43,7 @@ public:
   virtual uint32_t getStatWrongSerial() const { return 0; }
   virtual uint8_t getStatStaleDistanceLast() const { return 0; }
   virtual uint32_t getStatLateReplyMaxMs() const { return 0; }
+  virtual uint32_t getStatDrainedBytesAfterConnect() const { return 0; }
 
   // Transport-specific settings
   virtual void setTimeout(uint32_t timeoutMs) = 0;

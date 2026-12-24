@@ -6,7 +6,7 @@
 #include "../../include/ConfigMigration.h"
 
 #ifndef DEYE_POLL_INTERVAL_DEFAULT
-#define DEYE_POLL_INTERVAL_DEFAULT 5
+#define DEYE_POLL_INTERVAL_DEFAULT DEYE_POLL_INTERVAL_DEFAULT_NEW
 #endif
 
 enum TransportMode {
@@ -57,6 +57,9 @@ struct Config {
   uint16_t transport_timeout_ms = 10000; // per Modbus request, 500..10000
   // Read slow (COLD) blocks every N poll cycles; 0 = auto (once per 60 s).
   uint16_t poll_cold_every = 0;
+
+  // Poll cycle limit (15..120 s). Long cycle = fewer partial reads.
+  uint16_t cycle_limit_sec = DEYE_CYCLE_LIMIT_DEFAULT;
 
   // Network
   String hostname;                      // empty = device_id (.local name)
@@ -145,6 +148,7 @@ public:
   String getInverterModel() const { return config["inverter_model"] | "legacy_map"; }
   bool isBleStackActive() const { return bleStackActive; }
   uint16_t getPollColdEvery() const { return config["poll_cold_every"] | 0; }
+  uint16_t getCycleLimitSec() const { return config["cycle_limit_sec"] | DEYE_CYCLE_LIMIT_DEFAULT; }
   String getHostname() const { return config["hostname"] | ""; }
   bool getApAlwaysOn() const { return config["ap_always_on"] | false; }
   bool getFallbackAp() const { return config["fallback_ap"] | true; }
