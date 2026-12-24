@@ -18,7 +18,7 @@
   }
 
   var css = [
-    '#dhLinkBadge{position:fixed;top:8px;right:8px;z-index:60;display:none;align-items:center;gap:6px;',
+    '#dhLinkBadge{position:fixed;bottom:8px;right:8px;z-index:40;display:none;align-items:center;gap:6px;',
     'padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);',
     'color:var(--ink);font:inherit;font-size:.75rem;box-shadow:0 2px 10px rgba(0,0,0,.18);max-width:70vw}',
     '#dhLinkBadge .dh-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:0 0 auto}',
