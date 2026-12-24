@@ -1,16 +1,16 @@
-ТЕХНіКА Deye Direct 0.9.9-alpha
-Android application: Copyright (c) 2026 Олександр Грудка · канал ТЕХНіКА.
+ТЕХНіКА 5.0
+Copyright (c) 2026 Олександр Грудка · канал ТЕХНіКА.
 
-Sources:
+Adapted main LCD geometry/art from Deye · LCD ТЕХНіКА, source checkpoint 0.9.20.
 https://github.com/hrudkaav/deye-lcd-tehnika
-https://github.com/davidrapan/ha-solarman
-https://github.com/jmccrohan/pysolarmanv5
+Ice palette adapted from Home Assistant LCD Alpha 0.8.50, Git blob d60643b9ff95690980c9e75cf90ea0e32c11e223.
+Changes: standalone read-only renderer, no settings editor, history or HA calls. CC BY-NC-SA 4.0.
 
-SolarMan snapshot: 84982c5be1cda2c9642d87dd37e2bffd4aef6b83
-Read-only numeric subset adapted to Java; Android shell and UI adapter modified.
+Read profile numeric subset and expanded read-only entity definitions: https://github.com/davidrapan/ha-solarman
+Snapshot 84982c5be1cda2c9642d87dd37e2bffd4aef6b83. MIT.
+V5 framing: https://github.com/jmccrohan/pysolarmanv5. MIT.
 
-
-=== card-LICENSE ===
+=== lcd-LICENSE ===
 Deye · LCD ТЕХНіКА
 Copyright (c) 2026 канал «ТЕХНіКА» (https://www.youtube.com/@TEXHiKA2024)
 
@@ -38,7 +38,7 @@ https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 Повний текст: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.uk
 
 
-=== solarman-LICENSE ===
+=== profiles-LICENSE ===
 MIT License
 
 Copyright © 2024 David Rapan <david@rapan.cz> and Contributors
@@ -50,7 +50,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-=== pysolarman-LICENSE ===
+=== transport-LICENSE ===
 Copyright (c) 2021 Jonathan McCrohan <jmccrohan@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
@@ -73,9 +73,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+SG06 series product image — Deye, https://www.deyeinverter.com/deyeinverter/2026/09/28/SUN-3-6K-SG06LP1-EU-BM2.png
 
-0.9.4 About service marks
-YouTube and Telegram names/marks belong to their respective owners. Local SVG drawings identify the existing support links; no affiliation is implied.
-monobank icon retrieved from the official monobank website logo reference, https://monobank.ua/assets/mono-icon-Btlysqsv.png (26 November 2026), used only to identify the existing support link. Its trademark/copyright remain with the respective owner.
-
-3D artwork and HUD adapted from Deye LCD ТЕХНіКА Alpha 0.8.41, supplied by author ТЕХНіКА. CC BY-NC-SA 4.0. Offline assets: 3d/. See 3d/README_3D_UA.md.
+Inter Regular and Bold, Copyright 2020 The Inter Project Authors.
+SIL Open Font License 1.1. See linza/OFL.txt.

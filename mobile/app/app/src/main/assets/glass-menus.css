@@ -1,0 +1,98 @@
+/* Public app dialogs only. Keep original LCD and theme assets separate. */
+html[data-linza] body dialog[id] {
+ --ink:var(--lz-ink);--muted:var(--lz-soft);--accent:var(--lz-accent);
+ --edge:rgba(var(--lz-rim),.31);--surface:rgba(var(--lz-tint),.59);--bg:rgba(var(--lz-tint),.42);
+ --tileTint:rgba(var(--lz-rim),.08);--tileTrack:var(--lz-rail);--tileRaised:inset 0 1px 0 #ffffff13;
+ --panelBase:#061729;--panelKey:#082336;--panelWarn:#ffb9b3;
+ --control-face:var(--surface);
+ --plate:color-mix(in srgb,rgb(var(--lz-tint)) 37%,var(--panelBase));
+ --menuPane:color-mix(in srgb,var(--plate) 83%,transparent);
+ font-family:Lab,system-ui,sans-serif!important;
+ background:linear-gradient(145deg,rgba(var(--lz-rim),.09),transparent 46%),var(--menuPane)!important;
+ border:1px solid rgba(var(--lz-rim),.42)!important;box-shadow:0 20px 64px #04112255,inset 0 1px 0 #ffffff28!important;
+ color:var(--lz-ink)!important;backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
+}
+html[data-linza][data-lz-mode=day] body dialog[id]{
+ --panelBase:#fff;--panelKey:#fff;--panelWarn:#952d29;
+ --edge:color-mix(in srgb,var(--lz-ink) 21%,transparent);
+ --tileTint:rgba(255,255,255,.25);--surface:#ffffff80;
+ --plate:color-mix(in srgb,rgb(var(--lz-tint)) 68%,white);
+ --menuPane:color-mix(in srgb,var(--plate) 86%,transparent)
+}
+html[data-linza] body dialog::backdrop{background:#07172a55;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+html[data-linza] body dialog[id] :is(button,input,select,option,textarea){font-family:inherit!important}
+html[data-linza] body dialog[id] :is(input:not([type=range],[type=checkbox],[type=radio]),select,textarea){
+ color:var(--ink)!important;border-color:var(--edge)!important;background-color:var(--tileTint)!important}
+html[data-linza] body dialog[id] option{color:var(--ink);background:var(--plate)}
+html[data-linza] body dialog[id] :is(input,progress){accent-color:var(--accent)}
+html[data-linza] body dialog[id] :is(button.full,button.icon,button.saved-select,.config-options>button,button[data-config],.saved-actions button,button#grant,button#wifiOffLater,button#permissionCancel,button#aboutHistory,button#cancelDelete){
+ background:linear-gradient(150deg,rgba(var(--lz-rim),.12),#ffffff04),var(--tileTint)!important;
+ color:var(--ink)!important;border-color:var(--edge)!important;box-shadow:inset 0 1px #ffffff19!important}
+html[data-linza] body dialog[id] :is(button.primary,button[aria-selected=true],button#grant,button#wifiOffOpen){
+ background:var(--accent)!important;color:var(--panelKey)!important;border-color:transparent!important;box-shadow:0 2px 8px #08192424!important}
+html[data-linza] body dialog[id] :is(button.danger,button#removeSavedDevice,button#confirmDelete){
+ color:var(--panelWarn)!important;background:#c5424718!important;border-color:var(--panelWarn)!important}
+html[data-linza] body dialog[id] button:disabled{opacity:.5}
+html[data-linza] body dialog[id] button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:-3px}
+html[data-linza] body dialog[id] a{color:var(--accent)!important}
+html[data-linza] body dialog[id] .hint{color:var(--muted)}
+html[data-linza] body dialog#sheetG header{color:var(--ink);background:var(--plate);margin-inline:-14px;padding-inline:18px 57px;padding-bottom:6px;border-bottom:1px solid var(--edge)}
+html[data-linza] body dialog#sheetG header>button{right:13px;background:var(--tileTint)!important;border-color:var(--edge)!important;color:var(--ink)!important}
+html[data-linza] body dialog#sheetG article{background:linear-gradient(145deg,rgba(var(--lz-rim),.1),transparent),var(--tileTint)!important}
+html[data-linza] body dialog#sheetG article button{color:var(--ink)!important}
+html[data-linza] body dialog#sheetG h3{color:var(--accent)}
+html[data-linza] body dialog#sheetG article button:hover{background:var(--tileTint)!important}
+html[data-linza] body dialog#sheetG article button:after{color:var(--accent)}
+html[data-linza] body dialog#sheetG .menu-languages button[aria-pressed=true] span{color:var(--panelKey);background:var(--accent)}
+html[data-linza] body dialog#sheetG .menu-languages button{color:var(--ink)!important}
+html[data-linza] body dialog#sheetG .menu-languages button:after{display:none}
+html[data-linza] body dialog[id] header:not(#sheetG header){background:transparent!important}
+html[data-linza] body dialog[id] button:is(#grant,#wifiOffOpen,.primary,[aria-selected=true]){color:var(--panelKey)!important;-webkit-text-fill-color:var(--panelKey)!important}
+html[data-linza] body dialog[id] button:is(#removeSavedDevice,#confirmDelete,.danger){
+ color:var(--panelWarn)!important;-webkit-text-fill-color:var(--panelWarn)!important}
+html[data-linza] body dialog[id] .saved-row.is-active,html[data-linza] body dialog[id]:not(#sheetG) button[aria-pressed=true]:not(:disabled){
+ background:color-mix(in srgb,var(--accent) 21%,var(--plate))!important;border-color:var(--accent)!important;
+ box-shadow:inset 0 0 0 1px var(--accent)!important;color:var(--ink)!important}
+html[data-linza] body dialog[id] :is(.saved-row,.saved-actions,.config-options) button:not(.primary):not(.danger){color:var(--ink)!important}
+html[data-linza] body dialog[id] .saved-row.is-active .saved-select{background:none!important}
+html[data-linza] body dialog#sheetG .menu-languages button:focus-visible{outline:0!important}
+html[data-linza] body dialog#sheetG .menu-languages button:focus-visible span{outline:1px solid var(--accent);outline-offset:1px}
+html[data-linza] body dialog[id] input:focus-visible{outline:2px solid var(--accent)!important}
+html[data-linza] body dialog[id] button:active{filter:brightness(1.09)}
+@supports not (backdrop-filter:blur(5px)){html[data-linza] body dialog[id]{--menuPane:var(--plate)}}
+html[data-linza] body dialog[id] input::placeholder{color:var(--lz-soft)!important;opacity:.78}
+html[data-linza].insidePage body:not(.welcomeMode){
+ --ink:var(--lz-ink);--muted:var(--lz-soft);--accent:var(--lz-accent);
+ --pageBase:8,24,43;--edge:rgba(var(--lz-rim),.42);
+ --surface:rgba(var(--lz-tint),.58);--tileTint:rgba(var(--lz-rim),.12);
+ --pageText:#0f2434;
+ isolation:isolate;color:var(--ink)!important;background:var(--lz-photo) center bottom/cover no-repeat fixed!important
+}
+html[data-linza].insidePage[data-lz-mode=day] body:not(.welcomeMode){--pageBase:247,252,255;--pageText:white;--edge:rgba(36,57,83,.3)}
+html[data-linza].insidePage body:not(.welcomeMode) .app{
+ background:linear-gradient(155deg,rgba(var(--lz-tint),.31),rgba(var(--pageBase),.56))!important;
+ backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none!important;color:var(--ink)!important}
+html[data-linza].insidePage body:not(.welcomeMode) .app :is(#toolsPanel,#paramsPanel){color:var(--ink);font-family:Lab,system-ui,sans-serif}
+html[data-linza].insidePage body:not(.welcomeMode) .app :is(#toolsPanel,#paramsPanel,.tabs) button,
+html[data-linza].insidePage body:not(.welcomeMode) .app>#landscapeBrand,
+html[data-linza].insidePage body:not(.welcomeMode) .app #toolsPanel details{
+ color:var(--ink)!important;background:linear-gradient(140deg,rgba(var(--lz-tint),.52),rgba(var(--lz-tint),.21)),rgba(var(--pageBase),.68)!important;
+ border:1px solid var(--edge)!important;box-shadow:inset 0 1px 0 #ffffff20!important;
+ font-family:Lab,system-ui,sans-serif!important;
+}
+html[data-linza].insidePage body:not(.welcomeMode) .app .tabs button[aria-current=page],
+html[data-linza].insidePage body:not(.welcomeMode) .app #toolsPanel button#add{
+ color:var(--pageText)!important;background:var(--accent)!important;border-color:var(--accent)!important}
+html[data-linza].insidePage body:not(.welcomeMode) .app .tabs button[aria-current=page] span{color:var(--pageText)!important}
+html[data-linza].insidePage body:not(.welcomeMode) .app :is(#toolsPanel,#paramsPanel) h1,
+html[data-linza].insidePage body:not(.welcomeMode) .app .config-version{color:var(--ink)!important;text-shadow:0 1px 6px rgba(var(--pageBase),.9)}
+html[data-linza].insidePage body:not(.welcomeMode) .app::before{content:none!important}
+html[data-linza].insidePage body:not(.welcomeMode) .app .tabs :is(#mainTab,#toolsTab,#configurationButton)[aria-current=page]{
+ background:var(--accent)!important;color:var(--pageText)!important;border-color:var(--accent)!important}
+html[data-linza].insidePage body:not(.welcomeMode) .app .tabs :is(#mainTab,#toolsTab,#configurationButton)[aria-current=page] span{color:var(--pageText)!important}
+
+/* Solid surfaces remain legible in WebViews without color-mix. */
+@supports not (color:color-mix(in srgb,white,black)){
+ html[data-linza] body dialog[id]{--plate:#142b41;--menuPane:rgba(16,36,56,.96)}
+ html[data-linza][data-lz-mode=day] body dialog[id]{--plate:#edf6ff;--menuPane:rgba(243,249,255,.96)}
+}

@@ -9,35 +9,61 @@ import java.net.URL
 import java.net.Socket
 
 /**
- * Small HTTP GET for the board.
+ * HTTP GET to the ESP32 deye-hub board (/api/live, /status).
  *
- * HTTPS goes through HttpURLConnection, so the platform checks the host name
- * and the certificate chain. Plain HTTP is allowed only for a private address
- * (NetworkPolicy) and is sent over a plain socket: the cleartext policy in
- * network_security_config.xml cannot describe 10/8, 172.16/12 and 192.168/16.
+ * The address is entered explicitly by the owner (LAN IP or forwarded public
+ * IP:port), so plain HTTP is allowed for it. HTTPS uses HttpURLConnection with
+ * platform certificate validation. When login is set, HTTP Basic Auth header
+ * is sent with every request.
  */
 object BoardHttp {
 
-    private const val UA = "DeyeHub/0.12"
+    private const val UA = "DeyeHub/0.14"
 
-    fun get(url: String, timeoutMs: Int = 8000): String {
-        if (!NetworkPolicy.allowed(url)) {
-            return error("tls", "HTTP дозволено лише для приватних адрес; для цієї адреси потрібен HTTPS")
-        }
+    fun get(url: String, timeoutMs: Int = 8000, user: String = "", pass: String = ""): String {
         return try {
-            if (url.startsWith("https://", ignoreCase = true)) httpsGet(url, timeoutMs) else rawGet(url, timeoutMs)
+            if (url.startsWith("https://", ignoreCase = true)) {
+                httpsGet(url, timeoutMs, user, pass)
+            } else {
+                rawGet(url, timeoutMs, user, pass)
+            }
         } catch (e: Exception) {
             error(NetError.of(e), NetError.describe(e))
         }
     }
 
-    private fun httpsGet(url: String, timeoutMs: Int): String {
+    internal fun authHeader(user: String, pass: String): String {
+        if (user.isEmpty()) return ""
+        return "Basic " + base64("$user:$pass".toByteArray(Charsets.ISO_8859_1))
+    }
+
+    /** RFC 4648 Base64 without platform dependency (minSdk 24 + JVM unit tests). */
+    internal fun base64(input: ByteArray): String {
+        val table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val out = StringBuilder((input.size + 2) / 3 * 4)
+        var i = 0
+        while (i < input.size) {
+            val b0 = input[i].toInt() and 255
+            val b1 = if (i + 1 < input.size) input[i + 1].toInt() and 255 else 0
+            val b2 = if (i + 2 < input.size) input[i + 2].toInt() and 255 else 0
+            out.append(table[(b0 shr 2) and 63])
+            out.append(table[((b0 shl 4) or (b1 shr 4)) and 63])
+            out.append(if (i + 1 < input.size) table[((b1 shl 2) or (b2 shr 6)) and 63] else '=')
+            out.append(if (i + 2 < input.size) table[b2 and 63] else '=')
+            i += 3
+        }
+        return out.toString()
+    }
+
+    private fun httpsGet(url: String, timeoutMs: Int, user: String, pass: String): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = minOf(timeoutMs, 4000)
             readTimeout = timeoutMs
             requestMethod = "GET"
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", UA)
+            val auth = authHeader(user, pass)
+            if (auth.isNotEmpty()) setRequestProperty("Authorization", auth)
         }
         val code = conn.responseCode
         val body = try {
@@ -46,15 +72,19 @@ object BoardHttp {
         } finally {
             conn.disconnect()
         }
-        return if (code in 200..299) body else error(NetError.ofHttp(code), "HTTP $code: " + body.take(200))
+        return if (code in 200..299) body else httpError(code, body)
     }
 
-    private fun rawGet(url: String, timeoutMs: Int): String {
+    private fun rawGet(url: String, timeoutMs: Int, user: String, pass: String): String {
         val u = URL(url)
         val port = if (u.port > 0) u.port else 80
         val path = u.file.ifEmpty { "/" }
-        val request = "GET $path HTTP/1.1\r\nHost: ${u.host}\r\nAccept: application/json\r\n" +
-            "User-Agent: $UA\r\nConnection: close\r\n\r\n"
+        val hostLine = if (u.port > 0) "${u.host}:$port" else u.host
+        var request = "GET $path HTTP/1.1\r\nHost: $hostLine\r\nAccept: application/json\r\n" +
+            "User-Agent: $UA\r\nConnection: close\r\n"
+        val auth = authHeader(user, pass)
+        if (auth.isNotEmpty()) request += "Authorization: $auth\r\n"
+        request += "\r\n"
         val socket = Socket()
         try {
             socket.connect(InetSocketAddress(u.host, port), minOf(timeoutMs, 4000))
@@ -97,7 +127,15 @@ object BoardHttp {
         if (chunked) body = dechunk(body)
         val text = String(body, Charsets.UTF_8)
         if (code == 0) return error("http", "Некоректна відповідь плати")
-        return if (code in 200..299) text else error(NetError.ofHttp(code), "HTTP $code: " + text.take(200))
+        return if (code in 200..299) text else httpError(code, text)
+    }
+
+    private fun httpError(code: Int, body: String): String {
+        val text = when (code) {
+            401, 403 -> "HTTP $code: перевір логін і пароль плати"
+            else -> "HTTP $code: " + body.take(200)
+        }
+        return error(NetError.ofHttp(code), text)
     }
 
     private fun indexOfHeaderEnd(raw: ByteArray): Int {

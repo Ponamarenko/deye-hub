@@ -1,0 +1,325 @@
+/* Phone UI. Landscape uses a compact header above the monitor.
+   Simple mode keeps the protected settings entry and existing time strip. */
+html body .app #underTiles,html body .app .brand #goHome,html body .app .brand #crossLink{display:none!important}
+#pageDeck[hidden],#pageToggle[hidden],#detailPlane[hidden],#overviewPlane[hidden],#gestureNote[hidden]{display:none!important}
+:is(#pageToggle,#gestureNote,#goHome) svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+@media(orientation:landscape) and (max-height:600px){
+ #pageToggle,#pageDeck,#footSpace{display:none!important}
+}
+@media (orientation:portrait),(min-height:601px){
+html.homePages .app>.tabs{display:none!important}
+html.homePages.insidePage body:not(.simple-mode) .brand>.brand-identity{display:none!important}
+html.homePages.insidePage body .brand{position:sticky;top:0;z-index:7;isolation:isolate}
+html body .app .brand.shadowed:before{content:'';position:absolute;inset:-13px -13px 0;z-index:-1;background:var(--bg);border-bottom:1px solid var(--edge);box-shadow:0 3px 7px #15210c0e}
+html.homePages.insidePage body:not(.simple-mode) .app .brand :is(#goHome,#crossLink){
+ display:inline-flex!important;position:relative;align-items:center;justify-content:center;gap:7px;color:var(--ink)!important;
+ min-width:0;min-height:44px;margin:0;padding:0 10px 0 3px!important;flex:none;border-radius:14px!important;
+ border:1px solid var(--edge)!important;background:linear-gradient(170deg,var(--surface),var(--tileTint))!important;box-shadow:var(--tileRaised)!important;
+ font-size:14px;font-weight:670;line-height:1.2;
+}
+html.homePages.insidePage body:not(.simple-mode) .app .brand :is(#goHome,#crossLink){gap:6px;min-height:43px;padding:0 10px!important}
+html.homePages.insidePage body:not(.simple-mode) .app .brand #crossLink{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html.homePages.insidePage .brand .header-actions{margin-left:0}
+html.homePages:not(.insidePage) body:not(.simple-mode) .app #underTiles{
+ display:grid!important;grid-template-columns:1fr 1fr;gap:4px;margin-top:9px;padding:5px 0 1px;border-top:1px solid var(--edge)}
+html body .app #underTiles button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;
+ background:transparent!important;color:var(--ink)!important;border:0!important;box-shadow:none!important;
+ font:620 15px/1.2 system-ui,sans-serif!important;min-height:48px;padding:5px 2px!important}
+#underTiles button+button:before{content:'';position:absolute;left:-2px;top:11px;bottom:11px;width:1px;background:var(--edge)}
+html body .app #underTiles button:active{background:var(--tileTint)!important}
+#underTiles .footIco,#crossLink .footIco{position:relative;display:grid;place-items:center}
+html.unseen :is(#underTiles .toolIco,#crossLink .toolIco):after{content:'';height:7px;width:7px;border:1.5px solid var(--surface);border-radius:50%;background:#e4a739;position:absolute;top:-3px;right:-5px}
+html.homePages.unseen #logTrial:after{content:'Нове  ›';color:var(--ink);background:var(--tileTint);border-radius:9px;font-size:13px;padding:5px 7px;white-space:nowrap}
+@media(max-width:370px){
+ html body .app #underTiles button{font-size:13px!important;gap:5px}
+ html.homePages.insidePage body:not(.simple-mode) .app .brand :is(#goHome,#crossLink){font-size:12px!important;padding-inline:6px!important}
+}
+/* Navigation stays in the document flow. A free gap shrinks to zero when cards grow. */
+html[data-system-insets] body .app>.app-scroll{
+ display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;
+ scrollbar-width:none;padding-bottom:0;overscroll-behavior-x:contain;
+}
+html[data-system-insets] body .app>.app-scroll::-webkit-scrollbar{width:0}
+html[data-system-insets] .app .app-scroll>.brand{flex:0 0 auto}
+html[data-system-insets] body .app>.app-scroll>main,html[data-system-insets] body .app #mainPanel:not([hidden]){
+ display:flex;flex-direction:column;flex:1 0 auto;min-width:0;
+}
+html[data-system-insets] body .app #mainPanel>*{flex-shrink:0;min-width:0}
+html[data-system-insets] body .app #mainPanel>#footSpace{flex:1 0 0px;min-height:0;pointer-events:none}
+html[data-system-insets] body .app main>#underTiles{flex:0 0 auto;margin-block:9px 0;padding-bottom:0}
+html[data-system-insets] body .app #mainPanel{touch-action:pan-y pinch-zoom}
+html[data-system-insets] body .app #mainPanel #lcd:not([hidden]){width:100%}
+#pageDeck{display:block;position:relative;min-width:0;isolation:isolate}
+#pageDeck .viewPlane{display:flow-root;width:100%;will-change:auto}
+#pageDeck .viewPlane[hidden],#pageToggle[hidden],#gestureNote[hidden],body.simple-mode #pageToggle{display:none!important}
+#pageDeck .viewPlane.preview{position:absolute;left:0;top:0;pointer-events:none}
+#pageDeck.drag{overflow:clip;user-select:none;-webkit-user-select:none}
+#pageDeck.drag>.viewPlane{will-change:transform}
+#pageToggle{display:flex;align-items:stretch;justify-content:center;gap:2px;align-self:center;width:min(100%,268px);position:relative;margin:0 auto;--shift:0;
+ font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;}
+html body .app #pageToggle button.viewTab{
+ flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;
+ min-height:42px;gap:7px;padding:1px 4px 0!important;border:none!important;
+ background:none!important;box-shadow:none!important;border-radius:10px!important;
+ color:var(--muted)!important;font-size:14px!important;font-weight:530;line-height:1.18;
+ -webkit-tap-highlight-color:transparent;
+}
+#pageToggle .viewTab svg{height:17px;width:17px;flex:none;opacity:.86}
+html body .app #pageToggle button.viewTab[aria-pressed=true]{color:var(--ink)!important;font-weight:710}
+html body .app #pageToggle button.viewTab[aria-pressed=true] svg{color:var(--accent);opacity:1}
+#pageToggle:before,#pageToggle:after{content:'';position:absolute;left:calc(25% - 47px);width:94px;bottom:1px;border-radius:2px;pointer-events:none}
+#pageToggle:before{height:1px;width:calc(50% + 94px);background:var(--edge)}
+#pageToggle:after{height:3px;background:var(--accent);left:calc(25% - 47px + var(--shift) * 50%);transition:left .24s cubic-bezier(.2,.7,.25,1)}
+#pageToggle.drag:after{transition:none}
+#pageToggle button:focus-visible{outline-offset:-3px}
+#gestureNote{display:flex;align-items:center;justify-content:center;gap:7px;margin:15px auto 0;opacity:.92;color:var(--muted);font-size:13px;line-height:1.2}
+#gestureNote svg{width:19px;height:19px}
+html.homePages body .app .app-scroll{padding-top:min(7px,var(--shell-pad))}
+html.homePages body .app #detailPlane #tileBand.hasTiles{margin-top:5px;margin-bottom:5px}
+html.homePages body .app #detailPlane #wide{margin-top:5px}
+html[data-system-insets] body .app{padding-bottom:calc(var(--system-bottom) + 6px)}
+html[data-dark=true] body .app #pageToggle .viewTab{color:var(--ink)!important}
+@media (prefers-reduced-motion:reduce){#pageToggle:after{transition:none}}
+
+html.homePages body .app #mainPanel[hidden]~#underTiles{display:none!important}
+html.homePages body.simple-mode .brand #configurationButton{max-width:45%}
+html.homePages:not(.insidePage) body #mainPanel:not([hidden]){flex:1 0 auto}
+html.homePages body .app #underTiles button{overflow-wrap:anywhere;min-width:0}
+html.homePages[data-large-text] body .app #underTiles button{flex-direction:column;gap:3px}
+html.homePages[data-large-text] body .app .brand :is(#goHome,#crossLink){max-width:42%;min-width:0;overflow-wrap:anywhere}
+html.homePages[data-large-text] body .app .brand #crossLink{display:none!important}
+html.homePages[data-large-text] .app .brand{min-height:51px;height:auto}
+html.homePages[data-large-text] .app #pageToggle{width:100%}
+html.homePages #gestureNote{text-align:center}
+html.homePages #gestureNote svg{flex:none}
+html.homePages body .app #pageToggle .viewTab svg{flex-shrink:0}
+html.homePages.unseen:lang(en) body .app #logTrial:after{content:'New  ›'}
+}
+
+#pageToggle{width:100%!important;margin:6px 0 9px;display:grid;grid-template-columns:1fr 1fr 44px;gap:0;padding-right:0}
+html body .app #pageToggle button.viewTab{font-size:clamp(12px,3.5vw,15px)!important;gap:4px;padding:0!important}
+#moreG{position:relative;padding:0!important;min-height:44px;display:grid;place-items:center;border-radius:14px!important}
+#sheetG{box-sizing:border-box;width:min(100%,480px)!important;max-width:100%;margin:auto auto 0!important;position:fixed;inset:auto 0 0;max-height:92dvh;overflow:auto;background:var(--surface,#f6f8ee);color:var(--ink);padding:0 14px max(16px,env(safe-area-inset-bottom));border:1px solid var(--edge);border-radius:24px 24px 0 0;overscroll-behavior:contain}
+#sheetG[open]{display:block}
+
+#sheetG::backdrop{background:#0b1a165e;backdrop-filter:blur(3px)}
+#sheetG header{position:sticky;top:0;display:flex;align-items:center;flex-wrap:wrap;column-gap:6px;background:var(--surface,#f6f8ee);padding:12px 44px 0 2px;font-size:21px;font-weight:700;z-index:1;touch-action:none}
+#sheetG header:before{position:absolute;content:'';width:43px;height:4px;border-radius:9px;top:7px;left:calc(50% - 21px);background:var(--edge)}
+#sheetG #menuTitle{display:flex;align-items:center;min-height:44px}
+#sheetG header>button{position:absolute;right:2px;top:16px;width:36px;min-height:36px;border-radius:50%;font-size:21px;padding:0}
+/* Keep the whole 44px touch target around each compact label. */
+#sheetG .menu-languages{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:100%;margin-inline:auto;position:relative;isolation:isolate}
+#sheetG .menu-languages:before{content:'';position:absolute;inset:8px 0;background:color-mix(in srgb,var(--ink) 5%,transparent);border:1px solid var(--edge);border-radius:10px;z-index:-1}
+#sheetG .menu-languages button{display:flex;align-items:center;justify-content:center;min-height:44px;width:auto;padding:0 2px!important;margin:0;background:transparent!important;box-shadow:none!important;border:none!important;color:var(--ink);font-size:12px;font-weight:700;line-height:1.2}
+#sheetG .menu-languages button span{display:flex;align-items:center;gap:4px;justify-content:center;padding:2px 6px;min-width:50px;min-height:24px;border:1px solid transparent;border-radius:8px}
+#sheetG .menu-languages svg{width:15px;height:auto;flex:none;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #181f2814}
+#sheetG .menu-languages button[aria-pressed=true] span{border-color:var(--accent);background:var(--surface);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+#sheetG .menu-languages button:focus-visible span{outline:2px solid currentColor;outline-offset:1px}
+#sheetG .menu-languages button:active span{background:color-mix(in srgb,var(--accent) 23%,var(--surface))}
+#sheetG h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:14px 8px 6px}
+#sheetG article{border-radius:15px;border:1px solid var(--edge);overflow:hidden;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+#sheetG article button{box-shadow:none!important;border:none!important;margin:0!important;border-radius:0!important;width:100%;background:none!important;display:flex;align-items:center;gap:10px;font-size:15px;min-height:46px;padding:6px 12px!important;text-align:left;font-weight:600;color:inherit}
+#sheetG article button+button{border-top:1px solid var(--edge)!important}
+#sheetG article button:active{background:#84966533!important}
+#sheetG article svg{width:28px;height:28px}
+#sheetG small{margin-left:auto;font-weight:400;color:var(--muted)}
+#sheetG article button:after{content:'›';font-size:21px;color:var(--muted)}
+#sheetG footer{text-align:center;font-size:12px;margin:15px auto 0;color:var(--muted)}
+html.homePages:not(.insidePage) body:not(.simple-mode) .app main #underTiles{display:none!important}
+#pageToggle:before,#pageToggle .viewTab svg{display:none}
+#pageToggle:after{width:46px;left:calc((100% - 44px)/2 * (var(--shift) + .5) - 23px);height:2.5px}
+html body .app #pageToggle button.viewTab{font-size:clamp(13px,3.9vw,16px)!important;min-width:0}
+html body .app #pageToggle #moreG{background:transparent!important;border:none!important;box-shadow:none!important;color:var(--ink)!important;min-width:0}
+#moreG svg{width:27px;height:27px;stroke-width:1.25}
+#moreG circle{fill:var(--surface)}
+#moreG:active{opacity:.6}
+#sheetG{padding-bottom:calc(16px + var(--system-bottom,0px));max-height: min(92dvh,calc(100vh - var(--system-top,0px) - 6px))}
+#sheetG article button svg{flex:none}
+#sheetG article button{overflow-wrap:anywhere}
+#sheetG article button:after{margin-left:auto}
+#sheetG article button[data-to="appAbout"] small{color:var(--accent)}
+.legendG{flex-wrap:wrap}
+@media(prefers-reduced-motion:reduce){#sheetG[open]{animation:none}}
+
+/* Public navigation. Preserve the two monitoring views in portrait; the same
+   menu opens from the compact header after rotation. */
+html.homePages .app>.tabs,html.homePages .app #monitorRail{display:none!important}
+html.homePages .app #pageToggle{grid-template-columns:minmax(0,1fr) minmax(0,1fr) var(--menu-width);--menu-width:clamp(82px,27vw,104px)}
+html.homePages .app #pageToggle:after{left:calc((100% - var(--menu-width))/2 * (var(--shift) + .5) - 23px)}
+html.homePages body .app #pageToggle #moreG{
+ display:flex;align-items:center;justify-content:center;gap:4px;font-size:clamp(13px,3.9vw,16px);line-height:1.15;font-weight:600}
+#moreG svg{width:18px;height:18px;flex:none}
+html.homePages.unseen #moreG:after,html.homePages.unseen #wideMenu:after{
+ content:'';position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:#ecac44;box-shadow:0 0 0 1px var(--surface)}
+html.homePages #sheetG header>button{width:44px;height:44px;min-height:44px;top:12px}
+html.homePages #sheetG header{padding-right:49px}
+#sheetG article button>svg{width:26px;height:26px}
+#sheetG article button[data-to=appAbout]:has(small):after{margin-left:0}
+#sheetG article button[data-to=appAbout] small{white-space:nowrap;flex:none;font-size:11px}
+html.homePages #sheetG h3{margin:10px 6px 4px}
+html.homePages #sheetG article button{min-height:45px;padding:5px 10px!important}
+html.homePages #sheetG{padding-bottom:calc(10px + var(--system-bottom,0px));max-height:calc(var(--visible-height,100vh) - var(--system-top,0px) - 8px)}
+@media(max-height:620px) and (orientation:portrait){
+ html.homePages #sheetG h3{line-height:1.15;margin:4px 5px 2px;font-size:11px}
+ html.homePages #sheetG article button{min-height:44px;padding-block:4px!important}
+}
+@media(orientation:landscape) and (max-height:600px){
+ html.homePages body .app, html.homePages[data-system-insets] body .app{
+  --top-row:clamp(36px,10.5vh,44px);--shell-pad:5px;
+  --monitor-height:calc(var(--visible-height,100vh) - var(--system-top,0px) - var(--system-bottom,0px) - var(--top-row) - 12px);
+  --lcd-fit:calc((var(--monitor-height) - 6px)*1.49253);
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--top-row) minmax(0,1fr);
+  padding:calc(var(--system-top,0px) + 3px) calc(var(--system-right,0px) + 6px) calc(var(--system-bottom,0px) + 5px) calc(var(--system-left,0px) + 6px);
+  gap:4px;align-content:stretch;min-width:0
+ }
+ html.homePages body .app>.app-scroll{
+  grid-column:1;grid-row:2;display:block;overflow:auto;padding:0;min-width:0;min-height:0;overscroll-behavior:contain}
+ html.homePages body .app.welcomeMode>.app-scroll{grid-row:1/-1}
+ html.homePages body .app.welcomeMode #mainPanel{align-content:safe center}
+ html.homePages body .app #mainPanel:not([hidden]){align-content:safe center;min-width:0;grid-template-columns:minmax(0,1fr)}
+ html.homePages body .app #mainPanel>:is(#lcd,#groupSecond){width:100%;max-width:var(--lcd-fit)}
+ html.homePages body .app #mainPanel>#lcd:not([data-settings-open]):not([data-look="3d"][data-scene="scene"]){max-width:none}
+ html.homePages body .app #mainPanel #demoBanner{display:none!important}
+ html.homePages body .app>#landscapeBrand{display:none!important}
+ html.homePages body.simple-mode .app>#landscapeBrand{
+  grid-area:1/1;display:flex!important;justify-self:end;align-items:center;align-self:stretch;min-height:0;
+  padding-inline:14px;cursor:pointer}
+ html.homePages body.simple-mode .app>#landscapeBrand span{writing-mode:horizontal-tb;font-size:13px;letter-spacing:0}
+ html.homePages body:not(.simple-mode) .app #monitorRail:not([hidden]){
+  grid-area:1/1;display:flex!important;gap:clamp(5px,1vw,12px);align-items:center;padding-inline:4px;min-width:0;
+  color:var(--ink);font:650 clamp(12px,1.8vw,15px)/1.1 system-ui,sans-serif}
+ #monitorRail .brand-identity{margin-right:auto;gap:4px;flex:none}
+ #monitorRail .brand-name strong{font:750 clamp(12px,1.8vw,15px)/1 system-ui,sans-serif;letter-spacing:.04em}
+ #monitorRail .brand-identity :is(img,svg){width:28px;height:28px}
+ html:not([data-palette=classic]) #monitorRail .brand-identity img{display:none}
+ #monitorRail button{
+  display:inline-flex;align-items:center;justify-content:center;position:relative;height:100%;min-height:0;min-width:0;
+  margin:0;gap:7px;border-radius:12px;padding:0 12px;background:var(--surface);border:1px solid var(--edge);
+  color:inherit;font:inherit;line-height:1.2;touch-action:manipulation}
+ #monitorRail button[hidden]{display:none!important}
+ #monitorRail button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #monitorRail button svg{width:18px;height:18px;flex:none}
+ #monitorRail button:active{background:var(--tileTint)}
+ #monitorRail #wideMenu,#monitorRail #wideDemoExit{flex:none}
+ #monitorRail #wideConnection{font-size:.88em;max-width:30%;padding-inline:9px}
+ #wideDevices:before{content:'';flex:none;width:9px;height:9px;border-radius:50%;background:var(--signal-color,#9ca9ab);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal-color,#9ca9ab) 18%,transparent)}
+ #wideDevices[data-state=ok]{--signal-color:#21ba6d}
+ #wideDevices[data-state=lost]{--signal-color:#dc5142}
+ #wideDevices[data-state=late]{--signal-color:#cb8514}
+ #monitorRail #wideDevices{max-width:40%;gap:8px}
+ #wideDevices:after{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+ html[data-linza] body .app #monitorRail{color:var(--lz-ink)!important}
+ html[data-linza] body .app #monitorRail button{
+  color:var(--lz-ink)!important;background:var(--lz-pane)!important;border-color:rgba(var(--lz-rim),.48)!important;
+  backdrop-filter:var(--lz-blur);-webkit-backdrop-filter:var(--lz-blur)}
+ html[data-linza] body .app #monitorRail button:active{background:var(--lz-solid)!important}
+ html.homePages[data-linza] body .app #mainPanel[data-side-tiles]:not([hidden]){
+   grid-template-columns:minmax(0,1.5fr) minmax(276px,1fr);gap:6px 8px}
+ html.homePages[data-linza] body .app #mainPanel[data-side-tiles][data-picture-only]:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ html.homePages[data-linza] body .app #mainPanel[data-picture-only] #lzSide{display:none!important}
+ #monitorRail #widePicture{width:42px;flex:none;padding:0}
+ #widePicture[aria-pressed=false] .restore,#widePicture[aria-pressed=true] .enlarge{display:none}
+ html.homePages[data-linza] body .app #lzSide{max-height:var(--monitor-height)}
+ html.homePages[data-linza] body .app #lzSide #wide:not([hidden]){min-height:calc(min(var(--monitor-height),38vw) - 2px)}
+ html.homePages[data-linza] body .app #lzSide #wide .wc{display:flex;flex-direction:column;justify-content:space-evenly}
+ html.homePages body #savedDialog.topPicker{max-width:calc(100vw - var(--system-left,0px) - var(--system-right,0px) - 16px)}
+ html.homePages body dialog#sheetG[open]{
+  display:grid;grid-template-columns:repeat(var(--menu-columns,3),minmax(0,1fr));align-items:start;gap:0 10px;
+  padding-inline:14px;width:min(800px,calc(100vw - var(--system-left,0px) - var(--system-right,0px) - 12px))!important;
+  top:auto;left:var(--system-left,0px);right:var(--system-right,0px);margin:auto auto 0!important}
+ html.homePages #sheetG header{grid-column:1/-1}
+ html.homePages #sheetG h3{grid-row:2;margin:9px 4px 6px;letter-spacing:.6px}
+ html.homePages #sheetG article{grid-row:3}
+ html.homePages #sheetG article button{font-size:14px;line-height:1.2;gap:6px;padding-inline:7px!important;min-height:48px}
+ html.homePages #sheetG article svg{width:22px;height:22px}
+ html.homePages #sheetG article button[data-to=appAbout] small{font-size:0;width:7px;height:7px;background:#ecac44;border-radius:50%}
+}
+@media(orientation:landscape) and (max-width:480px){
+ #monitorRail .brand-name{display:none}
+ #monitorRail button{padding-inline:8px;gap:4px}
+ #monitorRail #wideConnection{max-width:24%}
+}
+@media(orientation:landscape) and (max-width:680px){
+ html.homePages #sheetG article button{font-size:13px;min-height:45px}
+ html.homePages #sheetG article button:after{display:none}
+}
+/* Keep manual entry and pair selection usable with a short viewport. */
+#connectionDialog.direct-entry :is(#discoveryMenu,#connectionModes,#manualEntry>summary){display:none!important}
+html #connectionDialog.direct-entry #manualEntry{margin:0;padding:0;border:none}
+#connectionDialog.direct-entry #connectionForm{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:end}
+#connectionDialog.direct-entry #connectionForm>*{min-width:0;grid-column:1/-1;margin:0}
+#connectionDialog.direct-entry #connectionForm>label:nth-of-type(3){grid-column:1}
+#connectionDialog.direct-entry #connectionForm>details{grid-column:2}
+#connectionDialog.direct-entry #connectionForm>details[open]{grid-column:1/-1}
+#connectionDialog.direct-entry #connectionForm>details>summary{font-size:14px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:5px}
+#connectionDialog.direct-entry #connectionForm>details>summary:before{content:'▸';margin-right:4px}
+#connectionDialog.direct-entry #connectionForm>details[open]>summary:before{content:'▾'}
+#connectionDialog.direct-entry #connectionForm :is(input,select){width:100%;min-width:0;min-height:44px;margin-block:2px}
+#connectionDialog.direct-entry #connectionForm>.hint:empty{display:none}
+#connectionDialog.direct-entry #connectionForm>.hint{font-size:13px;line-height:1.3}
+#connectionDialog.direct-entry #formTitle,#groupDialog #groupTitle{font-size:17px;line-height:1.2;min-width:0;flex:1}
+#groupDialog .pairModes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+#groupDialog .pairModes button{margin:0;padding:6px;line-height:1.15;min-height:46px;overflow-wrap:anywhere}
+#groupDialog #groupChoices .groupSources label{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px;font-size:13px}
+#groupDialog #groupChoices .groupSources select{margin:0;min-height:44px;padding:5px}
+#groupDialog #groupChoices .hint{margin:6px 0 9px;line-height:1.32;font-size:13px}
+#groupDialog #groupChoices .groupName{font-weight:600;font-size:14px}
+#groupDialog #saveGroup{margin:0}
+#groupDialog #groupChoices .groupSources{gap:7px}
+#savedPick .group-entry .saved-select strong{display:block;font-size:14px;line-height:1.25}
+html.homePages #savedDialog.topPicker .switchRow small{white-space:normal;overflow-wrap:anywhere}
+
+#connectionDialog.direct-entry #connectionForm>details>summary{border:1px solid var(--edge);border-radius:12px;background:var(--tileTint)}
+#groupDialog .pairModes button:focus-visible{outline-offset:-3px}
+@media(orientation:landscape) and (max-height:520px) and (min-width:510px){
+ html.homePages body .app.welcomeMode #empty:not([hidden]){
+   display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6px 12px;
+   width:min(100%,710px);max-width:none;padding:5px 10px}
+ .app.welcomeMode #empty>img{display:none}
+ .app.welcomeMode #empty :is(h2,p,small){grid-column:1/-1}
+ .app.welcomeMode #empty h2{font-size:20px}
+ .app.welcomeMode #empty p{font-size:14px;line-height:1.25}
+ .app.welcomeMode #empty small{grid-row:5}
+ .app.welcomeMode #empty :is(#entry,#firstAdd,#demoStart,.welcome-actions button){
+  font-size:15px;padding:6px 8px;line-height:1.22;min-height:46px}
+ .app.welcomeMode #empty .welcome-actions{margin:0}
+ html.homePages body dialog#groupDialog{width:min(710px,calc(100vw - 36px - var(--system-left,0px) - var(--system-right,0px)));max-width:none;padding:10px 14px}
+ #groupDialog #groupChoices:has(.pairModes){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:7px 14px;align-items:center}
+ #groupDialog #groupChoices .groupName{grid-area:1/1;margin:0}
+ #groupDialog #groupChoices .pairModes{grid-area:2/1}
+ #groupDialog #groupChoices .groupSources:not([hidden]){grid-area:1/2/4/3;margin:0}
+ #groupDialog #groupChoices .groupSources .hint{margin:0;font-size:12px;line-height:1.26}
+ #groupDialog #groupChoices .groupSources[hidden]+#saveGroup{grid-area:1/2/3/3}
+ #groupDialog #groupChoices #saveGroup{grid-column:1}
+ #groupDialog #groupChoices .groupSources:not([hidden])+#saveGroup{grid-area:3/1}
+ #groupDialog header{margin:0 0 8px}
+}
+@media(max-height:415px) and (orientation:landscape) and (min-width:540px){
+ html.homePages body dialog#connectionDialog.direct-entry{width:min(740px,calc(100vw - 32px - var(--system-left,0px) - var(--system-right,0px)));max-width:none;padding:10px 14px}
+ #connectionDialog.direct-entry header{margin:0 0 5px}
+ #connectionDialog.direct-entry #connectionForm{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:5px 9px}
+ #connectionDialog.direct-entry #connectionForm>label{grid-column:auto;line-height:1.15}
+ #connectionDialog.direct-entry #connectionForm>label:nth-of-type(3){grid-column:3}
+ #connectionDialog.direct-entry #connectionForm>details:not([open]){grid-column:1}
+ #connectionDialog.direct-entry #connectionForm>details:not([open])~#connect{grid-column:2/-1}
+ #connectionDialog.direct-entry #connectionForm>details:not([open])~#formStatus:not(:empty){grid-column:1/-1}
+}
+
+/* This menu is anchored to its caller. Keep long menus scrollable on small screens. */
+html.homePages body dialog#sheetG[open]{
+ --menu-top:max(calc(var(--system-top,0px) + 6px),var(--menu-y,8px));
+ --menu-right:max(calc(var(--system-right,0px) + 8px),var(--menu-x,8px));
+ margin:0!important;inset:var(--menu-top) var(--menu-right) auto auto!important;
+ width:min(374px,calc(100% - var(--system-left,0px) - var(--menu-right) - 8px))!important;
+ max-height:calc(var(--visible-height,100vh) - var(--menu-top) - var(--system-bottom,0px) - 9px)!important;
+ padding-bottom:8px;border-radius:21px!important;overflow:auto;transform-origin:100% 0;animation:none!important
+}
+html.homePages body dialog#sheetG header:before{display:none}
+html.homePages body dialog#sheetG header{padding-top:6px}
+html.homePages body dialog#sheetG header>button{top:6px}
+@media(orientation:landscape) and (max-height:600px) {
+ html.homePages body dialog#sheetG[open]{
+  --menu-right:calc(var(--system-right,0px) + 8px);
+  width:min(800px,calc(100% - var(--system-left,0px) - var(--menu-right) - 8px))!important
+ }
+}

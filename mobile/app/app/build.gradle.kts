@@ -5,17 +5,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// versionCode = CI run number + offset, so every build installs over the old app.
-// A local build without GITHUB_RUN_NUMBER falls back to 16.
+// Every local/CI build gets a fresh versionCode so it installs over previous builds.
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-val computedVersionCode = if (runNumber != null && runNumber > 0) 1000 + runNumber else 16
-val appVersionName = "0.13.0"
+val computedVersionCode = if (runNumber != null && runNumber > 0) 1000 + runNumber else 60001
+val appVersionName = "5.0-test-http"
 
-// Release signing comes from the environment (GitHub Secrets in CI):
-//   ANDROID_KEYSTORE_FILE (path to the .jks), ANDROID_KEYSTORE_PASSWORD,
-//   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
-// The key itself is never in this repository. Without these values the build
-// falls back to the debug key, as before.
+// Release signing comes from the environment (GitHub Secrets in CI).
 val keystorePath = System.getenv("ANDROID_KEYSTORE_FILE").orEmpty()
 val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
 val keyAliasName = System.getenv("ANDROID_KEY_ALIAS").orEmpty()
@@ -53,8 +48,6 @@ android {
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            // With the secrets present the debug APK gets the same key as the
-            // release one, so an update installs over the previous build.
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -72,14 +65,7 @@ android {
 dependencies {
     // WebViewAssetLoader: serves assets on an https origin so ES modules load.
     implementation("androidx.webkit:webkit:1.12.1")
-    // Own camera scanner: CameraX preview + bundled ML Kit model.
-    // No Google Play services needed, so the camera opens on any phone.
-    implementation("androidx.activity:activity:1.9.0")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mlkit:barcode-scanning:17.2.0")
-    // EncryptedSharedPreferences for the MQTT password and the pairing token.
+    // EncryptedSharedPreferences for the ESP32 HTTP password.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     testImplementation("junit:junit:4.13.2")

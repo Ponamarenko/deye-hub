@@ -155,7 +155,7 @@ object LinkState {
     }
 
     @Synchronized
-    fun status(version: String, versionCode: Long, pairBase: String, hasSettings: Boolean): JSONObject {
+    fun status(version: String, versionCode: Long, hasSettings: Boolean): JSONObject {
         val out = JSONObject()
         out.put("kind", kind)
         out.put("label", labelOf(kind))
@@ -169,7 +169,6 @@ object LinkState {
         out.put("hasData", hasData())
         out.put("version", version)
         out.put("versionCode", versionCode)
-        out.put("pairBase", pairBase)
         out.put("hasSettings", hasSettings)
         return out
     }
@@ -177,7 +176,7 @@ object LinkState {
     @Synchronized
     fun report(version: String, versionCode: Long): String {
         val lines = ArrayList<String>()
-        lines.add("Deye Hub " + version + " (" + versionCode + ")")
+        lines.add("Dye Hub " + version + " (" + versionCode + ")")
         lines.add("Джерело: " + labelOf(kind) + if (address.isEmpty()) "" else " · " + address)
         if (device.isNotEmpty()) lines.add("Device ID: " + device)
         lines.add("Остання відповідь: " + when {
@@ -194,9 +193,7 @@ object LinkState {
     }
 
     fun labelOf(kind: String): String = when (kind) {
-        "board" -> "локальна плата"
-        "mqtt" -> "хмара MQTT"
-        "direct" -> "логер напряму"
+        "board" -> "ESP32 HTTP"
         else -> "джерело не вибране"
     }
 

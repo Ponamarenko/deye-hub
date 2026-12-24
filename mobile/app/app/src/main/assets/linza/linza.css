@@ -1,0 +1,123 @@
+/* Лінза · local WebView assets. The backdrop is anchored to the viewport, independent of tile count. */
+@font-face{font-family:Lab;font-style:normal;font-weight:400;font-display:swap;src:url(400Regular.woff) format("woff")}
+@font-face{font-family:Lab;font-style:normal;font-weight:700;font-display:swap;src:url(700Bold.woff) format("woff")}
+html[data-linza]{
+ --lz-blur:blur(5px) saturate(.94) brightness(.76);
+ --lz-cast:rgba(9,20,38,.24);
+ --lz-pane:rgba(var(--lz-tint),var(--lz-density));
+ --lz-shade:rgba(8,20,42,.26);
+ --lz-rail:rgba(245,250,255,.22);
+ --lz-solid:rgba(15,34,56,.79);
+ --lz-accent:#9adfff;
+}
+html[data-linza][data-lz-mode=day]{
+ --lz-blur:blur(5px) saturate(.84) brightness(1.2) contrast(.82);
+ --lz-shade:rgba(255,255,255,.35);
+ --lz-rail:rgba(18,44,62,.22);
+ --lz-solid:rgba(241,248,255,.8);
+ --lz-accent:#095585;
+}
+html[data-linza=olive]{--lz-accent:#dcf6ab}
+html[data-linza=olive][data-lz-mode=day]{--lz-accent:#395621}
+html[data-linza=dawn]{--lz-accent:#ffcfb0}
+html[data-linza=dawn][data-lz-mode=day]{--lz-accent:#833824}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode){isolation:isolate}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode)::before{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:var(--lz-photo) center bottom / cover no-repeat;
+}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode) .app{
+ background:none!important;box-shadow:none!important;
+}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode) .app .brand,
+html[data-linza] #mainPanel{
+ --ink:var(--lz-ink);--muted:var(--lz-soft);--edge:rgba(var(--lz-rim),.5);
+ --tileTrack:var(--lz-rail);--tileTint:var(--lz-rail);
+ color:var(--ink);
+}
+html[data-linza] body .app #mainPanel tehnika-lcd[data-lab],
+html[data-linza] body .app #mainPanel #wide .wc,
+html[data-linza] body .app #mainPanel #indicatorRail .indicator-tile{
+ background:var(--lz-pane)!important;
+ border:1px solid rgba(var(--lz-rim),.5)!important;
+ box-shadow:0 4px 14px -3px var(--lz-cast)!important;
+ -webkit-backdrop-filter:var(--lz-blur);backdrop-filter:var(--lz-blur);
+ color:var(--lz-ink)!important;
+}
+html[data-linza] body .app #mainPanel tehnika-lcd[data-lab]{position:relative;z-index:2;padding:1px;border-radius:18px;overflow:visible!important}
+html[data-linza] #mainPanel #wide .wc,html[data-linza] #mainPanel #indicatorRail .indicator-tile{
+ font-family:Lab,Arial,sans-serif;text-shadow:0 1px 2px var(--lz-shade);border-radius:14px;
+}
+html[data-linza] body .app #mainPanel #wide .wt,html[data-linza] body .app #mainPanel #wide .wp,html[data-linza] body .app #mainPanel #wide .wr b,
+html[data-linza] body .app #mainPanel .indicator-number{color:var(--lz-ink)!important}
+html[data-linza] body .app #mainPanel #wide .wt small,html[data-linza] body .app #mainPanel #wide .wr,html[data-linza] body .app #mainPanel .indicator-name{color:var(--lz-soft)!important}
+html[data-linza] #wide .wp .soc{color:var(--lz-accent)!important;background:none!important;padding-inline:2px!important}
+html[data-linza] #wide .wl{background:var(--lz-rail)!important}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode) .app .brand #device,
+html[data-linza] body .app #mainPanel #pageToggle,
+html[data-linza] body .app #mainPanel #tilesToggle,
+html[data-linza] body .app #mainPanel #batteryStrip .bs-card,
+html[data-linza] body .app #mainPanel #gestureNote:not([hidden]){
+ color:var(--lz-ink)!important;
+ background:var(--lz-pane)!important;border:1px solid rgba(var(--lz-rim),.5)!important;
+ box-shadow:0 3px 9px -4px var(--lz-cast)!important;
+ -webkit-backdrop-filter:var(--lz-blur);backdrop-filter:var(--lz-blur);
+ border-radius:14px;
+}
+html[data-linza] body .app #mainPanel #pageToggle button.viewTab[aria-pressed=true]{color:var(--lz-ink)!important;background:var(--lz-rail)!important}
+html[data-linza] body .app #mainPanel #pageToggle #moreG{background:none!important;box-shadow:none!important;color:var(--lz-ink)!important}
+html[data-linza] #mainPanel #pageToggle:after{background:var(--lz-accent)!important}
+html[data-linza] body .app #mainPanel #gestureNote{padding:9px 10px}
+html[data-linza] body .app #mainPanel #statisticsTab:not([hidden]){background:var(--bg);border-radius:16px;padding:10px}
+html[data-linza] body .app #mainPanel .status-line{background:var(--lz-solid);padding:4px 8px;border-radius:10px}
+html[data-linza] body .app #mainPanel #wide .wc:active,html[data-linza] body .app #indicatorRail .indicator-tile:active{filter:brightness(1.11)}
+@supports not (backdrop-filter:blur(5px)){
+ html[data-linza]{--lz-pane:rgba(var(--lz-tint),.82)}
+}
+@media(orientation:landscape){
+ html[data-linza]:not(.insidePage) body:not(.welcomeMode)::before{background-position:50% var(--lz-crop)}
+}
+html[data-linza]:not(.insidePage) body:not(.welcomeMode) .app::before{display:none!important}
+html[data-linza] body .app #mainPanel #wide .wt>.wi:not(.lz-icon){display:none}
+html[data-linza] #wide .lz-icon{flex-shrink:0;overflow:visible}
+html[data-linza][data-lz-mode=night] #wide{--pylonEdge:#c7ddee;--wireCore:#bfdef9;--houseRim:#bcdaea;--iconInk:#d6f3ff;--iconLine:#3476a3}
+html[data-linza][data-lz-mode=day] #wide{--pylonEdge:#223a53;--wireCore:#263d50;--houseRim:#163955;--iconInk:#204d6b;--iconLine:#ebfbff}
+html[data-linza] body .app #mainPanel #wide .wt small{font-size:.76em}
+html[data-linza] body .app #mainPanel #wide .wr{font-size:.88em}
+html[data-linza] #holdTip:not([hidden]){background:var(--lz-solid);color:var(--lz-ink);padding:5px 8px;border-radius:9px}
+html[data-linza] body .app #mainPanel tehnika-lcd[data-lab]{background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-linza] body .app #mainPanel tehnika-lcd[data-lab]::before{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+ background:var(--lz-pane);-webkit-backdrop-filter:var(--lz-blur);backdrop-filter:var(--lz-blur);
+}
+html[data-linza] #mainPanel[data-side-tiles]:not([hidden]){
+ display:grid!important;grid-template-columns:minmax(0,1.14fr) minmax(270px,1fr);column-gap:9px;align-items:center;
+}
+html[data-linza] #mainPanel[data-side-tiles] #demoBanner{grid-column:1/-1}
+html[data-linza] #mainPanel[data-side-tiles] #lcd{grid-column:1}
+html[data-linza] #lzSide{
+ grid-column:2;width:100%;min-width:0;max-height:calc(100vh - var(--system-top,0px) - var(--system-bottom,0px) - 18px);
+ overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+}
+html[data-linza] body .app #lzSide #wide:not([hidden]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0!important}
+html[data-linza] body .app #lzSide #wide .wc{padding:6px 7px;font-size:clamp(10px,1.46vw,14px)}
+html[data-linza] body .app #lzSide #wide .wt{gap:3px}
+html[data-linza] body .app #lzSide #wide .wi{width:17px;height:17px}
+
+html[data-lz-mode=day]{
+ --lz-scene-01:url("linza/new01.webp");
+ --lz-scene-02:url("linza/new02.webp");
+ --lz-scene-03:url("linza/new03.webp");
+ --lz-scene-04:url("linza/new04.webp");
+ --lz-scene-07:url("linza/new07.webp");
+ --lz-scene-08:url("linza/new08.webp");
+}
+
+html[data-lz-mode=night]{
+ --lz-scene-01:url("linza/night01.webp");
+ --lz-scene-02:url("linza/night02.webp");
+ --lz-scene-03:url("linza/night03.webp");
+ --lz-scene-04:url("linza/night04.webp");
+ --lz-scene-07:url("linza/night07.webp");
+ --lz-scene-08:url("linza/night08.webp");
+}

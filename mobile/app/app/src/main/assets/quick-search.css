@@ -1,0 +1,115 @@
+/* Add device · colours come from the active surface. */
+#connectionDialog.qActive>:not(header):not(#quickPanel),#connectionDialog.direct-entry #quickHome{display:none!important}
+#quickPanel,#quickHome{color:var(--ink);min-width:0}
+/* Т-Сервіс · Сигнал. Keep the original height at both breakpoints. */
+:is(#connectionDialog,#welcomeMethods) #quickAuto{
+ position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+ gap:4.6%;padding:10px 5% 10px 3.5%;border:1px solid #8ecdff77;border-radius:22px;overflow:hidden;
+ background:radial-gradient(ellipse at 5% -30%,#65c4ff80,transparent 69%),linear-gradient(115deg,#174f8a,#0d437c 62%,#0c335d);
+ color:#fff;box-shadow:inset 0 1px 1px #ddfaff7d,0 5px 12px #02081725;text-align:left;line-height:1.2;transition:transform .16s
+}
+:is(#connectionDialog,#welcomeMethods) #quickAuto:active{transform:scale(.978)}
+:is(#connectionDialog,#welcomeMethods) #quickHome #quickAuto,:is(#connectionDialog,#welcomeMethods) #quickAuto span,:is(#connectionDialog,#welcomeMethods) #quickAuto strong,:is(#connectionDialog,#welcomeMethods) #quickAuto small,:is(#connectionDialog,#welcomeMethods) #quickAuto svg{color:white!important}
+#quickAuto strong,#quickAuto small{display:block}
+#connectionDialog #quickPanel details{margin:0;padding:0 12px;border-radius:14px;border:1px solid var(--edge);background:var(--surface)}
+#connectionDialog #quickPanel details[open]{padding-bottom:10px}
+#connectionDialog #quickPanel details summary{padding:11px 0;background:none!important}
+#quickAuto strong{font-size:clamp(1.45rem,6.8vw,2rem);letter-spacing:.035em;font-weight:700;line-height:1.14}
+:is(#connectionDialog,#welcomeMethods) #quickAuto #quickHint{font-size:.93rem;margin-top:3px;font-weight:400;color:#e0f3ff!important;line-height:1.28}
+#quickAuto .qDial{position:relative;width:clamp(66px,calc(18vw + 10px),94px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;box-shadow:0 0 20px #219dff47}
+#quickAuto .qTicks{position:absolute;inset:0;width:100%;height:100%}
+#quickAuto .qSignal{position:relative;width:45%;height:auto;stroke:currentColor;fill:none;stroke-linecap:round;stroke-width:1.65;filter:drop-shadow(0 0 5px #8cecff77)}
+#quickAuto .qSweep{transform-origin:50% 50%;transform-box:view-box;animation:qRotate 16s linear infinite}
+@keyframes qRotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#quickAuto .qSweep{animation:none}:is(#connectionDialog,#welcomeMethods) #quickAuto{transition:none}}
+#quickHome .qDivider{display:flex;align-items:center;gap:10px;margin:17px 0 10px;color:var(--muted);font-size:.85rem;font-weight:600;text-align:center}
+.qDivider:before,.qDivider:after{content:"";height:1px;background:var(--edge);flex:1}
+:is(#connectionDialog,#welcomeMethods) #connectionModes{gap:7px;border-radius:16px;padding:0;background:none;grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(#connectionDialog,#welcomeMethods) #connectionModes button{display:flex;justify-content:center;align-items:center;gap:6px;font-weight:600;font-size:.94rem;min-height:48px;border-radius:14px;line-height:1.15;padding:9px 5px;overflow-wrap:anywhere}
+#connectionModes svg{stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none;width:20px;height:20px;flex-shrink:0}
+#connectionModes #quickBle svg{color:#448eea}
+#connectionModes #quickAp svg{color:var(--accent)}
+#quickPanel{display:flex;flex-direction:column;gap:10px;min-width:0;overflow-wrap:anywhere;padding-bottom:4px}
+#quickPanel h3,#quickPanel p{margin:0}
+#quickPanel h3{font-size:1.12rem;line-height:1.35}
+#quickPanel progress{width:100%;accent-color:var(--accent);height:10px}
+#quickPanel .qHead{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:.95rem;font-weight:650}
+#quickPanel .qHead .qBack{width:auto;padding:6px 8px;background:none;border:0;box-shadow:none;color:var(--ink)}
+#quickPanel button{width:100%;min-height:46px;padding:10px 12px;line-height:1.28;font-size:1rem;border-radius:14px}
+#quickPanel .qStep,#quickPanel .qMuted,#quickPanel .qAge{color:var(--muted);line-height:1.4}
+#quickPanel .qReason{color:#964315}
+html[data-dark=true] #quickPanel .qReason{color:#ffca8b}
+#quickPanel .qGroup{display:grid;gap:6px;min-width:0}
+#quickPanel .qDevice{display:grid;gap:3px;text-align:left;min-width:0;position:relative;border:1px solid var(--edge);padding:12px 14px;border-radius:16px;background:var(--surface);color:var(--ink);line-height:1.33}
+#quickPanel .qDevice[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface))}
+#quickPanel .qDevice[aria-pressed=true]:after{content:"✓";position:absolute;right:11px;top:10px;color:var(--accent);font-weight:800}
+#quickPanel .qDevice strong{padding-right:17px}
+#quickPanel .qDevice small{display:block;font-size:.84rem;font-weight:500}
+#quickPanel .qHost{color:var(--muted);font-variant-numeric:tabular-nums}
+#quickPanel .qPending{margin-top:8px}
+#quickPanel summary{cursor:pointer;min-height:42px;padding:9px 0}
+#quickPanel .qActions,#quickPanel .qMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#quickPanel .qMetrics>div{padding:10px;border-radius:12px;background:var(--bg);border:1px solid var(--edge)}
+#quickPanel .qMetrics small{display:block;color:var(--muted);font-size:.8rem}
+#quickPanel .qMetrics strong{font-size:1.05rem}
+#quickPanel input{width:100%;margin-bottom:6px}
+@media (max-width:360px),(max-height:540px){
+ :is(#connectionDialog,#welcomeMethods) #quickAuto{gap:9px;padding:6px 12px}
+ :is(#connectionDialog,#welcomeMethods) #quickAuto .qDial{width:60px}
+ :is(#connectionDialog,#welcomeMethods) #connectionModes button{font-size:.88rem;min-height:44px}
+ #quickHome .qDivider{margin:10px 0 6px}
+}
+
+#connectionDialog #quickForms{display:none}
+#connectionDialog.qNative:not(.qActive):not(.direct-entry) #quickHome:not([hidden])~#quickForms{display:grid;gap:8px}
+#connectionDialog.qNative #quickHome:not([hidden])~:is(#discoveryMenu,#tcpDiscovery),
+#connectionDialog.qNative:not(.direct-entry) #quickHome:not([hidden])~:is(#manualEntry:not([open]),#tcpConnection){display:none!important}
+#connectionDialog #quickForms .hint{margin:4px 0 6px;text-align:center}
+#connectionDialog #quickForms button{min-height:46px;border-radius:14px;width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.97rem;line-height:1.28}
+#connectionDialog #quickForms button:after{content:"›";font-size:1.25rem;color:var(--muted)}
+:is(#connectionDialog,#welcomeMethods) #modeV5 svg,:is(#connectionDialog,#welcomeMethods) #modeTcp svg{color:var(--accent)}
+@media (max-width:360px){:is(#connectionDialog,#welcomeMethods) #connectionModes button{font-size:.84rem;gap:4px}:is(#connectionDialog,#welcomeMethods) #connectionModes svg{width:16px}}
+
+#passportAction[hidden]{display:none!important}
+#passportAction:not([hidden]){
+ display:flex;align-items:center;gap:clamp(8px,2.4vw,15px);width:100%;padding:8px 13px;margin:8px 0 3px;
+ text-align:left;min-height:58px;height:auto;line-height:1.24;font:inherit;color:white;
+ background:linear-gradient(114deg,#12699d,#084575 76%,#083761);
+ border:1px solid #70c9fa;border-radius:17px;box-shadow:inset 0 1px 0 #ffffff45,0 3px 9px #021c3826;
+ white-space:normal;cursor:pointer
+}
+#passportAction:active{filter:brightness(1.16)}
+#passportAction:focus-visible{outline:3px solid #26c4ff;outline-offset:2px}
+#passportAction svg{flex:none;width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#passportAction svg:last-child{width:22px;margin-left:auto}
+#passportAction span{min-width:0}
+#passportAction strong,#passportAction small{display:block;line-height:1.25;letter-spacing:0}
+#passportAction strong{font-size:clamp(17px,4.8vw,21px);font-weight:750}
+#passportAction small{font-size:clamp(12px,3.1vw,15px);font-weight:500;color:#e2f6ff;margin-top:3px}
+
+html body .app #mainPanel #passportAction:not([hidden]),
+html body .app #mainPanel #passportAction strong,
+html body .app #mainPanel #passportAction svg {color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none}
+html body .app #mainPanel #passportAction small{color:#e2f6ff!important;-webkit-text-fill-color:#e2f6ff!important}
+html body .app #mainPanel #passportAction:not([hidden]){background:linear-gradient(114deg,#116798,#084575 76%,#083761)!important}
+@media (orientation:landscape) and (max-height:600px){
+ html.homePages body .app #mainPanel.has-passport:not([hidden]){align-content:safe center;row-gap:4px}
+ html.homePages body .app #mainPanel.has-passport>#lcd:not([hidden]),
+ html.homePages body .app #mainPanel.has-passport>#passportAction:not([hidden]){
+   max-width:calc((var(--monitor-height) - 56px)*1.46)!important;justify-self:center;grid-column:1
+ }
+ html.homePages body .app #mainPanel.has-passport #passportAction:not([hidden]){min-height:40px;height:40px;gap:8px;margin:0;border-radius:13px;padding:4px 12px}
+ #passportAction small{display:none}
+ #passportAction strong{font-size:16px}
+ #passportAction svg{width:24px;height:24px}
+ html.homePages[data-linza] body .app #mainPanel.has-passport[data-side-tiles] #lzSide{grid-column:2;grid-row:1 / span 2}
+ html.homePages[data-linza] body .app #mainPanel.has-passport[data-picture-only]>#passportAction{display:none!important}
+ html.homePages[data-linza] body .app #mainPanel.has-passport[data-picture-only]>#lcd:not([hidden]){max-width:none!important}
+}
+
+
+#loadCompare:not([hidden]){width:100%;font-size:clamp(12px,3.4vw,15px);min-height:42px;padding:5px 8px;line-height:1.3;white-space:normal}
+#loadCompare[hidden],html.homePages #mainPanel[data-picture-only] #loadCompare{display:none!important}
+@media (orientation:landscape) and (max-height:600px){
+ html.homePages #mainPanel #loadCompare{display:none!important}
+}

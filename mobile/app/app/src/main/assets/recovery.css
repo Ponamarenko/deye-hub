@@ -1,0 +1,126 @@
+#failureHelp{font-family:inherit;--sky:#9adfff;--line:rgba(201,232,255,.46);color:#f6faff;text-align:left;letter-spacing:normal}
+#failureHelp{display:block;margin:12px 0 0;padding:15px 13px 0;background:linear-gradient(125deg,rgba(33,64,94,.76),rgba(12,31,54,.85));border:1px solid var(--line);border-radius:19px;box-shadow:inset 0 1px rgba(245,252,255,.06),0 4px 10px -6px #061327aa;backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2)}
+#failureHelp svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;flex-shrink:0}
+#failureHelp .copy{display:flex;align-items:center;gap:11px;margin:0 1px 14px}
+#failureHelp .badge{width:42px;height:42px;border-radius:14px;flex-shrink:0;display:grid;place-items:center;color:#ffd095;background:#ffbd571c;border:1px solid #ffca7836}
+#failureHelp .badge svg{width:26px;height:26px;stroke-width:1.9}
+#failureHelp h2,#failureHelp p{padding:0;margin:0;font-family:inherit;letter-spacing:normal;text-align:left;line-height:1.25}
+#failureHelp h2{font-weight:700;font-size:18px;color:#fff}
+#failureHelp p{margin-top:4px;font-weight:400;font-size:14px;color:#d7e8fb;line-height:1.32}
+#failureHelp .pair{display:grid;grid-template-columns:.89fr 1.11fr;gap:9px}
+html body .app #failureHelp button{margin:0;padding:0;min-width:0;width:100%;height:auto;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;color:#f7fbff;font:700 16px/1.2 Lab,Roboto,system-ui,sans-serif;background:#233f5d88;border:1px solid #afd5efaa;border-radius:14px;box-shadow:none;touch-action:manipulation;cursor:pointer;white-space:normal;transition:filter .15s,transform .15s;-webkit-tap-highlight-color:transparent;letter-spacing:normal}
+html body .app #failureHelp .pair button{min-height:52px;padding:8px 4px}
+#failureHelp .pair button:not(.emphasis) svg{color:#a6e1ff}
+html body .app #failureHelp button.emphasis{color:#092840;background:linear-gradient(163deg,#b2e7ff,#8bd8ff);border-color:#c6f0ffad;box-shadow:0 2px 5px #071b2f38,inset 0 1px #e5f9ff40}
+html body .app #failureHelp #failureReport{color:#c3e5fb;min-height:45px;font-weight:400;font-size:14px;gap:6px;border:0;background:transparent;box-shadow:none}
+#failureHelp #failureReport svg{width:17px;height:17px;stroke-width:1.75}
+#failureHelp #failureReport .arrow{width:14px;height:14px;stroke-width:2.15}
+html body .app #failureHelp button:active{transform:scale(.97);filter:brightness(.91)}
+#failureHelp button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#failureHelp svg:is(.checking,.restored,.halt),#failureHelp:is([data-state=found],[data-state=search]) .lost,#failureHelp[data-state=search] .glass,#failureHelp[data-state=found] .pair{display:none}
+#failureHelp[data-state=search] svg:is(.checking,.halt),#failureHelp[data-state=found] svg.restored{display:block}
+#failureHelp[data-state=search] .badge{color:var(--sky);background:#62d1ff20;border-color:#64d5ff55}
+#failureHelp[data-state=found] .badge{color:#9cf5ce;background:#59e0af25;border-color:#80ebc54d}
+#failureHelp[data-state=found] .copy{margin-bottom:3px}
+#failureHelp[data-state=search] .checking,#retry[aria-busy=true] svg{animation:recoverySpin 1.15s linear infinite}
+#failureHelp button:disabled{cursor:default;opacity:.85}
+@keyframes recoverySpin{to{transform:rotate(360deg)}}
+@media(max-width:374px){
+ #failureHelp{padding:13px 10px 0}#failureHelp h2{font-size:17px}
+ #failureHelp p{font-size:13px}#failureHelp .copy{gap:8px}
+ #failureHelp .badge{width:38px;height:38px}
+ #failureHelp .pair{gap:7px}
+ html body .app #failureHelp .pair button{gap:6px;font-size:15px;min-height:50px}
+ #failureHelp svg{height:19px;width:19px}
+}
+@media(max-width:340px){
+ html body .app #failureHelp .pair button{font-size:14px;gap:4px}
+ #failureHelp .badge{width:34px;height:34px}
+ #failureHelp .badge svg{width:23px;height:23px}
+ #failureHelp p{font-size:12.5px}
+ #failureHelp svg{height:17px;width:17px}
+}
+@media(prefers-reduced-motion:reduce){#failureHelp svg{animation:none!important}#failureHelp button{transition:none!important}}
+html[data-linza] body .app #mainPanel #failureHelp .pair button{color:#f3f9ff!important;background:#193853bd!important;border:1px solid #a5d3f4a8!important;font-weight:700!important}
+html[data-linza] body .app #mainPanel #failureHelp .pair button.emphasis{color:#092945!important;background:linear-gradient(165deg,#b1e8ff,#8cd8ff)!important;border-color:#c4eeffad!important}
+html[data-linza] body .app #mainPanel #failureHelp #failureReport{background:none!important;border:0!important;color:#c2e3fb!important;box-shadow:none!important;min-height:45px!important}
+/* The tappable targets keep their exact size and position. Only two
+   decorative layers and their reflection animate. */
+#failureHelp .pair button {position:relative;isolation:isolate;overflow:visible!important}
+#failureHelp .pair button > :is(svg,span){position:relative;z-index:1}
+#failureHelp .reflection{display:none}
+@media (prefers-reduced-motion:no-preference) {
+ #failureHelp .pair .emphasis.recommend:not(:disabled)::before,
+ #failureHelp .pair .emphasis.recommend:not(:disabled)::after,
+ #failureHelp .pair .emphasis.recommend:not(:disabled) .reflection{
+  content:"";position:absolute;box-sizing:border-box;pointer-events:none;z-index:0;
+  inset:0;display:block;border-radius:inherit;opacity:0;
+  animation:cueBloom 2.16s ease-in-out .24s 2;
+ }
+ #failureHelp .pair .emphasis.recommend::before{
+  border:1.5px solid #d0f5ff;
+  box-shadow:0 0 13px 3px rgba(53,196,255,.88),inset 0 0 10px rgba(220,248,255,.55);
+  background:linear-gradient(140deg,#ffffff75,#b8f2ff22);
+ }
+ #failureHelp .pair .emphasis.recommend:not(:disabled)::after{
+  inset:0;
+  outline:1.5px solid #8cddff;outline-offset:6px;
+  border-radius:13px;
+  box-shadow:0 0 7px 2px #52cfff65;
+  animation-name:cueRing;
+ }
+ #failureHelp .pair .emphasis.recommend:not(:disabled) .reflection{
+  overflow:hidden;inset:0;opacity:1;animation:none
+ }
+ #failureHelp .reflection::before{
+  content:"";position:absolute;inset:0;opacity:0;
+  background:linear-gradient(112deg,transparent 23%,rgba(255,255,255,.07) 34%,rgba(255,255,255,.75) 49%,rgba(255,255,255,.17) 61%,transparent 78%);
+  animation:cueShine 2.16s cubic-bezier(.35,.15,.46,.96) .24s 2
+ }
+ @keyframes cueBloom{0%,84%,100%{opacity:0}29%{opacity:.94}48%{opacity:.68}}
+ @keyframes cueRing{
+  0%,6%{opacity:0;transform:scale(.94,.84);animation-timing-function:cubic-bezier(.15,.6,.35,1)}
+  27%{opacity:.8}
+  47%{opacity:.43}
+  75%,100%{opacity:0;transform:scale(1,1)}
+ }
+ @keyframes cueShine{
+  0%,4%{opacity:0;transform:translateX(-86%)}
+  20%{opacity:.54}
+  42%{opacity:.8}
+  65%,100%{opacity:0;transform:translateX(92%)}
+ }
+}
+@media(max-width:374px){
+ #failureHelp .pair .emphasis.recommend:not(:disabled)::after{outline-offset:5px}
+}
+
+#failureHelp[hidden],#failureHelp button[hidden],#failureHelp .pair[hidden],#retry[hidden],
+#retry.solo>svg,#retry.solo>i,#bleBadge{display:none!important}
+#failureHelp .pair button{white-space:normal;overflow-wrap:anywhere}
+html body .app #mainPanel #failureHelp .pair button svg{margin:0}
+html body .app #mainPanel #failureHelp .pair button.emphasis svg{color:inherit}
+html body .app #device[data-ble] #bleBadge{display:inline-block!important;color:#7dd7ff;flex:none;vertical-align:middle}
+html[data-theme=light] body .app #device[data-ble] #bleBadge{color:#006eb0}
+#empty #welcomeStill{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;margin:auto}
+#aboutModel{width:96px;height:120px;isolation:isolate;position:relative;margin:8px auto}
+#aboutModel .spinFloor{position:absolute;bottom:1%;left:6%;width:88%;height:12%;background:radial-gradient(ellipse,#030f256b,transparent 70%)}
+#aboutModel .spinMark{position:absolute;left:100%;bottom:4px;display:flex;align-items:center;gap:2px;font-size:12px;pointer-events:none}
+#aboutModel .spinMark svg{width:20px;height:18px}
+@media(max-height:480px){#aboutModel{width:76px;height:95px}}
+
+html body .app #mainPanel #failureHelp:not([hidden]){
+ background:linear-gradient(125deg,rgba(29,57,88,.96),rgba(9,28,50,.93))!important;
+ color:#edf6ff!important;border:1px solid var(--line);padding:14px 12px 0;border-radius:18px;
+}
+#failureHelp .copy{min-height:3.5em}
+#failureHelp .message{min-width:0}
+#failureHelp .message h2{color:#fff}
+#failureHelp .message #failureReason{color:#d7e8fb;font-size:14px}
+html:not([data-dark=true]) body .app #device[data-ble] #bleBadge{color:#005381}
+#bleSideBadge{display:none!important}
+#monitorRail #wideDevices #bleSideBadge[data-ble]{display:block!important;color:currentColor;margin-right:-5px}
+@media(max-width:340px){
+ html body .app #mainPanel #failureHelp:not([hidden]){padding:12px 9px 0}
+ #failureHelp .message #failureReason{font-size:13px}
+}

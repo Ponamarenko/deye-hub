@@ -1,167 +1,136 @@
-/* Deye Hub additions for the TEXHIKA app.
-   The TEXHIKA files stay unchanged. This file only adds:
-   - window.Native methods that the Android shell can answer;
-   - one extra item in the connection dialog: the Deye Hub board (HTTP)
-     or an MQTT broker. The app's own SolarMan V5 / Modbus TCP connection
-     stays as it is;
-   - QR import of broker settings from the board page /cloud.
-   The shell injects this file before the page scripts run. */
+/* ESP32 HTTP transport for the TEXHIKA 5.0 web engine.
+   Adds window.Native bridge methods expected by app.js and an "ESP32 HTTP"
+   dialog with IP, Port, Login, Password. MQTT/HUB/Tailscale are absent. */
 (function () {
   'use strict';
 
-  function getBridge() {
-    return (typeof window !== 'undefined' && (window.DeyeHubNative || window.DeyeHub || window.Shell)) || null;
+  function bridge() {
+    return (typeof window !== 'undefined' && (window.DeyeHubNative || window.DeyeHub)) || null;
   }
-
   function call(method, arg) {
     try {
-      var bridge = getBridge();
-      if (!bridge) return '';
-      return bridge.call(method, JSON.stringify(arg === undefined ? [] : [arg]));
+      var b = bridge();
+      if (!b) return '';
+      return b.call(method, JSON.stringify(arg === undefined ? [] : [arg]));
     } catch (e) { return ''; }
   }
+  function $(id) { return document.getElementById(id); }
+  function setStatus(text) { var s = $('dhStatus'); if (s) s.textContent = text || ''; }
 
-  /* ------------------------------------------------------------ Native ---- */
-  function later(fn) { setTimeout(function () { try { fn(); } catch (e) {} }, 0); }
-
+  var noop = function () {};
   var Native = {
-    refresh: function () { call('refresh'); },
-    resumeMonitoring: function () { call('resumeMonitoring'); },
-    pauseMonitoring: function () { call('pauseMonitoring'); },
-    disconnect: function () { call('disconnect'); },
-    uiEvent: function () {},
-    uiLanguage: function () {},
-    openExternal: function (url) { if (url) call('openExternal', String(url)); },
-    locationSettings: function () { call('openSettings'); },
-    permissionSettings: function () { call('openSettings'); },
-    wifiSettings: function () { call('openSettings'); },
-    vpnSettings: function () { call('openSettings'); },
-    roleAccess: function (role) {
-      later(function () { if (window.onRoleAccess) window.onRoleAccess({ role: role || 'expert', allowed: true }); });
+    ready: function () {
+      // MainActivity sends onReady in onPageFinished; avoid the fallback empty state.
+      return true;
     },
-    unlockExpert: function () {
-      later(function () {
-        if (window.onExpertAccess) window.onExpertAccess({ unlocked: true, profile: 'auto', serial: '', epoch: Date.now(), text: '' });
-      });
+    connect: function (raw) {
+      var form = {};
+      try { form = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (e) {}
+      call('esp32Connect', { attempt: String(form.attempt || '') });
+      return true;
     },
-    discover: function (port, requestId) { call('discover', { port: String(port || '80'), requestId: String(requestId || '') }); },
-    stopDiscovery: function () { call('stopDiscovery'); },
-    scanWifi: function (requestId) { call('scanWifi', { requestId: String(requestId || '') }); },
-    // The app's own connection form (SolarMan V5 / Modbus TCP) goes to the
-    // native link. The Deye Hub dialog is a separate item and does not use it.
-    connect: function (payload) {
-      var form = payload;
-      if (typeof form === 'string') { try { form = JSON.parse(form); } catch (e) { form = null; } }
-      call('connect', form || {});
-    }
+    confirmConnection: function () { return true; },
+    resumeMonitoring: function () { call('resumeMonitoring'); return true; },
+    refreshReadings: function () { call('refresh'); return true; },
+    pauseMonitoring: function () { call('pauseMonitoring'); return true; },
+    disconnect: function () { call('disconnect'); return true; },
+    openWifiSettings: function () { return false; },
+    setDemo: noop,
+    setAppFontSize: noop,
+    setLightSystemBars: noop,
+    setScreenMinutes: noop,
+    setDisplayNumber: noop,
+    setSimpleMode: noop,
+    setIndicatorTile: noop,
+    startIndicatorPreview: noop,
+    stopIndicatorPreview: noop,
+    startSettingsPreview: noop,
+    startGroup: noop,
+    stopGroup: noop,
+    discover: noop,
+    discoverModbus: noop,
+    discoverSubnet: noop,
+    quickSearch: noop,
+    stopDiscovery: noop,
+    repairSimpleConnection: noop,
+    cancelPermission: noop,
+    grantLocalNetwork: noop,
+    previewDiagnostics: noop,
+    deleteSavedConnection: noop,
+    widgetSnapshot: noop,
+    passport: noop
   };
   window.Native = Native;
 
-  /* --------------------------------------------------------------- CSS ---- */
   var css = [
-    '#dhDialog{width:min(560px,94vw);max-height:92vh;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:0;overflow:auto}',
+    '#dhDialog{width:min(520px,94vw);max-height:92vh;border:1px solid var(--line);border-radius:18px;',
+    'background:var(--surface,#fff);color:var(--ink,#111);padding:0;overflow:auto}',
     '#dhDialog::backdrop{background:rgba(0,0,0,.55)}',
     '#dhBody{display:flex;flex-direction:column;gap:12px;padding:18px 16px 22px}',
     '#dhBody h2{margin:0;font-size:1.15rem}',
-    '#dhModes{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
-    '#dhModes button{padding:10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--ink);font:inherit;font-weight:600}',
-    '#dhModes button[aria-pressed="true"]{background:var(--accent);color:var(--button-ink);border-color:var(--accent)}',
-    '#dhBody label{display:flex;flex-direction:column;gap:6px;font-size:.86rem;color:var(--muted)}',
-    '#dhBody input{width:100%;box-sizing:border-box;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--ink);font:inherit}',
+    '#dhBody .dh-hint{margin:0;font-size:.84rem;opacity:.75}',
+    '#dhBody label{display:flex;flex-direction:column;gap:6px;font-size:.86rem}',
+    '#dhBody input{width:100%;box-sizing:border-box;border:1px solid var(--line,#bbb);',
+    'border-radius:10px;padding:10px;font:inherit;background:var(--input,#fff);color:inherit}',
     '#dhBody .dh-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
-    '#dhBody label.dh-check{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:.95rem}',
+    '#dhBody label.dh-check{flex-direction:row;align-items:center;gap:10px;font-size:.9rem}',
     '#dhBody label.dh-check input{width:auto}',
-    '#dhMqttBox{display:flex;flex-direction:column;gap:12px}',
-    '#dhStatus{margin:0;min-height:1.2em;font-size:.85rem;color:var(--muted)}'
+    '#dhStatus{margin:0;min-height:1.2em;font-size:.85rem;opacity:.8}',
+    '#dhOpenMain{position:fixed;right:10px;bottom:12px;z-index:65;border:1px solid var(--line,#bbb);',
+    'border-radius:999px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;',
+    'background:var(--surface,#fff);color:var(--ink,#111);box-shadow:0 2px 10px rgba(0,0,0,.2)}'
   ].join('\n');
 
-  /* ---------------------------------------------------------------- UI ---- */
-  var mode = 'board';
-  var config = {};
-
-  function $(id) { return document.getElementById(id); }
-
-  function setStatus(text) { var s = $('dhStatus'); if (s) s.textContent = text || ''; }
-
-  function setMode(next) {
-    mode = next === 'mqtt' ? 'mqtt' : 'board';
-    var board = $('dhModeBoard'), mqtt = $('dhModeMqtt');
-    if (board) board.setAttribute('aria-pressed', String(mode === 'board'));
-    if (mqtt) mqtt.setAttribute('aria-pressed', String(mode === 'mqtt'));
-    if ($('dhMqttBox')) $('dhMqttBox').hidden = mode !== 'mqtt';
-    if ($('dhHostLabel')) $('dhHostLabel').textContent = mode === 'mqtt' ? 'Адреса брокера MQTT' : 'Адреса плати · IP';
-    if ($('dhDeviceLabel')) $('dhDeviceLabel').textContent = mode === 'mqtt' ? 'Device ID' : 'Device ID · не обов’язково';
-    if ($('dhHost')) $('dhHost').placeholder = mode === 'mqtt' ? 'broker.example.com' : '192.168.1.50';
-    if ($('dhPort')) $('dhPort').value = mode === 'mqtt' ? '8883' : '80';
-    setStatus(mode === 'mqtt' ? 'Тема підписки: <префікс>/<Device ID>/telemetry' : 'Дані читаються з /api/live та /status на платі. Типовий порт 80.');
-  }
-
   function fill(cfg) {
-    config = cfg || {};
-    if (!cfg) return;
-    setMode(cfg.kind === 'mqtt' ? 'mqtt' : 'board');
+    cfg = cfg || {};
     if ($('dhHost')) $('dhHost').value = cfg.host || '';
-    if ($('dhPort')) $('dhPort').value = String(cfg.port || (cfg.kind === 'mqtt' ? 8883 : 80));
-    if ($('dhDevice')) $('dhDevice').value = cfg.device || '';
+    if ($('dhPort')) $('dhPort').value = String(cfg.port || '80');
     if ($('dhUser')) $('dhUser').value = cfg.user || '';
-    if ($('dhTopic')) $('dhTopic').value = cfg.topicPrefix || 'deye';
-    if ($('dhTls')) $('dhTls').checked = cfg.tls !== false;
     if ($('dhPass')) {
       $('dhPass').value = '';
-      $('dhPass').placeholder = (cfg.kind === 'mqtt' && cfg.hasPassword) ? 'Збережено · введи новий, щоб змінити' : 'Якщо брокер без пароля — порожньо';
+      $('dhPass').placeholder = cfg.hasPassword ? 'Збережено · введи новий, щоб змінити' : 'Пароль веб-інтерфейсу плати';
     }
+    if ($('dhClearPass')) $('dhClearPass').checked = false;
+    setStatus('GET /api/live і /status. Порт за замовчуванням 80, Basic Auth — за потреби.');
   }
-
   function prefill() {
-    var raw = call('hubConfig');
+    var raw = call('esp32Config');
     var cfg = null;
-    try { cfg = raw ? JSON.parse(raw) : null; } catch (e) { cfg = null; }
-    fill(cfg || { kind: 'board' });
+    try { cfg = raw ? JSON.parse(raw) : null; } catch (e) {}
+    fill(cfg || {});
   }
-
   function open() {
     var d = $('dhDialog');
     if (!d) return;
     prefill();
     if (!d.open) d.showModal();
   }
-
-  function readForm() {
-    function value(id) { var el = $(id); return el ? String(el.value || '').trim() : ''; }
-    var out = {
-      kind: mode,
-      host: value('dhHost'),
-      port: value('dhPort'),
-      device: value('dhDevice'),
-      user: value('dhUser'),
-      topicPrefix: value('dhTopic') || 'deye',
-      tls: !!($('dhTls') && $('dhTls').checked)
-    };
-    var pass = value('dhPass');
-    if (pass) out.password = pass;
-    return out;
+  function value(id) {
+    var el = $(id);
+    return el ? String(el.value || '').trim() : '';
   }
 
   function submit() {
-    var form = readForm();
-    if (!form.host) { setStatus('Введи адресу.'); return; }
-    if (/[\/\s]/.test(form.host) && form.host.indexOf('://') >= 0) form.host = form.host.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
-    var port = Number(form.port);
+    var host = value('dhHost').replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+    if (!host) { setStatus('Введи IP-адресу плати.'); return; }
+    var port = Number(value('dhPort') || '80');
     if (!port || port < 1 || port > 65535) { setStatus('Порт має бути від 1 до 65535.'); return; }
-    if (mode === 'mqtt' && !form.device) { setStatus('Для MQTT потрібен Device ID.'); return; }
-    var saved = call('hubSave', form);
-    try { config = saved ? JSON.parse(saved) : config; } catch (e) {}
-    call('hubConnect');
+    var form = {
+      host: host,
+      port: String(port),
+      user: value('dhUser'),
+      password: value('dhPass'),
+      clearPassword: !!($('dhClearPass') && $('dhClearPass').checked)
+    };
+    var saved = call('esp32Save', form);
+    try {
+      var res = saved ? JSON.parse(saved) : null;
+      if (res && res.error) { setStatus(res.error); return; }
+    } catch (e) {}
+    call('esp32Connect', { attempt: '' });
     setStatus('Підключаюсь…');
     var d = $('dhDialog');
     if (d && d.open) setTimeout(function () { d.close(); }, 350);
-  }
-
-  function syncTlsPort() {
-    var tls = $('dhTls'), port = $('dhPort');
-    if (!tls || !port) return;
-    if (tls.checked && port.value === '1883') port.value = '8883';
-    else if (!tls.checked && port.value === '8883') port.value = '1883';
   }
 
   function wire() {
@@ -175,69 +144,62 @@
     dialog.setAttribute('aria-labelledby', 'dhTitle');
     dialog.innerHTML = [
       '<div id="dhBody">',
-      '<h2 id="dhTitle">Deye Hub · плата або сервер MQTT</h2>',
-      '<div id="dhModes" role="group" aria-label="Джерело даних">',
-      '<button type="button" id="dhModeBoard" aria-pressed="true">Плата Deye Hub</button>',
-      '<button type="button" id="dhModeMqtt" aria-pressed="false">Сервер MQTT</button>',
-      '</div>',
-      '<label for="dhHost"><span id="dhHostLabel">Адреса плати · IP</span>',
-      '<input id="dhHost" autocomplete="off" inputmode="url" placeholder="192.168.1.50"></label>',
+      '<h2 id="dhTitle">ESP32 HTTP · підключення до плати</h2>',
+      '<p class="dh-hint">Пряме читання даних ESP32 deye-hub по HTTP (/api/live). HTTP передає пароль без шифрування — використовуй довірену мережу.</p>',
+      '<label for="dhHost">IP-адреса плати',
+      '<input id="dhHost" autocomplete="off" inputmode="url" placeholder="192.168.25.136"></label>',
       '<div class="dh-row">',
       '<label for="dhPort">Порт<input id="dhPort" inputmode="numeric" value="80"></label>',
-      '<label for="dhDevice"><span id="dhDeviceLabel">Device ID · не обов’язково</span><input id="dhDevice" autocomplete="off"></label>',
+      '<label for="dhUser">Логін<input id="dhUser" autocomplete="username"></label>',
       '</div>',
-      '<div id="dhMqttBox" hidden>',
-      '<label for="dhUser">Логін<input id="dhUser" autocomplete="off"></label>',
-      '<label for="dhPass">Пароль<input id="dhPass" type="password" autocomplete="off"></label>',
-      '<div class="dh-row">',
-      '<label for="dhTopic">Префікс теми<input id="dhTopic" autocomplete="off" value="deye"></label>',
-      '<label class="dh-check" for="dhTls"><input id="dhTls" type="checkbox" checked><span>TLS (8883)</span></label>',
-      '</div>',
-      '</div>',
+      '<label for="dhPass">Пароль<input id="dhPass" type="password" autocomplete="current-password"></label>',
+      '<label class="dh-check" for="dhClearPass"><input id="dhClearPass" type="checkbox"><span>Очистити збережений пароль</span></label>',
       '<p id="dhStatus" role="status"></p>',
-      '<button class="secondary full" id="dhQr" type="button">Сканувати QR-код плати</button>',
-      '<button class="primary full" id="dhConnect" type="button">Підключитися</button>',
-      '<button class="secondary full" id="dhClose" type="button">Закрити</button>',
+      '<button type="button" id="dhConnect">Підключитися</button>',
+      '<button type="button" id="dhClose">Закрити</button>',
       '</div>'
     ].join('');
     document.body.appendChild(dialog);
 
-    $('dhModeBoard').onclick = function () { setMode('board'); };
-    $('dhModeMqtt').onclick = function () { setMode('mqtt'); };
-    $('dhTls').onchange = syncTlsPort;
-    $('dhQr').onclick = function () { setStatus('Відкриваю камеру…'); call('scanQr'); };
     $('dhConnect').onclick = submit;
     $('dhClose').onclick = function () { dialog.close(); };
 
-    // A separate item in the connection dialog. The three original choices
-    // (SolarMan V5, Modbus TCP, напряму до логера) stay untouched.
-    var entry = document.createElement('button');
-    entry.type = 'button';
-    entry.id = 'dhOpen';
-    entry.className = 'secondary full';
-    entry.textContent = 'Deye Hub · плата або сервер MQTT';
-    entry.style.marginTop = '10px';
-    entry.onclick = open;
-    var anchor = $('transportHelp') || $('connectionProtocolChoices') || $('findInverter');
-    if (anchor && anchor.parentNode) anchor.insertAdjacentElement('afterend', entry);
-    else if ($('findInverter')) $('findInverter').insertAdjacentElement('beforebegin', entry);
-    else document.body.appendChild(entry);
+    var main = document.createElement('button');
+    main.type = 'button';
+    main.id = 'dhOpenMain';
+    main.textContent = 'ESP32 HTTP';
+    main.onclick = open;
+    document.body.appendChild(main);
 
-    window.onDeyeQr = function (result) {
-      if (!result) { setStatus('QR-код не прочитано.'); return; }
-      if (result.error) { setStatus('QR: ' + result.error); return; }
-      if (result.cancelled) { setStatus('Сканування скасовано.'); return; }
-      fill({ kind: 'mqtt', host: result.host, port: result.port, device: result.device, user: result.user, hasPassword: result.hasPassword, topicPrefix: result.topicPrefix, tls: result.tls });
-      setStatus('Налаштування з QR-коду імпортовано. Перевір і натисни «Підключитися».');
-    };
+    var anchor = $('findInverter') || $('connectionForm');
+    if (anchor && anchor.parentNode) {
+      var entry = document.createElement('button');
+      entry.type = 'button';
+      entry.id = 'dhOpen';
+      entry.textContent = 'ESP32 HTTP · налаштування';
+      entry.style.marginTop = '10px';
+      entry.onclick = open;
+      anchor.insertAdjacentElement('afterend', entry);
+    }
+  }
+
+  function applyBrand() {
+    try { document.title = 'Т-Серис HTTP'; } catch (e) {}
+    var brand = document.querySelector('.brand-name strong');
+    if (brand) brand.textContent = 'Т-Серис HTTP';
+    var landscape = document.querySelector('#landscapeBrand span');
+    if (landscape) landscape.textContent = 'Т-Серис HTTP';
+    var heading = document.querySelector('#deviceHeading');
+    if (heading && !heading.textContent.trim()) heading.textContent = 'Т-Серис HTTP';
   }
 
   function start() {
     if (!document.body) { setTimeout(start, 30); return; }
     wire();
+    applyBrand();
     prefill();
+    setTimeout(applyBrand, 300);
   }
-
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 

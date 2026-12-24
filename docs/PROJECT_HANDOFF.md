@@ -1,6 +1,20 @@
 # Deye Hub — shared agent handoff
 
-Last updated: 2026-12-13 (firmware v1.4.49; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
+Last updated: 2026-12-24 (ESP32 HTTP only on T-Сервіс 5.0 build 98; firmware v1.5.51; android-shell 0.13.0: плата через інтернет — тема `deye/{device_id}/telemetry`, id з теми повідомлення; раніше — підпис, налаштування між оновленнями, порядок джерел local→cloud, TLS, QR v2, network security, тести)
+
+## Latest Android work — 2026-12-24: «Т-Серис HTTP» (ESP32 HTTP only, test signature)
+
+- User requirement: direct reading of the ESP32 deye-hub board by IP:port with Login/Password (HTTP Basic Auth), no MQTT/HUB/Tailscale; app name «Т-Серис HTTP»; remove "Зібрати паспорт" item; test signing key so it does not conflict with the original; release only in `Ponamarenko/deye-hub`.
+- Base assets replaced with `Ponamarenko/dev-server/DEYE-HUB/APK/Т-Сервіс.5.0.ver.5.0.build.98.apk` (`ua.tehnika.monitor.hybrid`, 5.0 build 98); `NOTICE.txt` kept. Package of our shell remains `ua.deyehub.shell`.
+- `MainActivity.kt` + `Esp32Link.kt`: single source `/api/live` + `/status` with `Authorization: Basic ...` (pure-Kotlin Base64 for minSdk 24 + JVM tests), 5 s polling, telemetry mapped to 5.0 engine `onReady`/`onTelemetry`/`onConnectionStatus` (`connection`, `attempt`, `values`, `profile: auto`).
+- `deye-hub-extras.js`: full `window.Native` shim for the 5.0 engine + ESP32 HTTP dialog (IP, Port default 80, Login, Password, clear-password option); entry buttons on home screen and connection dialog. `deye-hub-link.js`: link badge/report and settings export/import without password.
+- Removed: `MqttLink.kt`, `PairingClient.kt`, `QrConfig.kt`, `QrScanActivity.kt`, `DirectLink.kt`, `LocalProbe.kt`, `SourceSelector.kt`, `NetworkPolicy.kt`, CAMERA permission, Tailscale/CameraX/ML Kit dependencies, all `mqtt_*`/`direct_*`/`pair_*` settings.
+- Removed the "Зібрати паспорт" button (`#passportAction`) and its handler from `index.html`/`app.js`; brand/title renamed to «Т-Серис HTTP»; signed with a separate test keystore (`deyehub` alias, package `ua.deyehub.shell`) so it installs alongside `ua.tehnika.monitor.hybrid`.
+- Password lives in `EncryptedSharedPreferences` (`shell_secrets`), never exported.
+- Verified build: `./gradlew testDebugUnitTest assembleDebug` SUCCESS (9 unit tests); `node --check` all JS; simulated `window.Native` shim (29/29 methods) and form submit; local fake board verified Basic Auth + `/api/live` + `/status` parsing.
+- APK: `Т-Серис.HTTP.5.0-test.apk`, `ua.deyehub.shell`, versionName `5.0-test-http`, versionCode 60001, label `Т-Серис HTTP`, SHA-256 `0b1c057323f918d0650d2ad83ba21a1a287bd6a58683714b0184c021fdeb837d`; signer `CN=Deye Hub ESP32` (SHA-256 `28d1241017f687fef0a32d5cd1292f01a5c7f327fc909b0da33be0ab903847a4`) differs from original `CN=TEHNIKA Alpha`, so both can be installed side by side.
+- Released in `Ponamarenko/deye-hub` as tag `v5.0-test-http` (branch `feat/esp32-http-only`; `main` firmware v1.5.51 untouched).
+- Not validated on physical phone or real ESP32 board: owner to install and enter credentials.
 
 ## Latest Android work — 2026-12-13: v0.13.0 board over the internet
 
