@@ -24,6 +24,7 @@
 #include "protocol/WriteGuard.h"
 #include "network/LoggerDiscovery.h"
 #include "network/DiscoveryGate.h"
+#include "../include/ScanGate.h"
 #include "../include/RescanPolicy.h"
 #include "../include/AutoConfigPolicy.h"
 #include "../include/OtaBootPolicy.h"
@@ -62,6 +63,12 @@ static volatile bool networkTaskStarted = false;
 static volatile bool webTaskStarted = false;
 static volatile bool writerTaskStarted = false;
 static volatile bool watchdogTaskStarted = false;
+
+// Task A5/A7 counters — file scope so /api/system can read them.
+static uint32_t pollCycle = 0;
+static uint32_t partialCyclesTotal = 0;
+static uint32_t cycleLimitHits = 0;
+static uint32_t blockMsLast[4] = {0, 0, 0, 0};
 
 // Queues
 QueueHandle_t commandQueue = nullptr;
@@ -160,6 +167,18 @@ static void fillStatusExtra(JsonObject& doc) {
   doc["last_ok_age_s"] = lastSuccessfulPollMs ? (uint32_t)((millis() - lastSuccessfulPollMs) / 1000) : 0;
   doc["logger_sn"] = config.getInverterSN();
   if (deyeProtocol) doc["inverter_sn"] = deyeProtocol->getInverterSN();
+  // Task A7: transport diagnostics counters.
+  if (auto tr = transport.getTransport()) {
+    doc["timeouts_total"] = tr->getStatTimeouts();
+    doc["late_reply_max_ms"] = tr->getStatLateReplyMaxMs();
+    doc["reconnects_total"] = tr->getStatReconnects();
+    doc["stale_replies"] = tr->getStatStaleReplies();
+    doc["stale_distance_last"] = tr->getStatStaleDistanceLast();
+    doc["drained_bytes_after_connect"] = tr->getStatDrainedBytesAfterConnect();
+  }
+  doc["partial_cycles_total"] = partialCyclesTotal;
+  doc["cycles_total"] = pollCycle;
+  doc["cycle_limit_hits"] = cycleLimitHits;
 }
 
 void setup() {
@@ -409,7 +428,6 @@ void pollerTask(void* pvParameters) {
   TickType_t lastPoll = 0;
   TickType_t lastSettingsRead = 0;
   TickType_t lastReconnectCheck = 0;
-  uint32_t pollCycle = 0;
   uint32_t lastScaleReview = 0;
   uint32_t lastDiscoveryAttempt = 0;
   uint32_t lastHeartbeatMs = 0;
@@ -418,6 +436,13 @@ void pollerTask(void* pvParameters) {
   bool pollWasOk = false;  // for one log line on fail->ok transitions
   uint32_t pollIntervalMs = config.getPollIntervalSec() * 1000;
   uint8_t reconnectAttempt = 0;
+  // Task A3: inverter serial, confirmed once per logger. Not re-read on every
+  // reconnect of the same logger (same IP + same logger SN).
+  String identifiedSerial;
+  uint32_t identifiedLoggerSn = 0;
+  uint32_t lastIdentifyAttemptMs = 0;
+  const uint32_t identifyIntervalMs = 5 * 60 * 1000;   // re-try every 5 min
+  const uint32_t identifyRecheckMs = 60 * 60 * 1000;   // re-check once per hour
   
   while (true) {
     esp_task_wdt_reset();
@@ -517,6 +542,13 @@ void pollerTask(void* pvParameters) {
 
     // Periodic telemetry polling or forced read
     if (forceRead || (now - lastPoll >= pollIntervalMs / portTICK_PERIOD_MS)) {
+      // Task A6: while a register scan holds ScanGate, skip telemetry polls
+      // so poller and scanner never hold transportMutex at the same time.
+      if (ScanGate::active()) {
+        forceRead = false;
+        lastPoll = now;
+        continue;
+      }
       if (transport.isConnected() && deyeProtocol) {
         // FMDHET-style block schedule: HOT blocks every cycle, COLD/COLD2 every
         // N cycles. poll_cold_every=0 keeps the old behaviour (once per 60 s);
@@ -528,22 +560,26 @@ void pollerTask(void* pvParameters) {
         const bool slowCycle = (pollCycle % coldEvery) == 0;
         static DynamicJsonDocument telemetry(4096);
         telemetry.clear();
-        const uint32_t cycleStartMs = millis();
-        const uint32_t maxCycleMs = 60000;  // hard 60 s poll-cycle limit
         bool ok = false;
         if (deyeProtocol) deyeProtocol->setPowerScaleSetting(config.getPowerScale());
+        const uint32_t maxCycleMs = config.getCycleLimitSec() * 1000UL;  // poll-cycle limit
+        uint32_t cycleStartMs = 0;
+        // Task A5: cycleStartMs measured after acquiring transportMutex so the
+        // limit covers only actual inverter I/O, not mutex wait.
         if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          cycleStartMs = millis();
           if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(cycleStartMs + maxCycleMs);
           ok = deyeProtocol->readTelemetry(telemetry, slowCycle);
           if (deyeProtocol) deyeProtocol->setCycleDeadlineMs(0);
           xSemaphoreGive(transportMutex);
         }
-        // Hard cycle limit: when a cycle hits 60 s the mutex is already released;
+        // Hard cycle limit: when a cycle hits the limit the mutex is already released;
         // log and reconnect the transport under the same mutex so the next cycle
         // starts on a fresh socket.
         const uint32_t cycleMs = millis() - cycleStartMs;
         if (cycleMs > maxCycleMs || (!ok && String(deyeProtocol ? deyeProtocol->getLastError() : "").indexOf("Poll cycle") >= 0)) {
-          String _l = "Poller: cycle limit 60s hit (" + String(cycleMs) + "ms), reconnecting transport";
+          cycleLimitHits++;
+          String _l = "Poller: cycle limit hit (" + String(cycleMs) + "ms), reconnecting transport";
           RuntimeStats::noteLog(_l.c_str());
           Serial.println(_l);
           if (xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
@@ -561,6 +597,8 @@ void pollerTask(void* pvParameters) {
                                 deyeProtocol->getLastBlocksTotal(),
                                 deyeProtocol->getLastPartial(),
                                 deyeProtocol->getLastError());
+        pollCycle++;
+        if (deyeProtocol->getLastPartial()) partialCyclesTotal++;
         RuntimeStats::setTransport(true, transport.getTransportName(),
                                    transport.getTransport() ? transport.getTransport()->getLastError() : "");
         RuntimeStats::noteTransportSerial(
@@ -594,17 +632,31 @@ void pollerTask(void* pvParameters) {
           // One history point per minute for the mobile chart.
           HistoryBuffer::noteTelemetry(telemetry.as<JsonVariantConst>());
 
-          // Identify inverter on first successful read. This talks to the
-          // logger, so it must hold transportMutex like every other reader.
-          if (!identified && xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
+          // Task A3: inverter identification is backgrounded — telemetry is
+          // never blocked by it. Confirmed serial is kept per logger (same
+          // IP + same logger SN); not re-read on every reconnect.
+          if (!identified &&
+              millis() - lastIdentifyAttemptMs >= identifyIntervalMs &&
+              xSemaphoreTake(transportMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
             const bool idOk = deyeProtocol->identifyPublic();
             xSemaphoreGive(transportMutex);
+            lastIdentifyAttemptMs = millis();
             if (idOk) {
-              identified = true;
-              Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n",
-                            deyeProtocol->getInverterSN(),
-                            deyeProtocol->getDeviceType(),
-                            deyeProtocol->getCoarseDivisor());
+              const String newSerial = deyeProtocol->getSerial();
+              if (!identifiedSerial.isEmpty() && identifiedSerial != newSerial) {
+                // Serial changed on same logger — unexpected, re-confirm.
+                identified = false;
+              } else {
+                identified = true;
+                identifiedSerial = newSerial;
+                identifiedLoggerSn = transport.getTransport()
+                                       ? transport.getTransport()->getSerial()
+                                       : 0;
+                Serial.printf("Poller: Identified inverter SN=%u, Type=0x%04X, coarseScale=%d\n",
+                              deyeProtocol->getInverterSN(),
+                              deyeProtocol->getDeviceType(),
+                              deyeProtocol->getCoarseDivisor());
+              }
             }
           }
         } else {
@@ -644,7 +696,15 @@ void pollerTask(void* pvParameters) {
             if(autoConfigMutex)xSemaphoreTake(autoConfigMutex,portMAX_DELAY);
             autoConfigPolicy.noteConnectionResult(true);
             if(autoConfigMutex)xSemaphoreGive(autoConfigMutex);
-            identified = false; // Re-identify on new connection
+            if (transport.getTransport()) {
+              const uint32_t loggerSn = transport.getTransport()->getSerial();
+              if (identifiedLoggerSn && loggerSn != identifiedLoggerSn) {
+                // Different logger: drop confirmed serial and re-identify.
+                identified = false;
+                identifiedSerial = "";
+              }
+              identifiedLoggerSn = loggerSn;
+            }
             { String _l = "Transport reconnected: " + String(transport.getTransportName()); RuntimeStats::noteLog(_l.c_str()); }
             deyeProtocol->setTransport(transport.getTransport());
           } else {

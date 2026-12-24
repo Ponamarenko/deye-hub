@@ -4,6 +4,24 @@
 
 namespace {
 
+// Per-section last-good cache: when a cycle misses a block, /api/live still
+// reports the last successful value plus its age, so the UI never shows empty.
+struct SectionCache {
+  String json;
+  uint32_t stampMs = 0;
+  bool valid = false;
+};
+SectionCache sectionCache[4];  // 0=pv, 1=battery, 2=grid, 3=load
+
+// Map each section key to its cache slot index.
+static int sectionSlot(const char* key) {
+  if (!strcmp(key, "pv")) return 0;
+  if (!strcmp(key, "battery")) return 1;
+  if (!strcmp(key, "grid")) return 2;
+  if (!strcmp(key, "load")) return 3;
+  return -1;
+}
+
 // Every card field is always present, so a consumer sees a stable key set.
 // An absent source value is written as null, never as 0.
 void put(JsonObject& out, const char* key, JsonVariantConst src) {
@@ -59,10 +77,47 @@ String buildLiveFields(const String& telemetryJson) {
   DynamicJsonDocument doc(4096);
   if (telemetryJson.isEmpty() || deserializeJson(doc, telemetryJson)) return String("null");
 
-  const JsonVariantConst root = doc.as<JsonVariantConst>();
+  const uint32_t nowMs = millis();
+  JsonObject root = doc.as<JsonObject>();
 
-  DynamicJsonDocument outDoc(6144);
+  // Task A4: last-good-value cache per section. When a block is not read this
+  // cycle, reuse the last successful value and tag it with age_s + stale.
+  for (int slot = 0; slot < 4; slot++) {
+    const char* key = slot == 0 ? "pv" : slot == 1 ? "battery" : slot == 2 ? "grid" : "load";
+    SectionCache& sc = sectionCache[slot];
+    if (!root.containsKey(key)) {
+      // Section missing this cycle: fall back to last good value if available.
+      if (sc.valid) {
+        DynamicJsonDocument cached(1024);
+        DeserializationError err = deserializeJson(cached, sc.json);
+        if (!err) {
+          root[key] = cached.as<JsonVariant>();
+          sc.stampMs = nowMs; // refresh age when served from cache
+        }
+      }
+    } else {
+      // Section present: update cache with this cycle's data.
+      sc.valid = true;
+      sc.stampMs = nowMs;
+      String sectionJson;
+      serializeJson(root[key], sectionJson);
+      sc.json = sectionJson;
+    }
+  }
+
+  DynamicJsonDocument outDoc(8192);
   JsonObject out = outDoc.to<JsonObject>();
+
+  // Track which sections are present and their staleness for age_s output.
+  bool sectionPresent[4] = {false, false, false, false};
+  uint32_t sectionAgeMs[4] = {0, 0, 0, 0};
+  for (int slot = 0; slot < 4; slot++) {
+    const char* key = slot == 0 ? "pv" : slot == 1 ? "battery" : slot == 2 ? "grid" : "load";
+    if (!root.containsKey(key)) continue;
+    sectionPresent[slot] = true;
+    SectionCache& sc = sectionCache[slot];
+    if (sc.valid) sectionAgeMs[slot] = nowMs - sc.stampMs;
+  }
 
   // PV power is the sum of the channels present in this snapshot. A channel
   // that was not read is skipped; if none was read the field stays null.
@@ -178,6 +233,20 @@ String buildLiveFields(const String& telemetryJson) {
   putText(out, "device_serial_number", root["serial"]);
   put(out, "coarse_scale", root["coarse_scale"]);
   putText(out, "scale_confidence", root["scale_confidence"]);
+
+  // Task A4: per-section age_s and stale flag (3 × poll_interval or 60 s).
+  JsonObject sectionAge = out.createNestedObject("age_s");
+  JsonObject sectionStale = out.createNestedObject("stale");
+  for (int slot = 0; slot < 4; slot++) {
+    const char* key = slot == 0 ? "pv" : slot == 1 ? "battery" : slot == 2 ? "grid" : "load";
+    if (!sectionPresent[slot]) {
+      sectionAge[key] = nullptr;
+      sectionStale[key] = true;
+      continue;
+    }
+    sectionAge[key] = (double)sectionAgeMs[slot] / 1000.0;
+    sectionStale[key] = sectionAgeMs[slot] > 60000;
+  }
 
   String json;
   serializeJson(out, json);

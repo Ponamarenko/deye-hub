@@ -230,6 +230,13 @@ bool ConfigManager::load() {
     Serial.println("ConfigManager: migrated transport_timeout_ms 5000 -> 10000 ms (cfg_schema 1 -> 2)");
   }
   if ((uint16_t)(config["cfg_schema"] | 1) != cfgSchema) config["cfg_schema"] = cfgSchema;
+  // Task A5: migrate poll_interval default 5s -> 15s once (schema < 3).
+  uint16_t curInterval = config["poll_interval_sec"] | 0;
+  if (migratePollIntervalMs(cfgSchema, curInterval)) {
+    config["poll_interval_sec"] = curInterval;
+    Serial.println("ConfigManager: migrated poll_interval 5s -> 15s (cfg_schema 2 -> 3)");
+  }
+  if ((uint16_t)config["cfg_schema"] != cfgSchema) config["cfg_schema"] = cfgSchema;
   if (config["hostname"].isNull()) config["hostname"] = "";
   if (config["ap_always_on"].isNull()) config["ap_always_on"] = false;
   if (config["fallback_ap"].isNull()) config["fallback_ap"] = true;

@@ -1,26 +1,28 @@
-## Firmware v1.6.0-firmware
+## Firmware v1.6.2-firmware
 
-### Major changes
-- **Removed MQTT/Cloud/QR stack**: `PubSubClient`, `IngestClient`, `QrCodeJs` deleted — no more background MQTT/TLS traffic, ~64 KB flash saved.
-- **HTTP/JSON-only API**: `/api/live`, `/status`, `/api/history`, `/api/settings`, `/api/force-read` — all with `Access-Control-Allow-Origin: *` for local phone app WebView.
-- **Expanded `/api/live` fields** (in `fields` object):
-  - Energy: `today_energy_import`, `today_energy_export`, `total_energy_import`, `total_energy_export`
-  - Battery: `battery_charge_today`, `battery_discharge_today`, `battery_charge_total`, `battery_discharge_total`, `battery_temperature_c`
-  - Grid: `grid_current`, `grid_ct_power`, `grid_tie_power`, `grid_binary`, `grid_frequency`
-  - Load: `load_current`, `internal_power`, `today_load_consumption`, `total_load_consumption`
-  - Temperatures: `ac_temperature`, `dc_temperature`, `temperature`
-  - Alarms: `alarm`, `fault`, `device_alarm`, `device_fault`
-  - State: `state_code` (numeric 0..4), `device_state`, `serial_number`, `device_serial_number`
-  - PV aliases: `today_production`, `total_production`
-- **Web Portal**: removed "Сеть · MQTT" and "Система · QR-конфиг" tabs; streamlined navigation.
-- **Config**: `device_id` replaces `mqtt_client_id`; dropped all `mqtt_*`, `ingest_*`, `link_secret`, `remote_write_*` settings.
-- **OTA**: unchanged — HTTPS manifest + signed image, rollback on failed boot.
+### Major changes — poll stability
+- **RetryPolicy** (include/RetryPolicy.h): first timeout on a socket → close, wait 1000 ms, reconnect, retry once; second timeout → give up block for the cycle. No request stacking on one session.
+- **drainAfterConnect()**: bounded drain 300 ms / 2 KB after connect; counter `statDrainedBytesAfterConnect` in /api/system.
+- **Identification backgrounded**: telemetry never waits for serial. Serial kept per logger (same IP + logger SN), not re-read on reconnect. `/api/live` gains `identified` field.
+- **Last-good value cache** (LiveFields.cpp): per-section (pv/battery/grid/load) cache with `age_s` + `stale` in `/api/live.fields`. Missing values stay `null`.
+- **Config**: poll_interval default 5 s → 15 s for new devices (migration once, schema 3); cycle_limit_sec configurable 15..120 s (default 60); `cycleStartMs` measured after acquiring `transportMutex`.
+- **ScanGate**: pauses poller during RegisterScanner scan; resumed on finish / unhealthy / 10-min safety limit.
+- **/api/system diagnostics**: `timeouts_total`, `late_reply_max_ms`, `reconnects_total`, `stale_replies`, `stale_distance_last`, `drained_bytes_after_connect`, `partial_cycles_total`, `cycles_total`, `cycle_limit_hits`.
+
+### Major changes — register expansion (v1.6.1, included)
+- 12 registers confirmed by register_scan.json: battery rated/min/max voltage & capacity, PV3/PV4 V/A/W, battery SOH & cycles. Added to RegisterMap, DeyeProtocol, LiveFields.
+
+### Read-only policy preserved
+- No write registers added; production writes remain blocked.
 
 ### Build
-- Flash: **1.436 MB** (75.6% of 1.9 MB app partition) — down from 1.500 MB (78.9%).
-- RAM: **1.8%** (150 KB / 8 MB).
-- All host tests pass; CI firmware build succeeds.
+- Flash: **1.441 MB** (75.8% of 1.9 MB app partition)
+- RAM: **1.8%** (149,848 B / 8 MB)
+- All host tests pass; CI firmware build SUCCESS.
 
 ### Migration
-- Existing configs with `mqtt_client_id` are migrated to `device_id` on boot.
-- No breaking changes for `/api/live` consumers — new fields are additive, missing values stay `null`.
+- `poll_interval_sec` 5 s → 15 s migrated once for configs on old default; explicit user values preserved.
+- No breaking changes to `/api/live` consumers — new fields additive, missing values stay `null`.
+
+### Not validated on hardware
+- Owner to flash and verify.

@@ -1,6 +1,7 @@
 #include "RegisterScanner.h"
 #include "RegisterDecode.h"
 #include "RuntimeStats.h"
+#include "../../include/ScanGate.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -184,13 +185,14 @@ bool RegisterScanner::start() {
   state.verifyPass = false;
   state.stableCount = 0;
   state.unstableCount = 0;
-  state.skippedCount = 0;
   state.currentIndex = 0;
   state.totalRegisters = EXTENDED_COUNT < 256 ? EXTENDED_COUNT : 256;
   state.successCount = 0;
   state.failCount = 0;
   Serial.printf("RegisterScanner: started (%u registers)\n", (unsigned)state.totalRegisters);
   RuntimeStats::noteLog("RegisterScanner: started");
+  // Task A6: pause telemetry polling during scan so both never hold transportMutex.
+  ScanGate::begin();
   return true;
 }
 
@@ -228,6 +230,7 @@ void RegisterScanner::loop() {
            (!state.results[state.verifyIndex].success || state.results[state.verifyIndex].skipped)) state.verifyIndex++;
     if (state.verifyIndex >= state.totalRegisters) {
       state.running = false;
+      ScanGate::end();
       Serial.printf("RegisterScanner: verify finished stable=%u unstable=%u\n", (unsigned)state.stableCount, (unsigned)state.unstableCount);
       RuntimeStats::noteLog("RegisterScanner: verify finished");
       return;
@@ -260,6 +263,8 @@ void RegisterScanner::loop() {
       return;
     }
     state.running = false;
+    state.lastFinishedMs = millis();
+    ScanGate::end();
     Serial.printf("RegisterScanner: finished. OK=%u FAIL=%u\n", (unsigned)state.successCount, (unsigned)state.failCount);
     RuntimeStats::noteLog("RegisterScanner: finished");
     return;
@@ -274,7 +279,6 @@ void RegisterScanner::loop() {
     result.success = false;
     result.skipped = true;
     result.error = "skipped: LP3 profile not selected";
-    state.skippedCount++;
     state.currentIndex++;
     vTaskDelay(pdMS_TO_TICKS(5));
     return;
@@ -291,6 +295,8 @@ void RegisterScanner::loop() {
   state.currentIndex++;
   if (state.consecutiveTimeouts >= 5) {
     state.linkUnhealthy = true;
+    state.lastFinishedMs = millis();
+    ScanGate::end();
     state.running = false;
     Serial.println("RegisterScanner: link_unhealthy (5 consecutive timeouts), stopping");
     return;

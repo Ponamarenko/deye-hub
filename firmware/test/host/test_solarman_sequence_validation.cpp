@@ -238,7 +238,8 @@ static void onlyForeignRepliesFail() {
   uint16_t out[2] = {0, 0};
   assert(!t->readHoldingRegisters(0x00A0, 2, out, 64));
   assert(out[0] == 0 && out[1] == 0);
-  assert(t->getStatLateDropped() >= 3);
+  // First attempt gets stale seq -> reconnect+retry once; retry also gets stale.
+  assert(t->getStatLateDropped() >= 2);
   delete t;
   std::cout << "sequence: only foreign replies fail, no garbage PASS\n";
 }

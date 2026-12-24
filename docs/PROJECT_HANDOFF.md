@@ -1,3 +1,16 @@
+## Latest firmware work — 2026-12-24: v1.6.2-firmware (poll stability from register_scan.json)
+
+- Commit: `feat/v1.6.1-stability`. CI: main build SUCCESS. Release tag `v1.6.2-firmware`. `firmware.bin` 1,440,677 B (75.8% flash), RAM 149,848 B (1.8%).
+- Task A1 RetryPolicy (include/RetryPolicy.h): first timeout on a socket → close, wait 1000 ms, reconnect, retry once; second timeout → give up block. Host-test covers all branches.
+- Task A2 drainAfterConnect(): bounded drain 300 ms / 2 KB after connect; counter statDrainedBytesAfterConnect in /api/system.
+- Task A3: inverter identification backgrounded — telemetry never waits for serial. Serial kept per logger (same IP + logger SN), not re-read on reconnect. /api/live gains `identified` field.
+- Task A4: per-section last-good cache (pv, battery, grid, load) in LiveFields.cpp; /api/live gains `age_s` + `stale` objects. Missing values stay null.
+- Task A5: poll_interval default 5 s → 15 s for new devices (ConfigMigration.h schema 3); cycle_limit_sec configurable 15..120 s (default 60); cycleStartMs measured after acquiring transportMutex.
+- Task A6 ScanGate (include/ScanGate.h, src/network/ScanGate.cpp): pauses poller during RegisterScanner scan; resumed on finish/unhealthy/10-min safety limit.
+- Task A7 /api/system diagnostics: timeouts_total, late_reply_max_ms, reconnects_total, stale_replies, stale_distance_last, drained_bytes_after_connect, partial_cycles_total, cycles_total, cycle_limit_hits.
+- All host tests pass (incl. test_solarman_sequence_validation, test_ota_signature with libsodium-dev); ESP32-S3 build SUCCESS.
+- Hardware not validated: owner to flash and verify.
+
 ## Latest firmware work — 2026-12-23: v1.6.1-firmware (register expansion from real board scan)
 
 - Commit: `5c4cfd5`. CI: https://github.com/Ponamarenko/deye-hub/actions/runs/51334512251 (SUCCESS, main build). Release pending tag `v1.6.1-firmware`. `firmware.bin` 1,437,645 B (75.6% flash), RAM 149,744 B (1.8%).

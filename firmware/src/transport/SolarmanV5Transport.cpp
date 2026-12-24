@@ -1,6 +1,7 @@
 #include "SolarmanV5Transport.h"
 #include "TransportBudget.h"
 #include "SolarmanFrameChecks.h"
+#include "../include/RetryPolicy.h"
 #include <esp_task_wdt.h>
 
 // 1 = accept only the reply whose sequence byte matches the request just sent.
@@ -53,6 +54,9 @@ bool SolarmanV5Transport::connect() {
   tcpClient.setTimeout(max((uint32_t)1, (timeoutMs + 999) / 1000));
   connected = true;
   statReconnects++;
+  // Task A2: quiet interval — drain stale input for up to 300 ms / 2 KB so
+  // the first request on this socket is not polluted by leftover bytes.
+  drainAfterConnect();
   Serial.println("Solarman: Connected");
   return true;
 }
@@ -83,6 +87,24 @@ void SolarmanV5Transport::drainStaleInput() {
     drained += (size_t)got;
     esp_task_wdt_reset();
   }
+}
+
+// Task A2: bounded drain right after connect (300 ms / 2 KB max).
+void SolarmanV5Transport::drainAfterConnect() {
+  uint8_t buf[128];
+  size_t drained = 0;
+  const uint32_t start = millis();
+  while (drained < 2048 && millis() - start < 300) {
+    const int avail = tcpClient.available();
+    if (avail <= 0) break;
+    const int want = avail > (int)sizeof(buf) ? (int)sizeof(buf) : avail;
+    const int got = tcpClient.read(buf, want);
+    if (got <= 0) break;
+    drained += (size_t)got;
+    esp_task_wdt_reset();
+  }
+  statDrainedBytesAfterConnect += drained;
+  if (drained) Serial.printf("Solarman: drained %u bytes after connect\n", (unsigned)drained);
 }
 
 bool SolarmanV5Transport::sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw) {
@@ -427,7 +449,23 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
   // socket is cheap and self-healing: the first reply teaches us the logger
   // serial (see readResponse), the next one carries the real block.
   const uint16_t wanted = count * 2;
-  for (uint8_t attempt = 0; attempt < 5; attempt++) {  // Increased from 3 to 5 attempts
+  uint8_t consecutiveTimeouts = 0;
+  bool reconnectPending = false;
+  for (uint8_t attempt = 0; attempt < 5; attempt++) {
+    if (reconnectPending) {
+      // Task A1: first timeout on this socket -> close, wait 1000 ms, reconnect,
+      // retry exactly once on a fresh connection.
+      Serial.println("Solarman: timeout — reconnecting on fresh socket before retry");
+      disconnect();
+      vTaskDelay(pdMS_TO_TICKS(kReconnectCooldownMs));
+      esp_task_wdt_reset();
+      if (!connect()) {
+        lastError = "Reconnect after timeout failed";
+        return false;
+      }
+      reconnectPending = false;
+      esp_task_wdt_reset();
+    }
     if (cycleDeadlineMs && (int32_t)(millis() - cycleDeadlineMs) >= 0) {
       lastError = "Poll cycle limit reached";
       return false;
@@ -464,18 +502,24 @@ bool SolarmanV5Transport::readHoldingRegisters(uint16_t startAddr, uint16_t coun
       }
     }
     if (!received) {
-      if (!connected || wireMode == WireMode::UNKNOWN) {
-        // Peer stayed completely silent on both framings: this socket is a
-        // zombie (half-open / wrong-SN session). Drop it so the next cycle
-        // reconnects fresh instead of writing into the void forever.
-        if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
-        return false;
+      const bool isTimeout = lastError.indexOf("timeout") >= 0;
+      consecutiveTimeouts += isTimeout ? 1 : 0;
+      if (isTimeout && consecutiveTimeouts == 1) {
+        // Task A1: first timeout — do not retry on same socket. Mark for
+        // reconnect+retry on the next iteration.
+        reconnectPending = true;
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(50));
+        esp_task_wdt_reset();
+        continue;
       }
-      esp_task_wdt_reset();
-      vTaskDelay(pdMS_TO_TICKS(100 * (attempt + 1)));  // Progressive delay between attempts
-      esp_task_wdt_reset();
-      continue;
+      // Any other error, or a second timeout: give up this block.
+      if (!connected || wireMode == WireMode::UNKNOWN) {
+        if (lastError.indexOf("timeout after 0 bytes") >= 0) disconnect();
+      }
+      return false;
     }
+    consecutiveTimeouts = 0;  // successful reply resets timeout streak
     wireMode = responseWasRaw ? WireMode::RAW_MODBUS : WireMode::SOLARMAN_V5;
 
     if (responseLen < 5) {

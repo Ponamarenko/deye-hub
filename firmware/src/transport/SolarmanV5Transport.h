@@ -18,6 +18,7 @@ private:
   uint32_t statTimeouts = 0, statLateDropped = 0, statBadReplies = 0, statReconnects = 0;
   uint32_t statStaleReplies = 0;
   uint32_t statWrongSerial = 0;
+  uint32_t statDrainedBytesAfterConnect = 0;
   uint8_t statStaleDistanceLast = 0;
   uint32_t statLateReplyMaxMs = 0;
   uint32_t cycleDeadlineMs = 0;
@@ -44,6 +45,7 @@ private:
   // Internal methods
   bool sendFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs = 0, bool* responseWasRaw = nullptr);
   void drainStaleInput();  // bounded flush of stale RX bytes before a request
+  void drainAfterConnect();  // Task A2: bounded drain right after connect
   bool sendRawFrame(const uint8_t* mb, size_t mbLen, uint8_t* response, size_t& responseLen, uint32_t responseTimeoutMs, bool* responseWasRaw);
   uint16_t calculateCRC16(const uint8_t* data, size_t len);
   uint8_t calculateChecksum(const uint8_t* data, size_t len);
@@ -82,6 +84,7 @@ public:
   uint32_t getStatWrongSerial() const override { return statWrongSerial; }
   uint8_t getStatStaleDistanceLast() const { return statStaleDistanceLast; }
   uint32_t getStatLateReplyMaxMs() const { return statLateReplyMaxMs; }
+  uint32_t getStatDrainedBytesAfterConnect() const { return statDrainedBytesAfterConnect; }
   void setSerial(uint32_t sn) { inverterSN = sn; serialLearned = sn != 0; }
   void setIP(const String& ip) { disconnect(); inverterIP = ip; wireMode = WireMode::UNKNOWN; }
 };
