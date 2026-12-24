@@ -1,4 +1,13 @@
-## Latest firmware work — 2026-12-24: v1.7.0-firmware (register scan results in /api/live)
+## Latest firmware work — 2026-12-24: v1.7.1-firmware (register scan fix)
+
+- Field log on 1.7.0: scan failed most registers with `Mutex timeout after 3 retries` (poller holds `transportMutex` for a whole cycle) and `Transport not connected` after a timeout closed the socket.
+- `RegisterScanner` now waits for `transportMutex` (20 s) and scans up to 8 registers per lock, 200 ms apart; each read has a 6 s `cycleDeadlineMs`.
+- Dead link or busy mutex never fails a register: the same index is retried on the next batch; timeouts back off for 3 s.
+- Scanner uses `getCurrentTransport()` for every read (no cached pointer).
+- `/api/live` auto-scan cache raised to 30 minutes.
+- `firmware/include/version.h`: bumped to `1.7.1`; build `esp32-s3-supermini` SUCCESS (Flash 1,438,953 B, 75.7%).
+
+## Firmware work — 2026-12-24: v1.7.0-firmware (register scan results in /api/live)
 
 - Re-applied extended register scan publishing on top of v1.6.1 main (previous attempt lived only on feat/gyverhub-core and in dev-server).
 - `firmware/src/web/WebServer.cpp`: `handleApiLive()` now auto-starts `RegisterScanner` when transport is connected and cache is missing/older than 5 minutes, and appends `registers` and `registers_age_ms` to `/api/live`.
