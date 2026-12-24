@@ -1,3 +1,15 @@
+## Latest firmware work — 2026-12-23: v1.6.1-firmware (register expansion from real board scan)
+
+- Commit: `5c4cfd5`. CI: https://github.com/Ponamarenko/deye-hub/actions/runs/51334512251 (SUCCESS, main build). Release pending tag `v1.6.1-firmware`. `firmware.bin` 1,437,645 B (75.6% flash), RAM 149,744 B (1.8%).
+- RegisterMap.cpp/h: added 12 registers confirmed by register_scan.json on real board
+  (battery rated/min/max voltage & capacity, PV3/PV4 V/A/W, battery SOH & cycles).
+- LiveFields.cpp: output pv3/pv4 voltage/current/power, battery soh/cycles/
+  rated_voltage/rated_capacity/max_voltage/min_voltage in `/api/live.fields`.
+- DeyeProtocol.cpp: per-register reads of the 12 new addresses in includeSlow path,
+  published into `battery.*` and `pv.*` telemetry JSON.
+- All host tests pass; ESP32-S3 build SUCCESS.
+- Previous: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.6.0-firmware (tag `4d0c761`, MQTT/QR removal).
+
 ## Latest firmware work — 2026-12-20: v1.5.51-firmware (fix)
 
 - Release: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.5.51-firmware (tag at `c05ba8091780dea1e57c5e43ef7a94f95d32cdd5`). CI: https://github.com/Ponamarenko/deye-hub/actions/runs/50593343347 (SUCCESS, exact tag commit). `firmware.bin` 1,500,208 B SHA-256 `c3c3a5f618119841f21d7eb384a17ead3c8ee6aacdbf1dee8f76a58705f86b47`; `USB_RECOVERY.zip` SHA-256 `cac2be18d5f1248d72e224355c90ad2cf282fb5e60a64ef069bdacf2091198f7`; source archive SHA-256 `c6b9213b8bd6af1b1aefbcd1d8e7959d22f412bd07e2a7842b157c356ea291ca`.
