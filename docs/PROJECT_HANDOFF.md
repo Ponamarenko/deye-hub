@@ -12,7 +12,7 @@ Last updated: 2026-12-24 (ESP32 HTTP only on T-Сервіс 5.0 build 98; firmwa
 - Removed the "Зібрати паспорт" button (`#passportAction`) and its handler from `index.html`/`app.js`; brand/title renamed to «Т-Серис HTTP»; signed with a separate test keystore (`deyehub` alias, package `ua.deyehub.shell`) so it installs alongside `ua.tehnika.monitor.hybrid`.
 - Password lives in `EncryptedSharedPreferences` (`shell_secrets`), never exported.
 - Verified build: `./gradlew testDebugUnitTest assembleDebug` SUCCESS (9 unit tests); `node --check` all JS; simulated `window.Native` shim (29/29 methods) and form submit; local fake board verified Basic Auth + `/api/live` + `/status` parsing.
-- APK: `Т-Серис.HTTP.5.0-test.apk`, `ua.deyehub.shell`, versionName `5.0-test-http`, versionCode 60001, label `Т-Серис HTTP`, SHA-256 `0b1c057323f918d0650d2ad83ba21a1a287bd6a58683714b0184c021fdeb837d`; signer `CN=Deye Hub ESP32` (SHA-256 `28d1241017f687fef0a32d5cd1292f01a5c7f327fc909b0da33be0ab903847a4`) differs from original `CN=TEHNIKA Alpha`, so both can be installed side by side.
+- APK: `T-Seris.HTTP.5.0-test.apk`, `ua.deyehub.shell`, versionName `5.0-test-http`, versionCode 60001, label `Т-Серис HTTP`, SHA-256 `0b1c057323f918d0650d2ad83ba21a1a287bd6a58683714b0184c021fdeb837d`; signer `CN=Deye Hub ESP32` (SHA-256 `28d1241017f687fef0a32d5cd1292f01a5c7f327fc909b0da33be0ab903847a4`) differs from original `CN=TEHNIKA Alpha`, so both can be installed side by side.
 - Released in `Ponamarenko/deye-hub` as tag `v5.0-test-http` (branch `feat/esp32-http-only`; `main` firmware v1.5.51 untouched).
 - Not validated on physical phone or real ESP32 board: owner to install and enter credentials.
 
