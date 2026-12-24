@@ -21,7 +21,7 @@ struct RegDescriptor {
 class RegisterMap {
 public:
   static const RegDescriptor REGISTERS[];
-  static constexpr size_t REGISTER_COUNT = 55;
+  static constexpr size_t REGISTER_COUNT = 67;
   static const RegDescriptor* find(uint16_t addr);
   static const RegDescriptor* findByName(const char* name);
 };

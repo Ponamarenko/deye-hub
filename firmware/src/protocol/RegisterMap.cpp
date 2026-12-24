@@ -57,6 +57,19 @@ const RegDescriptor RegisterMap::REGISTERS[] = {
   {0x00F4, "work_mode", "work_mode", REG_U16, 1.0f, "", REG_READ_WRITE, 0, 2, "Work Mode"},
   {0x00F5, "max_sell_w", "max_sell_power", REG_U16, 1.0f, "W", REG_READ_WRITE, 0, 30000, "Work Mode"},
   {0x0125, "grid_peak_shaving_power", "grid_peak_shaving_power", REG_U16, 1.0f, "W", REG_WRITE, 0, 30000, "Work Mode"},
+  // Registers confirmed by register_scan.json on real board:
+  {0x0128, "battery_rated_voltage", "battery_rated_voltage", REG_U16, 1.0f, "V", REG_READ, 0, 0, "Battery Settings"},
+  {0x0129, "battery_rated_capacity", "battery_rated_capacity", REG_U16, 1.0f, "Ah", REG_READ, 0, 0, "Battery Settings"},
+  {0x012A, "battery_max_voltage", "battery_max_voltage", REG_U16, 1.0f, "V", REG_READ, 0, 0, "Battery Settings"},
+  {0x012B, "battery_min_voltage", "battery_min_voltage", REG_U16, 1.0f, "V", REG_READ, 0, 0, "Battery Settings"},
+  {0x0130, "pv3_v", "pv3_voltage", REG_U16, 0.1f, "V", REG_READ, 0, 0, "PV"},
+  {0x0131, "pv3_a", "pv3_current", REG_U16, 0.1f, "A", REG_READ, 0, 0, "PV"},
+  {0x0132, "pv3_w", "pv3_power", REG_I16, 1.0f, "W", REG_READ, 0, 0, "PV"},
+  {0x0133, "pv4_v", "pv4_voltage", REG_U16, 0.1f, "V", REG_READ, 0, 0, "PV"},
+  {0x0134, "pv4_a", "pv4_current", REG_U16, 0.1f, "A", REG_READ, 0, 0, "PV"},
+  {0x0135, "pv4_w", "pv4_power", REG_I16, 1.0f, "W", REG_READ, 0, 0, "PV"},
+  {0x0140, "battery_soh", "battery_soh", REG_U16, 1.0f, "%", REG_READ, 0, 0, "Battery"},
+  {0x0141, "battery_cycles", "battery_cycles", REG_U32, 1.0f, "", REG_READ, 0, 0, "Battery"},
 };
 
 const RegDescriptor* RegisterMap::find(uint16_t addr) {

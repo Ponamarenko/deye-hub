@@ -93,6 +93,9 @@ String buildLiveFields(const String& telemetryJson) {
   put(out, "pv3_voltage", root["pv"]["pv3_v"]);
   put(out, "pv3_current", root["pv"]["pv3_a"]);
   put(out, "pv3_power", root["pv"]["pv3_w"]);
+  put(out, "pv4_voltage", root["pv"]["pv4_v"]);
+  put(out, "pv4_current", root["pv"]["pv4_a"]);
+  put(out, "pv4_power", root["pv"]["pv4_w"]);
   put(out, "today_production", root["pv"]["today_kwh"]);
   put(out, "total_production", root["pv"]["total_kwh"]);
 
@@ -137,6 +140,12 @@ String buildLiveFields(const String& telemetryJson) {
   putEither(out, "battery_discharge_total", root["battery"]["discharge_total_kwh"], root["battery"]["total_discharge_kwh"]);
   put(out, "battery", root["battery"]["soc"]);
   put(out, "battery_temperature_c", root["battery"]["temperature_c"]);
+  put(out, "battery_soh", root["battery"]["soh"]);
+  put(out, "battery_cycles", root["battery"]["cycles"]);
+  put(out, "battery_rated_voltage", root["battery"]["rated_voltage"]);
+  put(out, "battery_rated_capacity", root["battery"]["rated_capacity"]);
+  put(out, "battery_max_voltage", root["battery"]["max_voltage"]);
+  put(out, "battery_min_voltage", root["battery"]["min_voltage"]);
 
   // ---- Load / generator ----
   put(out, "load_power", root["load"]["power_w"]);

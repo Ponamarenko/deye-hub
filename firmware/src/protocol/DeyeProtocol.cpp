@@ -220,9 +220,23 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       haveSg02Meters = true;
     }
   }
-  lastBlocksTotal = includeSlow ? 7 : 5;
+  // Per-register reads confirmed valid by register_scan.json:
+  uint16_t battRatedVoltage = 0, battRatedCapacity = 0, battMaxVoltage = 0, battMinVoltage = 0;
+  uint16_t pv3V = 0, pv3A = 0, pv3W = 0, pv4V = 0, pv4A = 0, pv4W = 0;
+  uint16_t battSoh = 0; uint32_t battCycles = 0;
+  bool regsOk = true;
+  if (includeSlow && regsOk) {
+    regsOk = readU16(0x0128, battRatedVoltage) && readU16(0x0129, battRatedCapacity) &&
+             readU16(0x012A, battMaxVoltage) && readU16(0x012B, battMinVoltage) &&
+             readU16(0x0130, pv3V) && readU16(0x0131, pv3A) && readU16(0x0132, pv3W) &&
+             readU16(0x0133, pv4V) && readU16(0x0134, pv4A) && readU16(0x0135, pv4W) &&
+             readU16(0x0140, battSoh) && readU32(0x0141, battCycles);
+    lastBlocksTotal += 12;
+    lastBlocksOk += (uint8_t)regsOk ? 12 : 0;
+  }
   lastBlocksOk = (uint8_t)batteryOk + (uint8_t)powerOk + (uint8_t)pvOk + (uint8_t)gridOk +
                  (uint8_t)statusOk + (uint8_t)totalReadOk + (uint8_t)metersReadOk;
+  lastBlocksOk += (uint8_t)regsOk ? 12 : 0;
   lastPartial = lastBlocksOk < lastBlocksTotal;
   if (!lastBlocksOk) {
     lastError = transport ? transport->getLastError() : "No transport";
@@ -302,6 +316,14 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       bat["charge_total_kwh"] = u32lo(&cachedSg02Meters[2]) * 0.1f;
       bat["discharge_total_kwh"] = u32lo(&cachedSg02Meters[4]) * 0.1f;
     }
+    if (regsOk) {
+      bat["rated_voltage"] = battRatedVoltage * 1.0f;
+      bat["rated_capacity"] = battRatedCapacity * 1.0f;
+      bat["max_voltage"] = battMaxVoltage * 1.0f;
+      bat["min_voltage"] = battMinVoltage * 1.0f;
+      bat["soh"] = battSoh * 1.0f;
+      bat["cycles"] = (double)battCycles;
+    }
   }
   if (pvOk || haveSg02PvTotal) {
     JsonObject solar = root.createNestedObject("pv");
@@ -313,11 +335,19 @@ bool DeyeProtocol::readSg02FamilyTelemetry(JsonDocument& out, bool includeSlow) 
       solar["pv2_v"] = pv[3] * 0.1f;
       solar["pv2_a"] = pv[4] * 0.1f;
       solar["pv3_a"] = pv[6] * 0.1f;
+      if (regsOk) {
+        solar["pv4_v"] = pv4V * 0.1f;
+        solar["pv4_a"] = pv4A * 0.1f;
+      }
     }
     if (batteryOk) {
       solar["pv1_w"] = battery[4];
       solar["pv2_w"] = battery[5];
       solar["pv3_w"] = battery[6];
+    }
+    if (regsOk) {
+      solar["pv3_w"] = pv3W * 1.0f;
+      solar["pv4_w"] = pv4W * 1.0f;
     }
     if (haveSg02PvTotal) solar["total_kwh"] = u32lo(cachedSg02PvTotal) * 0.1f;
   }
