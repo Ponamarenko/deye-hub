@@ -3,9 +3,10 @@
 - `firmware/include/version.h`: `1.7.5`.
 - `firmware/src/protocol/RegisterMap.h/.cpp`: register base expanded from 67 to 322 entries using the attached TEHNIKA passport (`SUN-12K-SG02LP1-EU-AM3`, profile p1-1, register-map.csv). Includes all mapped passport registers plus unknown passport addresses as read-only `unknown_*` entries so scan/read paths can cover them.
 - `firmware/src/diag/RegisterScanner.cpp`: extended scan list expanded to 353 entries (full passport 0x0000..0x0146 range + known LP3 addresses). Scanner still respects model filter (`lp1` skips >=0x0200, `lp3/all` include LP3 space) and skips write-only `0x0050`.
-- `/api/live` continues to publish `registers` (scan results) and `fields` for the app; portal “Система · API отладка” (v1.7.4) can inspect raw JSON.
+- `/api/live` publishes `registers` (all scanned results), `registers_total/scanned/age_ms`, `profile`, and `fields` for the app; portal “Система · API отладка” (v1.7.4) can inspect raw JSON.
+- Auto-scan on `/api/live` selects model by active profile (`p1/single_phase` -> LP1, `p3/three_phase` -> LP3, auto/unknown -> full base).
 - Read-only preserved (no Modbus writes). No partition/flash-mode changes.
-- Build: SUCCESS (`esp32-s3-supermini`, 1,464,857 B / 77.1% flash). Hardware not validated by agent.
+- Build: SUCCESS (`esp32-s3-supermini`). Hardware not validated by agent.
 
 ## Firmware work — 2026-12-24: v1.7.4-firmware (portal API debug button)
 

@@ -959,7 +959,15 @@ void WebServerManager::handleApiLive() {
   const uint32_t nowLive = millis();
   if (!rsLive.running && trLive && trLive->isConnected() &&
       (rsLive.lastFinishedMs == 0 || nowLive - rsLive.lastFinishedMs > 1800000UL)) {
-    String scanModel = "all"; // scan full passport base; model-specific filtering is inside scanner
+    String scanModel = "all";
+    const String prof = config.getInverterProfile();
+    if (prof == "p3-1" || prof == "p3-2" || prof.indexOf("sg04lp3") >= 0 || prof.indexOf("sg05lp3") >= 0 || prof.indexOf("three_phase") >= 0) {
+      scanModel = "lp3";
+    } else if (prof == "p1-0" || prof == "p1-1" || prof == "p1-2" || prof.indexOf("single_phase") >= 0) {
+      scanModel = "lp1";
+    } else {
+      scanModel = "all"; // auto/unknown: scan full passport base
+    }
     registerScanner.setScanModel(scanModel);
     registerScanner.begin(trLive);
     registerScanner.start();
@@ -1009,7 +1017,13 @@ void WebServerManager::handleApiLive() {
   out += regsJson;
   out += ",\"registers_age_ms\":";
   out += (rsLive.lastFinishedMs ? (long)(nowLive - rsLive.lastFinishedMs) : -1);
-  out += "}";
+  out += ",\"registers_total\":";
+  out += (int)rsLive.totalRegisters;
+  out += ",\"registers_scanned\":";
+  out += (int)rsLive.currentIndex;
+  out += ",\"profile\":\"";
+  out += config.getInverterProfile();
+  out += "\"}";
 
   // Read-only telemetry for the local phone app (WebView origin differs).
   server.sendHeader("Access-Control-Allow-Origin", "*");
