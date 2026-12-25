@@ -959,6 +959,8 @@ void WebServerManager::handleApiLive() {
   const uint32_t nowLive = millis();
   if (!rsLive.running && trLive && trLive->isConnected() &&
       (rsLive.lastFinishedMs == 0 || nowLive - rsLive.lastFinishedMs > 1800000UL)) {
+    String scanModel = "all"; // scan full passport base; model-specific filtering is inside scanner
+    registerScanner.setScanModel(scanModel);
     registerScanner.begin(trLive);
     registerScanner.start();
   }
