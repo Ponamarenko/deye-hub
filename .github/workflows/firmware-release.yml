@@ -65,6 +65,11 @@ jobs:
           cp partitions.bin release/USB_RECOVERY/partitions.bin
           cp release/firmware.bin release/USB_RECOVERY/firmware.bin
           (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
+          mkdir -p release/source/docs
+          rsync -a --exclude '.pio' --exclude '.git' --exclude 'node_modules' --exclude '__pycache__' firmware/ release/source/firmware/
+          cp -r docs/*.md docs/Deye_Modbus_protocol_V119_UA.pdf docs/firmware-source release/source/docs/ 2>/dev/null || true
+          cp README.md AGENTS.md RELEASE_NOTES.md release/source/ 2>/dev/null || true
+          (cd release && zip -qr "deye-hub-${RELEASE_TAG}-src.zip" source)
           cd release
           sha256sum firmware.bin > SHA256SUMS.txt
           FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
@@ -93,6 +98,7 @@ jobs:
             release/USB_RECOVERY.zip
             release/FLASH_RU.md
             release/manifest.json
+            release/deye-hub-${{ env.RELEASE_TAG }}-src.zip
           repo: Ponamarenko/deye-hub
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
