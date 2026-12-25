@@ -1,3 +1,25 @@
+## Firmware work — 2026-12-24: v1.7.5-firmware (full passport register base + scan)
+
+- `firmware/include/version.h`: `1.7.5`.
+- `firmware/src/protocol/RegisterMap.h/.cpp`: register base expanded from 67 to 322 entries using the attached TEHNIKA passport (`SUN-12K-SG02LP1-EU-AM3`, profile p1-1, register-map.csv). Includes all mapped passport registers plus unknown passport addresses as read-only `unknown_*` entries so scan/read paths can cover them.
+- `firmware/src/diag/RegisterScanner.cpp`: extended scan list expanded to 353 entries (full passport 0x0000..0x0146 range + known LP3 addresses). Scanner still respects model filter (`lp1` skips >=0x0200, `lp3/all` include LP3 space) and skips write-only `0x0050`.
+- `/api/live` continues to publish `registers` (scan results) and `fields` for the app; portal “Система · API отладка” (v1.7.4) can inspect raw JSON.
+- Read-only preserved (no Modbus writes). No partition/flash-mode changes.
+- Build: SUCCESS (`esp32-s3-supermini`, 1,464,857 B / 77.1% flash). Hardware not validated by agent.
+
+## Firmware work — 2026-12-24: v1.7.4-firmware (portal API debug button)
+
+- Tag `v1.7.4-firmware` (commit `589e66f`), release pending CI. `firmware/include/version.h`: `1.7.4`.
+- `firmware/src/web/PortalPage.h` + `firmware/data/web/index.html`: new "Система · API отладка" tab with raw JSON endpoint viewer (`/api/live`, `/status`, etc.) for field debugging.
+- Includes all v1.7.3 changes: RetryPolicy (1000 ms cooldown + single retry), ScanGate (poller pause during register scan), /api/system diagnostics counters, 15 s poll default, cycle_limit_sec, backgrounded identification, last-good cache with age_s/stale.
+- `firmware/src/web/PortalPage.h` regenerated from `firmware/data/web/index.html` via `tools/build_portal.py`.
+- Read-only preserved. Build SUCCESS, all host tests pass.
+
+## Firmware work — 2026-12-24: v1.7.3-firmware (poll stability on top of 1.7.2)
+
+- Tag `v1.7.3-firmware` (commit `846b456`), published: https://github.com/Ponamarenko/deye-hub/releases/tag/v1.7.3-firmware.
+- Same poll-stability changes as v1.7.4 (RetryPolicy, ScanGate, /api/system diagnostics), on top of register-scan publishing from v1.7.0–1.7.2.
+
 ## Latest firmware work — 2026-12-24: v1.7.2-firmware (skip write-only 0x0050 in scan)
 
 - Field data from 1.7.1: scan works, 70 registers OK, LP3 skipped on 1P profile; only 0x0050 `deep_sleep_DANGER` failed with `link_error: Poll cycle limit reached` (logger does not answer a read of this write-only register; the read used the 6 s deadline plus 3 s backoff).
