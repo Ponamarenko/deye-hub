@@ -1,0 +1,25 @@
+{
+  "firmware_version": "3.0.0-M2-TEST",
+  "build_date": "2026-12-26T10:26:43.368527",
+  "commit": "2adcb0f809f669143e6b82577a448fc66f7a0254",
+  "branch": "esp-idf-3.0",
+  "target": "ESP32-S3",
+  "flash_size": "4MB",
+  "features": [
+    "Solarman V5 Protocol",
+    "Modbus RTU Support",
+    "HTTP API Server",
+    "WebSocket Server",
+    "Register Discovery",
+    "LSW5 Simulator"
+  ],
+  "status": "TEST - For development purposes only",
+  "changelog": [
+    "M2 Complete - Clean C++17 core",
+    "Solarman V5 protocol with 14-byte fixed header",
+    "Register discovery system with batch processing",
+    "LSW5 simulator with real Modbus CRC16",
+    "Host tests and grabble rules validation",
+    "Store as register snapshot with quality indicators"
+  ]
+}
