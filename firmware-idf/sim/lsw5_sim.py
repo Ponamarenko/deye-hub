@@ -35,6 +35,19 @@ class InverterState:
             self.registers = {}
             self._init_default_registers()
     
+    def _modbus_crc16(self, data: bytes) -> int:
+        """Calculate Modbus CRC16."""
+        crc = 0xFFFF
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                if crc & 0x0001:
+                    crc >>= 1
+                    crc ^= 0xA001
+                else:
+                    crc >>= 1
+        return crc
+    
     def _init_default_registers(self):
         """Initialize with default register values."""
         # Voltage, current, power registers (example values)
@@ -65,7 +78,7 @@ class InverterState:
 class LSW5Simulator:
     """LSW5 protocol simulator."""
     
-    def __init__(self, host: str = 'localhost', port: int = 8899):
+    def __init__(self, host: str = 'localhost', port: int = 8898):
         self.host = host
         self.port = port
         self.inverter = InverterState()
@@ -92,7 +105,7 @@ class LSW5Simulator:
         # V5 frame structure:
         # [0xA5][len_lo][len_hi][ctrl_lo][ctrl_hi][seq_lo][seq_hi][sn_lo][sn_mid][sn_hi][sn_hi2][fixed_header][modbus_data][checksum][0x15]
         
-        payload_len = 15 + len(modbus_data)
+        payload_len = 14 + len(modbus_data)
         frame = bytearray()
         
         # Frame header
@@ -108,8 +121,8 @@ class LSW5Simulator:
         frame.append((logger_sn >> 16) & 0xFF)  # SN high
         frame.append((logger_sn >> 24) & 0xFF)  # SN high2
         
-        # Fixed header (15 bytes)
-        frame.extend([0x02, 0x00, 0x00] + [0x00] * 12)
+        # Fixed header (14 bytes)
+        frame.extend([0x02, 0x00, 0x00] + [0x00] * 11)
         
         # Modbus data
         frame.extend(modbus_data)
@@ -139,8 +152,8 @@ class LSW5Simulator:
         frame.append((logger_sn >> 16) & 0xFF)  # SN high
         frame.append((logger_sn >> 24) & 0xFF)  # SN high2
         
-        # Fixed header (15 bytes)
-        frame.extend([0x02, 0x00, 0x00] + [0x00] * 12)
+        # Fixed header (14 bytes)
+        frame.extend([0x02, 0x00, 0x00] + [0x00] * 11)
         
         # Modbus data
         frame.extend(modbus_data)
@@ -166,8 +179,8 @@ class LSW5Simulator:
         for value in values:
             response.extend(struct.pack('>H', value))
         
-        # Add CRC16 (simplified - should use proper CRC)
-        crc = 0xFFFF  # Placeholder
+        # Add CRC16 Modbus
+        crc = self._modbus_crc16(response)
         response.extend(struct.pack('<H', crc))
         
         return bytes(response)

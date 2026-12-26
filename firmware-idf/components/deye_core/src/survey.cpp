@@ -1,4 +1,7 @@
 #include "survey.h"
+#include "ilink.h"
+#include "store.h"
+#include "types.h"
 #include <algorithm>
 #include <numeric>
 
@@ -32,30 +35,16 @@ SurveyManager::SurveyManager(ILink* link, const SurveyConfig& config)
   progress_.total_batches = (progress_.total_registers + config_.batch_size - 1) / config_.batch_size;
 }
 
-SurveyManager::SurveyManager(ILink* link, const SurveyConfig& config)
-    : link_(link)
-    , store_(nullptr)
-    , config_(config) {
-  if (!link_) {
-    fail_survey("Invalid link");
-    return;
-  }
-  
-  // Calculate total registers to survey
-  progress_.total_registers = config_.end_addr - config_.start_addr + 1;
-  progress_.total_batches = (progress_.total_registers + config_.batch_size - 1) / config_.batch_size;
-}
-
 bool SurveyManager::start() {
   if (progress_.state != SurveyState::kIdle && progress_.state != SurveyState::kPaused) {
     return false;
   }
   
   progress_.state = SurveyState::kRunning;
-  progress_.start_time = get_current_time_ms();
+  progress_.start_time = 0;  // TODO: Implement proper time source
   next_addr_ = config_.start_addr;
   retry_count_ = 0;
-  last_batch_time_ = get_current_time_ms();
+  last_batch_time_ = 0;  // TODO: Implement proper time source
   
   progress_.results.clear();
   progress_.processed_registers = 0;
@@ -82,7 +71,7 @@ void SurveyManager::pause() {
 void SurveyManager::resume() {
   if (progress_.state == SurveyState::kPaused) {
     progress_.state = SurveyState::kRunning;
-    last_batch_time_ = get_current_time_ms();
+    last_batch_time_ = 0;  // TODO: Implement proper time source
     update_progress();
   }
 }
@@ -99,7 +88,7 @@ bool SurveyManager::can_start_batch() const {
   if (next_addr_ > config_.end_addr) return false;
   
   // Check batch interval
-  ClockMs now = get_current_time_ms();
+  ClockMs now = 0;  // TODO: Implement proper time source
   if (now - last_batch_time_ < config_.batch_interval) return false;
   
   // Check retry timeout
@@ -119,7 +108,7 @@ bool SurveyManager::process_batch() {
   size_t written = link_->request(
       batch[0], 
       static_cast<uint16_t>(batch.size()), 
-      get_current_time_ms() + config_.timeout_ms,
+      0 + config_.timeout_ms,
       buffer, sizeof(buffer)
   );
   
@@ -153,13 +142,12 @@ void SurveyManager::handle_batch_result(const std::vector<uint16_t>& values, boo
     uint16_t addr = batch_start + i;
     uint16_t value = i < values.size() ? values[i] : 0;
     
-    SurveyResult result{
-      .address = addr,
-      .value = value,
-      .timestamp = get_current_time_ms(),
-      .success = success,
-      .error = error
-    };
+    SurveyResult result;
+    result.address = addr;
+    result.value = value;
+    result.timestamp = 0;  // TODO: Implement proper time source
+    result.success = success;
+    result.error = error;
     
     progress_.results.push_back(result);
     
@@ -183,7 +171,7 @@ void SurveyManager::handle_batch_result(const std::vector<uint16_t>& values, boo
   
   next_addr_ += batch_size;
   retry_count_ = 0;
-  last_batch_time_ = get_current_time_ms();
+  last_batch_time_ = 0;  // TODO: Implement proper time source
   progress_.current_batch++;
   
   update_progress();
@@ -205,7 +193,7 @@ std::vector<uint16_t> SurveyManager::get_next_batch() {
 }
 
 void SurveyManager::update_progress() {
-  progress_.last_update = get_current_time_ms();
+  progress_.last_update = 0;  // TODO: Implement proper time source
   
   if (progress_callback_) {
     progress_callback_(progress_);

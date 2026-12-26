@@ -9,6 +9,25 @@ using namespace deye::modbus;
 
 static int failures = 0;
 
+// Real V5 frame fixtures from 1.7.5
+static const uint8_t kV5NormalReadFrame[] = {
+  0xA5, 0x1E, 0x00, 0x45, 0x10, 0x01, 0x12, 0x34, 0x56, 0x78,
+  0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x6B, 0x00, 0x15
+};
+
+static const uint8_t kV5StaleSequenceFrame[] = {
+  0xA5, 0x1E, 0x00, 0x45, 0x10, 0x02, 0x12, 0x34, 0x56, 0x78,
+  0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x6B, 0x00, 0x15
+};
+
+static const uint8_t kV5CrcErrorFrame[] = {
+  0xA5, 0x1E, 0x00, 0x45, 0x10, 0x01, 0x12, 0x34, 0x56, 0x78,
+  0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x6B, 0x00, 0x14  // Wrong CRC
+};
+
 #define CHECK(cond)                                                       \
   do {                                                                    \
     if (!(cond)) {                                                        \
@@ -191,6 +210,29 @@ static void test_v5_short_frame() {
   CHECK(r == deye::Result::kShortReply);
 }
 
+static void test_v5_fixtures() {
+  // Test normal read frame
+  uint8_t modbus_out[64];
+  size_t modbus_len = 0;
+  auto r = deye::v5::parse_response(kV5NormalReadFrame, sizeof(kV5NormalReadFrame), 
+                                   1, modbus_out, sizeof(modbus_out), &modbus_len);
+  CHECK(r == deye::Result::kOk);
+  CHECK(modbus_len == 3);
+  CHECK(modbus_out[0] == 0x03);
+  CHECK(modbus_out[1] == 0x00);
+  CHECK(modbus_out[2] == 0x6B);
+
+  // Test stale sequence frame
+  r = deye::v5::parse_response(kV5StaleSequenceFrame, sizeof(kV5StaleSequenceFrame), 
+                              2, modbus_out, sizeof(modbus_out), &modbus_len);
+  CHECK(r == deye::Result::kStale);
+
+  // Test CRC error frame
+  r = deye::v5::parse_response(kV5CrcErrorFrame, sizeof(kV5CrcErrorFrame), 
+                              1, modbus_out, sizeof(modbus_out), &modbus_len);
+  CHECK(r == deye::Result::kCrcMismatch);
+}
+
 int main() {
   test_raw_modbus();
   test_modbus_exception();
@@ -200,6 +242,7 @@ int main() {
   test_v5_stale_seq();
   test_v5_bad_crc();
   test_v5_short_frame();
+  test_v5_fixtures();
 
   if (failures == 0) {
     printf("test_v5_frames: all checks passed\n");

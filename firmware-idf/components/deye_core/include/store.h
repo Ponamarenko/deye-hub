@@ -1,93 +1,59 @@
 #pragma once
 
 #include "types.h"
-#include <array>
+#include <map>
+#include <vector>
 #include <cstdint>
 
 namespace deye {
 
-// Ring buffer for inverter data storage.
-//
-// Stores the latest register values with timestamps. Uses a fixed-size
-// buffer for efficiency. Old entries are overwritten.
-template <size_t Capacity>
-class RingBuffer {
-public:
-  static constexpr size_t kCapacity = Capacity;
-
-  RingBuffer() = default;
-
-  // Add a new register value with timestamp.
-  void add(uint16_t reg_addr, uint16_t value, ClockMs timestamp);
-
-  // Get the latest value for a register (returns false if not found).
-  bool get_latest(uint16_t reg_addr, uint16_t* value_out, ClockMs* timestamp_out) const;
-
-  // Get all values for a register (newest first).
-  size_t get_all(uint16_t reg_addr, uint16_t* values_out, ClockMs* timestamps_out, size_t max_count) const;
-
-  // Clear all data.
-  void clear();
-
-  // Current size (number of entries).
-  size_t size() const { return size_; }
-
-  // Is the buffer full?
-  bool full() const { return size_ == kCapacity; }
-
-private:
-  struct Entry {
-    uint16_t reg_addr;
-    uint16_t value;
-    ClockMs timestamp;
-  };
-
-  std::array<Entry, kCapacity> buffer_;
-  size_t head_ = 0;      // Next write position
-  size_t size_ = 0;      // Current number of entries
+// Register data with timestamp and quality
+struct RegisterData {
+  uint16_t value;
+  ClockMs timestamp;
+  uint8_t quality;  // 0 = unknown, 1 = valid, 2 = stale, 3 = invalid
 };
 
-template <size_t Capacity>
-void RingBuffer<Capacity>::add(uint16_t reg_addr, uint16_t value, ClockMs timestamp) {
-  buffer_[head_] = {reg_addr, value, timestamp};
-  head_ = (head_ + 1) % kCapacity;
-  if (size_ < kCapacity) {
-    size_++;
-  }
-}
+// Store for register snapshots (address -> data)
+//
+// Stores the latest register values with timestamps and quality indicators.
+// Provides snapshot functionality for consistent data access.
+class Store {
+public:
+  Store() = default;
 
-template <size_t Capacity>
-bool RingBuffer<Capacity>::get_latest(uint16_t reg_addr, uint16_t* value_out, ClockMs* timestamp_out) const {
-  size_t latest_idx = head_;
-  for (size_t i = 0; i < size_; ++i) {
-    latest_idx = (head_ - 1 - i + kCapacity) % kCapacity;
-    if (buffer_[latest_idx].reg_addr == reg_addr) {
-      if (value_out) *value_out = buffer_[latest_idx].value;
-      if (timestamp_out) *timestamp_out = buffer_[latest_idx].timestamp;
-      return true;
-    }
-  }
-  return false;
-}
+  // Add or update a register value
+  void set_register(uint16_t address, uint16_t value);
+  
+  // Add a register value with timestamp
+  void add(uint16_t address, uint16_t value);
+  
+  // Get the latest value for a register
+  uint16_t get_register(uint16_t address) const;
+  
+  // Get the latest value with timestamp and quality
+  bool get_latest(uint16_t address, RegisterData* data_out) const;
+  
+  // Get all values for a register (newest first)
+  std::vector<RegisterData> get_all(uint16_t address) const;
+  
+  // Create a snapshot of current register state
+  std::map<uint16_t, RegisterData> create_snapshot() const;
+  
+  // Update quality for multiple registers
+  void update_quality(const std::vector<uint16_t>& addresses, uint8_t quality);
+  
+  // Clear all data
+  void clear();
+  
+  // Get register count
+  size_t size() const;
+  
+  // Check if register exists
+  bool has_register(uint16_t address) const;
 
-template <size_t Capacity>
-size_t RingBuffer<Capacity>::get_all(uint16_t reg_addr, uint16_t* values_out, ClockMs* timestamps_out, size_t max_count) const {
-  size_t count = 0;
-  for (size_t i = 0; i < size_ && count < max_count; ++i) {
-    size_t idx = (head_ - 1 - i + kCapacity) % kCapacity;
-    if (buffer_[idx].reg_addr == reg_addr) {
-      if (values_out) values_out[count] = buffer_[idx].value;
-      if (timestamps_out) timestamps_out[count] = buffer_[idx].timestamp;
-      count++;
-    }
-  }
-  return count;
-}
-
-template <size_t Capacity>
-void RingBuffer<Capacity>::clear() {
-  size_ = 0;
-  head_ = 0;
-}
+private:
+  std::map<uint16_t, RegisterData> registers_;
+};
 
 }  // namespace deye

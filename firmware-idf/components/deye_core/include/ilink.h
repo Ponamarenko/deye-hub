@@ -39,6 +39,10 @@ public:
   virtual Result read_holding_registers(uint16_t addr, uint16_t count,
                                         uint16_t* out, ClockMs now,
                                         ClockMs deadline) = 0;
+                                        
+  // Legacy request method for compatibility
+  virtual size_t request(uint16_t start_addr, uint16_t count, ClockMs deadline,
+                        uint8_t* buffer, size_t buffer_size) = 0;
 
   // Link name for diagnostics.
   virtual const char* name() const = 0;

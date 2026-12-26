@@ -1,6 +1,6 @@
 # Deye Hub 3.0 register map (data, not code).
 # Source: owner app card + passaport SUN-12K-SG02LP1-EU-AM3 (not official doc).
-# confidence: confirmed (matches owner fixtures), app-map (from app card, unverified on wire), unknown (no mapping).
+# confidence: confirmed (matches owner fixtures), app-map (from app card, unverified on wire), unknown (no mapping). Only 'confirmed' where verified by data.
 # Columns: profile, address, name, type(u16|s16|u32le|u32be|u64le|u64be|ascii), count, scale, unit, access, source, confidence, notes
 # One address — one record per profile. All scales explicit except 'unknown'.
 profile,address,name,type,count,scale,unit,access,source,confidence,notes
@@ -13,9 +13,9 @@ lp1,0x0048,battery_charge_total,u32le,2,0.1,kWh,ro,owner_app,confirmed,"Low word
 lp1,0x004A,battery_discharge_total,u32le,2,0.1,kWh,ro,owner_app,confirmed,"Low word first"
 lp1,0x004C,grid_import_today,u16,1,0.1,kWh,ro,owner_app,confirmed,""
 lp1,0x004D,grid_export_today,u16,1,0.1,kWh,ro,owner_app,confirmed,""
-lp1,0x004E,grid_import_total_lo,u16,1,0.1,kWh,ro,owner_app,confirmed,"Low word of total import; 0x4F between is grid frequency"
+lp1,0x004E,grid_import_total,u32le,2,0.1,kWh,ro,owner_app,app-map,"Combined from 0x004E (low) and 0x0050 (high); 0x4F is grid frequency"
 lp1,0x004F,grid_freq_hz,u16,1,0.01,Hz,ro,owner_app,confirmed,"4996 -> 49.96 Hz"
-lp1,0x0050,grid_import_total_hi,u16,1,0.1,kWh,ro,owner_app,confirmed,"High word of total import"
+
 lp1,0x0051,grid_export_total,u32le,2,0.1,kWh,ro,owner_app,confirmed,"Low word first"
 lp1,0x0054,load_today,u16,1,0.1,kWh,ro,owner_app,confirmed,""
 lp1,0x0055,load_total,u32le,2,0.1,kWh,ro,owner_app,confirmed,"Low word first"
@@ -29,8 +29,8 @@ lp1,0x006D,pv1_v,u16,1,0.1,V,ro,owner_app,confirmed,""
 lp1,0x006E,pv1_a,u16,1,0.1,A,ro,owner_app,confirmed,""
 lp1,0x006F,pv2_v,u16,1,0.1,V,ro,owner_app,confirmed,""
 lp1,0x0070,pv2_a,u16,1,0.1,A,ro,owner_app,confirmed,""
-lp1,0x0071,pv3_v,u16,1,0.1,V,ro,owner_app,confirmed,"Model has 3 MPPT inputs; PV3 present"
-lp1,0x0072,pv3_a,u16,1,0.1,A,ro,owner_app,confirmed,"PV3 current"
+lp1,0x0071,pv3_v,u16,1,0.1,V,ro,owner_app,app-map,"Model has 3 MPPT inputs; PV3 present"
+lp1,0x0072,pv3_a,u16,1,0.1,A,ro,owner_app,app-map,"PV3 current"
 lp1,0x0096,grid_voltage_v,u16,1,0.1,V,ro,owner_app,confirmed,"2369 -> 236.9 V"
 lp1,0x009C,load_voltage_v,u16,1,0.1,V,ro,owner_app,confirmed,""
 lp1,0x00A6,gen_power_w,u16,1,1,W,ro,owner_app,confirmed,"Generator power"
@@ -43,7 +43,7 @@ lp1,0x00B7,battery_voltage_v,u16,1,0.01,V,ro,owner_app,confirmed,"5332 -> 53.32 
 lp1,0x00B8,battery_soc,u16,1,1,%,ro,owner_app,confirmed,""
 lp1,0x00BA,pv1_power_w,s16,1,1,W,ro,owner_app,confirmed,""
 lp1,0x00BB,pv2_power_w,s16,1,1,W,ro,owner_app,confirmed,""
-lp1,0x00BC,pv3_power_w,s16,1,1,W,ro,owner_app,confirmed,"PV3 power"
+lp1,0x00BC,pv3_power_w,s16,1,1,W,ro,owner_app,app-map,"PV3 power"
 lp1,0x00BD,battery_status,u16,1,1,"",ro,owner_app,unknown,"No mapping in app card; battery status computed from battery_power sign instead"
 lp1,0x00BE,battery_power_w,s16,1,1,W,ro,owner_app,confirmed,"+ = discharge, - = charge; 62 W"
 lp1,0x00BF,battery_current_a,s16,1,1,A,ro,owner_app,confirmed,"Scale not confirmed (0.01 or 0.1 A by model); kept raw"
@@ -68,5 +68,5 @@ lp1,0x013C,bms_pack_temp_1,s16,1,raw,"",ro,owner_app,app-map,"Scale not confirme
 lp1,0x013D,bms_pack_temp_2,s16,1,raw,"",ro,owner_app,app-map,"Scale not confirmed"
 lp1,0x013E,bms_pack_soc_1,u16,1,1,%,ro,owner_app,app-map,"Scale not confirmed"
 lp1,0x013F,bms_pack_soc_2,u16,1,1,%,ro,owner_app,app-map,"Scale not confirmed"
-lp1,0x0140,bms_pack_soh,u16,1,1,%,ro,owner_app,confirmed,"316: matches telemetry SOC"
+lp1,0x0140,bms_pack_soh,u16,1,1,%,ro,owner_app,confirmed,"316: matches telemetry SOH"
 lp1,0x0141,bms_pack_cycles,u32le,2,1,"",ro,owner_app,app-map,"Scale not confirmed"

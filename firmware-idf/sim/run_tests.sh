@@ -18,13 +18,22 @@ echo "Simulator PID: $SIM_PID"
 echo "Waiting for simulator to start..."
 sleep 2
 
-# Run test client
+# Run test client with timeout
 echo "Running test client..."
-python3 test_lsw5_client.py
+timeout 30 python3 test_lsw5_client.py
+TEST_RESULT=$?
 
 # Stop simulator
 echo "Stopping simulator..."
 kill $SIM_PID 2>/dev/null || true
 wait $SIM_PID 2>/dev/null || true
+
+if [ $TEST_RESULT -eq 124 ]; then
+    echo "Test client timed out after 30 seconds"
+    exit 1
+elif [ $TEST_RESULT -ne 0 ]; then
+    echo "Test client failed with exit code $TEST_RESULT"
+    exit $TEST_RESULT
+fi
 
 echo "All tests completed!"

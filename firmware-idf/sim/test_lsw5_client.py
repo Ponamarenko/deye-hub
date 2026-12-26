@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class LSW5TestClient:
     """Test client for LSW5 simulator."""
     
-    def __init__(self, host: str = 'localhost', port: int = 8899):
+    def __init__(self, host: str = 'localhost', port: int = 8898):
         self.host = host
         self.port = port
         self.reader = None
@@ -37,7 +37,7 @@ class LSW5TestClient:
     
     def build_v5_request(self, modbus_data: bytes) -> bytes:
         """Build a V5 request frame."""
-        payload_len = 15 + len(modbus_data)
+        payload_len = 14 + len(modbus_data)
         frame = bytearray()
         
         # Frame header
@@ -53,8 +53,8 @@ class LSW5TestClient:
         frame.append(0x2A)  # SN high
         frame.append(0xD5)  # SN high2
         
-        # Fixed header (15 bytes)
-        frame.extend([0x02, 0x00, 0x00] + [0x00] * 12)
+        # Fixed header (14 bytes)
+        frame.extend([0x02, 0x00, 0x00] + [0x00] * 11)
         
         # Modbus data
         frame.extend(modbus_data)

@@ -1,6 +1,7 @@
 #include "store.h"
+#include <cassert>
 #include <cstdio>
-#include <cstring>
+#include <vector>
 
 using namespace deye;
 
@@ -14,89 +15,87 @@ static int failures = 0;
     }                                                                     \
   } while (0)
 
-static void test_ringbuffer_basic() {
-  RingBuffer<5> rb;
-  CHECK(rb.size() == 0);
-  CHECK(!rb.full());
-
-  rb.add(100, 1234, 1000);
-  CHECK(rb.size() == 1);
-
-  uint16_t val;
-  ClockMs ts;
-  CHECK(rb.get_latest(100, &val, &ts));
-  CHECK(val == 1234);
-  CHECK(ts == 1000);
+static void test_store_basic() {
+  Store store;
+  
+  // Test basic operations
+  store.set_register(0x1000, 0x1234);
+  store.set_register(0x1001, 0x5678);
+  
+  CHECK(store.get_register(0x1000) == 0x1234);
+  CHECK(store.get_register(0x1001) == 0x5678);
+  CHECK(store.get_register(0x1002) == 0);  // Non-existent register
+  
+  CHECK(store.size() == 2);
+  CHECK(store.has_register(0x1000));
+  CHECK(store.has_register(0x1001));
+  CHECK(!store.has_register(0x1002));
 }
 
-static void test_ringbuffer_multiple() {
-  RingBuffer<3> rb;
-  rb.add(100, 1000, 1000);
-  rb.add(200, 2000, 2000);
-  rb.add(300, 3000, 3000);
-  CHECK(rb.size() == 3);
-  CHECK(rb.full());
-
-  uint16_t val;
-  ClockMs ts;
-  CHECK(rb.get_latest(100, &val, &ts));
-  CHECK(val == 1000);
-  CHECK(rb.get_latest(200, &val, &ts));
-  CHECK(val == 2000);
-  CHECK(rb.get_latest(300, &val, &ts));
-  CHECK(val == 3000);
+static void test_store_add() {
+  Store store;
+  
+  store.add(0x2000, 0x1111);
+  store.add(0x2000, 0x2222);  // Update existing register
+  
+  CHECK(store.get_register(0x2000) == 0x2222);
+  CHECK(store.size() == 1);
 }
 
-static void test_ringbuffer_wraparound() {
-  RingBuffer<3> rb;
-  rb.add(100, 1000, 1000);
-  rb.add(200, 2000, 2000);
-  rb.add(300, 3000, 3000);
-  CHECK(rb.full());
-
-  // Add one more - should overwrite oldest
-  rb.add(400, 4000, 4000);
-  CHECK(rb.size() == 3);
-
-  // 100 should be gone, 400 should be latest
-  uint16_t val;
-  ClockMs ts;
-  CHECK(!rb.get_latest(100, &val, &ts));
-  CHECK(rb.get_latest(200, &val, &ts));
-  CHECK(val == 2000);
-  CHECK(rb.get_latest(300, &val, &ts));
-  CHECK(val == 3000);
-  CHECK(rb.get_latest(400, &val, &ts));
-  CHECK(val == 4000);
+static void test_store_snapshot() {
+  Store store;
+  
+  store.set_register(0x3000, 0xAABB);
+  store.set_register(0x3001, 0xCCDD);
+  
+  auto snapshot = store.create_snapshot();
+  CHECK(snapshot.size() == 2);
+  CHECK(snapshot.at(0x3000).value == 0xAABB);
+  CHECK(snapshot.at(0x3001).value == 0xCCDD);
 }
 
-static void test_ringbuffer_get_all() {
-  RingBuffer<5> rb;
-  rb.add(100, 1000, 1000);
-  rb.add(200, 2000, 2000);
-  rb.add(100, 3000, 3000);
-  rb.add(300, 4000, 4000);
-  rb.add(100, 5000, 5000);
+static void test_store_clear() {
+  Store store;
+  
+  store.set_register(0x4000, 0x1234);
+  store.set_register(0x4001, 0x5678);
+  
+  CHECK(store.size() == 2);
+  
+  store.clear();
+  CHECK(store.size() == 0);
+  CHECK(!store.has_register(0x4000));
+  CHECK(!store.has_register(0x4001));
+}
 
-  uint16_t values[5];
-  ClockMs timestamps[5];
-  size_t count = rb.get_all(100, values, timestamps, 5);
-  CHECK(count == 3);
-  CHECK(values[0] == 5000);
-  CHECK(values[1] == 3000);
-  CHECK(values[2] == 1000);
+static void test_store_data_structures() {
+  Store store;
+  
+  // Test get_latest
+  store.set_register(0x5000, 0x1111);
+  deye::RegisterData data;
+  CHECK(store.get_latest(0x5000, &data));
+  CHECK(data.value == 0x1111);
+  CHECK(!store.get_latest(0x5001, &data));  // Non-existent
+  
+  // Test get_all
+  auto all_data = store.get_all(0x5000);
+  CHECK(all_data.size() == 1);
+  CHECK(all_data[0].value == 0x1111);
 }
 
 int main() {
-  test_ringbuffer_basic();
-  test_ringbuffer_multiple();
-  test_ringbuffer_wraparound();
-  test_ringbuffer_get_all();
-
+  test_store_basic();
+  test_store_add();
+  test_store_snapshot();
+  test_store_clear();
+  test_store_data_structures();
+  
   if (failures == 0) {
     printf("test_store: all checks passed\n");
     return 0;
+  } else {
+    printf("test_store: %d checks failed\n", failures);
+    return 1;
   }
-  printf("test_store: %d failure(s)\n", failures);
-  return 1;
 }

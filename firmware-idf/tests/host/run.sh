@@ -14,7 +14,7 @@ status=0
 for src in "$here"/test_*.cpp; do
   name="$(basename "$src" .cpp)"
   echo "== $name =="
-  if ! "$cxx" -std=c++17 -O2 -Wall -Wextra -Werror -I"$root/core" -I"$root/core/generated" -o "$out/$name" "$src" "$root/core/v5.cpp" "$root/core/modbus.cpp" "$root/core/link_fsm.cpp" "$root/core/budget.cpp" "$root/core/store.cpp" "$root/core/scheduler.cpp"; then
+  if ! "$cxx" -std=c++17 -O2 -Wall -Wextra -Werror -I"$root/components/deye_core/include" -I"$root/components/deye_core/src" -I"$root/core/generated" -o "$out/$name" "$src" "$root/components/deye_core/src/v5.cpp" "$root/components/deye_core/src/modbus.cpp" "$root/components/deye_core/src/link_fsm.cpp" "$root/components/deye_core/src/budget.cpp" "$root/components/deye_core/src/store.cpp" "$root/components/deye_core/src/scheduler.cpp" "$root/components/deye_core/src/survey.cpp"; then
     echo "$name: compile failed"
     status=1
     continue

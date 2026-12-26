@@ -55,6 +55,7 @@ struct SurveyProgress {
   uint16_t total_batches = 0;
   ClockMs start_time = 0;
   ClockMs last_update = 0;
+  std::string error;
   std::vector<SurveyResult> results;
   
   double progress() const {
@@ -79,12 +80,15 @@ public:
   void pause();
   void resume();
   
-  // Constructor without store
-  SurveyManager(ILink* link, const SurveyConfig& config);
+  
   
   // Progress and results
   const SurveyProgress& get_progress() const { return progress_; }
   const std::vector<SurveyResult>& get_results() const { return progress_.results; }
+  
+  // Test methods (for unit testing)
+  bool can_start_batch_test() { return can_start_batch(); }
+  bool process_batch_test() { return process_batch(); }
   
   // Configuration
   void update_config(const SurveyConfig& config);
