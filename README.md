@@ -147,10 +147,6 @@ python3 tools/check_compatibility.py baseline/ --test-responses test_3.0.0.json
 
 MIT License
 
-## Авторы
-
-Ponamarenko - Основной разработчик
-
 ## Контакты
 
 - GitHub: https://github.com/Ponamarenko/deye-hub
