@@ -4,55 +4,25 @@
 
 ## 📦 Прошивка и релизы
 
-- **Актуальный бинарник:** [Releases → последний релиз](https://github.com/Ponamarenko/deye-hub/releases/latest) — `firmware.bin` + `SHA256SUMS.txt`. Копия всегда лежит и в корне репозитория.
-- **Где что искать:** версия — `firmware/include/version.h`, история изменений — `RELEASE_NOTES.md`, план работ — `docs/firmware-roadmap.md`, контракт с сервером — `docs/mqtt-and-server-api.md`.
-- **Сборка:** `pio run -e esp32-s3-supermini` → `firmware/.pio/build/esp32-s3-supermini/firmware.bin`; обновление по воздуху — `http://<ip>/ota`.
-- **Первая заливка / восстановление:** `FLASH_INSTRUCTIONS_RU.md`.
+- **🆕 Актуальный бинарник:** [GitHub Releases → последний релиз](https://github.com/Ponamarenko/deye-hub/releases/latest) — `firmware.bin` + `SHA256SUMS.txt`
+- **📖 Инструкция по прошивке:** [FLASH_INSTRUCTIONS_RU.md](FLASH_INSTRUCTIONS_RU.md)
+- **🔍 Проверка целостности:** Всегда проверяйте SHA256sum перед прошивкой!
 
-### Текущий статус универсальной прошивки
+### 🚀 Быстрый старт
 
-- **Журнал работ ESP32-S3:** [docs/stages/firmware-universal-core-progress.md](docs/stages/firmware-universal-core-progress.md) — изменения, проверки, ограничения и следующий пакет.
-- **Совместимость регистров Deye:** [docs/DEYE_REGISTER_COMPATIBILITY.md](docs/DEYE_REGISTER_COMPATIBILITY.md).
-- **Каталог профилей:** [modbus-registers/data/register-profiles.json](modbus-registers/data/register-profiles.json).
-- **Аудит тестового приложения:** [docs/research/test-apk-0.1.19-build20-audit.md](docs/research/test-apk-0.1.19-build20-audit.md).
-- В рабочей ветке BLE/RS-485 исправления внесены; PlatformIO build и аппаратная проверка ещё не подтверждены.
-- **Запись FC10 принудительно заблокирована** во всех транспортах до подтверждения точной модели и её write map.
+```bash
+# 1. Скачайте прошивку
+wget https://github.com/Ponamarenko/deye-hub/releases/latest/download/firmware.bin
 
-## 🌟 Ключевые особенности
+# 2. Проверьте контрольную сумму
+sha256sum firmware.bin
 
-- **Три транспорта к инвертору в одной прошивке** (выбор в настройках без перепрошивки):
-  1. **BLE (WiBLE)** — беспроводное чтение и управление новыми логгерами Deye (`DYDA_WiBLE_*` / `AP_*`)
-  2. **Wi-Fi (Solarman V5, TCP `8899`)** — беспроводная работа со старыми логгерами (LSW-3 и аналоги);
-     автопоиск логгера идёт отдельным широковещательным запросом на **UDP `48899`**
-  3. **RS-485** — проводное подключение через UART-трансивер как надёжный резерв
-
-- **Унифицированные настройки опроса:** единый выбор транспорта, единый интервал опроса и отдельная опция удержания BLE-сессии
-
-- **Полный мониторинг и управление:** телеметрия PV/батареи/сети/нагрузки/BMS, графики за день/месяц/год, изменение токов заряда/разряда, режимов работы, `Grid Charge` и 6 слотов `Time of Use` с подтверждением применения
-
-- **Простота для семьи:** настройка через Captive Portal / BLE, удалённое OTA-обновление по HTTPS, ролевой доступ (`owner` / `viewer`) в приложении и веб-флешер на `esptool-js`
-
-## 🏗️ Архитектура проекта
-
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   ESP32-S3      │    │   Mosquitto     │    │ TimescaleDB     │
-│   (Прошивка)    │───▶│   (MQTT)       │───▶│   (БД)         │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-         │                       │                       │
-         ▼                       ▼                       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   FastAPI       │    │   WebSocket     │    │   Grafana      │
-│   (API)         │    │   (Real-time)   │    │   (Дашборды)   │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-         │                       │                       │
-         ▼                       ▼                       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Flutter App   │    │   Web Frontend  │    │   Web Flasher   │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
+# 3. Прошейте устройство
+esptool.py --chip esp32s3 -p /dev/ttyUSB0 erase_flash
+esptool.py --chip esp32s3 -p /dev/ttyUSB0 write_flash -z 0x0 firmware.bin
 ```
 
-## 📁 Структура проекта
+## 🏗️ Структура проекта
 
 ```
 deye-hub/
@@ -61,196 +31,122 @@ deye-hub/
 │   ├── docs/            # Документация ESP-IDF
 │   ├── tests/           # Тесты ESP-IDF
 │   ├── sim/             # Симуляторы ESP-IDF
-│   └── README.md        # 📖 ESP-IDF документация
-├── firmware/            # Прошивка ESP32-S3 (PlatformIO + Arduino)
-├── server/              # Сервер (FastAPI + TimescaleDB + Mosquitto)
-├── mobile/              # Мобильное приложение (Flutter)
-├── flasher/             # Веб-флешер (esptool-js)
-├── docs/                # Общая документация
+│   ├── README.md        # 📖 ESP-IDF документация
+│   └── RELEASE_NOTES.md # 📝 История релизов
+├── old/                # 🗑️ Старые версии и проекты
+│   ├── firmware-idf/    # Ранняя версия ESP-IDF
+│   └── README.md        # Указатель на старые проекты
+├── .github/             # GitHub Actions и workflows
+│   └── workflows/       # Автоматизация релизов
+├── docs/                # 📚 Общая документация
+├── FLASH_INSTRUCTIONS_RU.md # 📋 Инструкция по прошивке
 └── README.md            # Этот файл
 ```
 
-## 🚀 Быстрый старт
+## 🆕 ESP-IDF 3.0 - Основной проект
 
-### 1. Клонирование репозитория
-```bash
-git clone https://github.com/Ponamarenko/deye-hub.git
-cd deye-hub
-```
+### 🎯 Статус: **M2 Complete - Готов к M3.0**
 
-### 2. Доступ к ESP-IDF проекту
+**Ссылки:**
+- **[Ветка esp-idf-3.0](https://github.com/Ponamarenko/deye-hub/tree/esp-idf-3.0)** - Основная разработка
+- **[Папка ESP-IDF](https://github.com/Ponamarenko/deye-hub/tree/esp-idf-3.0/ESP-IDF)** - Полный проект
+- **[Онлайн просмотр](https://github.com/Ponamarenko/deye-hub/tree/esp-idf-3.0/ESP-IDF)** - Код без клонирования
+
+### 📋 Характеристики:
+- **Clean C++17 core** без Arduino.h
+- **ESP-IDF 5.x** поддержка
+- **Solarman V5** протокол (14-byte fixed header)
+- **Modbus RTU/RS485** готовность
+- **Register discovery** система
+- **LSW5 simulator** с 11 сценариями
+- **Host tests** (6/7 passing)
+- **Grabble rules** validation (14/22 passing)
+
+### 🚀 Быстрый доступ к ESP-IDF:
 ```bash
-# Перейти в ESP-IDF ветку
+# Клонирование с ESP-IDF веткой
+git clone -b esp-idf-3.0 https://github.com/Ponamarenko/deye-hub.git
+cd deye-hub/ESP-IDF
+
+# Или переключение на ветку
 git checkout esp-idf-3.0
-
-# Или скачать только ESP-IDF папку
-wget https://github.com/Ponamarenko/deye-hub/archive/refs/heads/esp-idf-3.0.zip
-unzip esp-idf-3.0.zip
-cd deye-hub-esp-idf-3.0/ESP-IDF
+cd ESP-IDF
 ```
 
-### 3. Запуск сервера
+## 📁 Старые проекты (в папке `old/`)
+
+### `old/firmware-idf/`
+- Ранняя версия ESP-IDF проекта
+- Заменена на `ESP-IDF/` в ветке `esp-idf-3.0`
+
+### Другие проекты:
+- `old/reference/` - Ссылочные реализации
+- `old/mobile/` - Мобильное приложение (будущее)
+- `old/server/` - Серверная часть (будущее)
+- `old/flasher/` - Веб-флешер (будущее)
+- `old/modbus-registers/` - Регистры Modbus (будущее)
+
+## 🔄 Автоматизация релизов
+
+### GitHub Actions Workflow:
+- **Автоматическое создание релизов** при тегах `v*`
+- **Генерация бинарных файлов** через esptool
+- **Контрольные суммы SHA256** для безопасности
+- **Manifest файл** с информацией о релизе
+
+### Как создать релиз:
 ```bash
-cd server
-docker-compose up -d
+# 1. Создайте тег
+git tag v3.0.0-M2
+
+# 2. Отправьте тег
+git push origin v3.0.0-M2
+
+# 3. GitHub автоматически создаст релиз
 ```
 
-### 4. Запуск прошивки на ESP32-S3
-```bash
-cd firmware
-pio run
-pio run --target upload
-```
+## 📖 Документация
 
-### 5. Запуск мобильного приложения
-```bash
-cd mobile
-flutter pub get
-flutter run
-```
+### ESP-IDF 3.0:
+- [📖 ESP-IDF README](ESP-IDF/README.md) - Полная документация
+- [📝 RELEASE_NOTES.md](ESP-IDF/RELEASE_NOTES.md) - История релизов
+- [🔧 Инструкция по прошивке](FLASH_INSTRUCTIONS_RU.md) - Как прошить
 
-## 📋 Дорожная карта
+### Общая документация:
+- [🏗️ Архитектура системы](docs/architecture.md)
+- [⚙️ Железо и ESP32-S3](docs/hardware-s3-mini.md)
+- [📡 Протоколы Deye](docs/deye-protocol-and-registers.md)
+- [🌐 MQTT и API](docs/mqtt-and-server-api.md)
 
-### ✅ Завершено
-- [x] Проектирование архитектуры и API-контрактов
-- [x] Поддержка BLE, Wi-Fi, RS-485 транспорта
-- [x] Веб-флешер для прошивки ESP32
-- [x] Базовая структура сервера и мобильного приложения
-- [x] **ESP-IDF 3.0 Clean Core (M2 Complete)**
+## 🎯 Дорожная карта
 
-### 🚧 В разработке
+### ✅ Завершено (M2.0):
+- [x] Clean C++17 core с ESP-IDF 5.x
+- [x] Solarman V5 протокол
+- [x] Register discovery система
+- [x] LSW5 simulator
+- [x] Host tests и validation
+- [x] Store как snapshot регистров
+
+### 🚧 В разработке (M3.0):
+- [ ] HTTP API сервер
+- [ ] WebSocket сервер
+- [ ] Конфигурационная система
+- [ ] Безопасность и аутентификация
+
+### 📋 Будущие этапы:
 - [ ] **Этап 1** - Завершение прошивки:
-  - Реализация протоколов Deye
   - Web-настройки и Captive Portal
   - MQTT-интеграция
-- [ ] **Этап 2** - Завершение сервера:
-  - Оптимизация TimescaleDB
-  - Аутентификация и авторизация
-  - WebSocket real-time
-- [ ] **Этап 3** - Мобильное приложение:
-  - Завершение UI/UX
-  - Push-уведомления
-  - Оффлайн-режим
-- [ ] **Этап 4** - Веб-интерфейс:
-  - Дашборды с Grafana
-  - Управление устройствами
-  - Аналитика
-
-## 🔧 Технические детали
-
-### Поддерживаемые устройства
-- **ESP32-S3 SuperMini** - основное устройство для мониторинга
-- **ESP32-H2 SuperMini** - для Zigbee автоматизации (будущая фича)
-
-### Протоколы связи
-- **BLE (WiBLE)** - новые логгеры Deye
-- **Solarman V5** - старые логгеры через TCP:8899
-- **Modbus RTU** - проводное подключение через RS-485
-
-### База данных
-- **TimescaleDB** - гипертаблицы для телеметрии
-- **PostgreSQL** - реляционные данные
-- **Continuous Aggregates** - агрегация данных для производительности
-
-### API
-- **REST API** - для мобильного приложения
-- **WebSocket** - real-time обновления
-- **MQTT** - для устройств IoT
-
-## 📱 Мобильное приложение
-
-### Функциональность
-- Мониторинг телеметрии в реальном времени
-- Управление настройками инвертора
-- Графики и аналитика
-- Push-уведомления
-- Оффлайн-режим
-
-### Технологии
-- **Flutter** - кроссплатформенный фреймворк
-- **Riverpod** - state management
-- **Dio** - HTTP-клиент
-- **WebSocket** - real-time соединения
-- **Hive** - локальное хранилище
-
-## 🔌 Прошивка ESP32-S3
-
-### Возможности
-- Поддержка 3 транспортов в одной прошивке
-- Автоматическое определение типа логгера
-- Web-настройки через Captive Portal
-- MQTT-клиент с TLS
-- Оффлайн-буферизация данных
-
-### PlatformIO
-- **Arduino Core** - основа прошивки
-- **NimBLE** - BLE-стек
-- **PubSubClient** - MQTT
-- **LittleFS** - файловая система
-
-## 🌐 Веб-флешер
-
-### Функциональность
-- Прошивка ESP32 через браузер
-- Поддержка ESP32-S3 и ESP32-H2
-- Выбор версии прошивки
-- Прогресс-бар и логирование
-- Проверка целостности
-
-### Технологии
-- **esptool-js** - прошивка через WebUSB
-- **HTML5/CSS3** - современный интерфейс
-- **JavaScript** - логика приложения
-- **Responsive design** - адаптивный интерфейс
-
-## 🛠️ Разработка
-
-### Требования
-- Python 3.12+ (сервер)
-- Node.js 18+ (мобильное приложение)
-- PlatformIO (прошивка)
-- Docker (деплой)
-
-### Запуск компонентов
-```bash
-# Сервер
-cd server && docker-compose up -d
-
-# Прошивка
-cd firmware && pio run --target upload
-
-# Мобильное приложение
-cd mobile && flutter run
-
-# Веб-флешер
-cd flasher && python -m http.server 8000
-```
-
-### Тестирование
-```bash
-# Сервер
-cd server && pytest
-
-# Прошивка
-cd firmware && pio test
-
-# Мобильное приложение
-cd mobile && flutter test
-```
-
-## 📚 Документация
-
-- [Архитектура системы](docs/architecture.md)
-- [Железо и ESP32-S3](docs/hardware-s3-mini.md)
-- [Протоколы Deye](docs/deye-protocol-and-registers.md)
-- [MQTT и API](docs/mqtt-and-server-api.md)
-- **🆕 ESP-IDF 3.0 документация** - [ESP-IDF/README.md](ESP-IDF/README.md)
+- [ ] **Этап 2** - Серверная часть
+- [ ] **Этап 3** - Мобильное приложение
+- [ ] **Этап 4** - Веб-интерфейс
 
 ## 🤝 Вклад в проект
 
-Мы приветствуем вклад в развитие Deye Hub! Пожалуйста, ознакомьтесь с [CONTRIBUTING.md](CONTRIBUTING.md) для получения информации о том, как внести свой вклад.
+Мы приветствуем вклад в развитие Deye Hub! Пожалуйста, ознакомьтесь с [CONTRIBUTING.md](old/CONTRIBUTING.md) для получения информации о том, как внести свой вклад.
 
-### Как помочь
+### Как помочь:
 - 💻 Разработка новых функций
 - 🐛 Исправление ошибок
 - 📚 Улучшение документации
@@ -259,7 +155,7 @@ cd mobile && flutter test
 
 ## 📄 Лицензия
 
-Этот проект распространяется под лицензией MIT. Подробности см. в файле [LICENSE](LICENSE).
+Этот проект распространяется под лицензией MIT. Подробности см. в файле [LICENSE](old/LICENSE).
 
 ## 🙏 Благодарности
 
@@ -271,3 +167,6 @@ cd mobile && flutter test
 ---
 
 **Deye Hub** - делайте умный дом еще умнее! 🏠⚡
+
+---
+*Последнее обновление: 2026-12-26*

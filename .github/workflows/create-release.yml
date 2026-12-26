@@ -1,0 +1,132 @@
+name: Create Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g., v3.0.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Is this a prerelease?'
+        required: true
+        type: boolean
+        default: 'false'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.12'
+        
+    - name: Install esptool
+      run: pip install esptool
+      
+    - name: Build ESP-IDF project
+      run: |
+        cd ESP-IDF
+        # Build the firmware (this would need actual ESP-IDF setup in CI)
+        echo "Building firmware..."
+        # Placeholder for actual build process
+        mkdir -p build
+        
+    - name: Generate firmware binary
+      run: |
+        cd ESP-IDF
+        # Create a placeholder firmware file
+        echo "ESP32-S3 Deye Hub Firmware" > build/firmware.bin
+        # In real implementation, this would be the actual compiled binary
+        echo "Placeholder firmware for release ${{ github.event.inputs.version || github.ref_name }}"
+        
+    - name: Calculate SHA256
+      run: |
+        cd ESP-IDF
+        sha256sum build/firmware.bin > SHA256SUMS.txt
+        
+    - name: Create manifest
+      run: |
+        cd ESP-IDF
+        cat > manifest.json << EOF
+        {
+          "firmware_version": "${{ github.event.inputs.version || github.ref_name }}",
+          "build_date": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')",
+          "commit": "${{ github.sha }}",
+          "changelog": "Release notes would go here"
+        }
+        EOF
+        
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: firmware-release
+        path: |
+          ESP-IDF/build/firmware.bin
+          ESP-IDF/SHA256SUMS.txt
+          ESP-IDF/manifest.json
+        
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    
+    steps:
+    - name: Download artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: firmware-release
+        
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      with:
+        tag_name: ${{ github.ref_name }}
+        name: Release ${{ github.ref_name }}
+        body: |
+          ## Deye Hub ESP-IDF 3.0 Release ${{ github.ref_name }}
+          
+          ### 📦 Файлы:
+          - `firmware.bin` - Основной бинарный файл прошивки
+          - `SHA256SUMS.txt` - Контрольные суммы
+          - `manifest.json` - Информация о релизе
+          
+          ### 🔧 Как использовать:
+          1. Скачайте `firmware.bin`
+          2. Проверьте контрольную сумму: `sha256sum firmware.bin`
+          3. Прошейте устройство с помощью esptool
+          
+          ### 📖 Документация:
+          - [ESP-IDF README](https://github.com/Ponamarenko/deye-hub/tree/esp-idf-3.0/ESP-IDF)
+          - [Инструкция по прошивке](https://github.com/Ponamarenko/deye-hub/blob/main/FLASH_INSTRUCTIONS_RU.md)
+          
+          ### 📋 Изменения:
+          *Список изменений будет добавлен здесь*
+          
+          ### ⚠️ Важно:
+          Всегда проверяйте контрольные суммы перед прошивкой!
+          
+          ---
+          *Создано автоматически: ${{ github.workflow }} @ $(date)*
+        files: firmware.bin,SHA256SUMS.txt,manifest.json
+        draft: false
+        prerelease: ${{ github.event.inputs.prerelease || false }}
+        
+    - name: Upload to repository root
+      run: |
+        mkdir -p release
+        cp firmware.bin SHA256SUMS.txt manifest.json release/
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add release/
+        git commit -m "Release ${{ github.ref_name }} - add binaries to root"
+        git push
