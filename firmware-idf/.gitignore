@@ -1,0 +1,47 @@
+# Build directory
+build/
+
+# ESP-IDF specific
+sdkconfig
+sdkconfig.old
+sdkconfig.defaults
+
+# Compiled files
+*.o
+*.a
+*.so
+
+# Binaries
+*.elf
+*.bin
+*.hex
+
+# Object files
+*.obj
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.log
+
+# Test files
+test_*.json
+baseline_*.json
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Temporary directories
+temp/
+tmp/
