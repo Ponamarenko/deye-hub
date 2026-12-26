@@ -10,7 +10,7 @@ Deye Hub 3.0 - это полная переработка прошивки дл�
 
 - **Протоколы**: Solarman V5 (LSW5, TCP 8899), Modbus RTU/RS485
 - **Автомат связи**: Link FSM, Retry Policy, Budget Control
-- **Хранилище данных**: Ring Buffer с приоритетами
+- **Хранилище данных**: Store как снимок регистров с качеством данных
 - **Планировщик**: Priority-based request scheduler
 - **Симулятор**: LSW5 протокола для тестирования
 - **API**: HTTP REST API + WebSocket для реальных обновлений

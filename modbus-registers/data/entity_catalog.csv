@@ -1,0 +1,1448 @@
+profile,id,name,group,platform,unit,registers,rule,code,l,mppt,disabled,pack
+p1-0,device_sensor,Device,Info,sensor,,0,1,3,1,0,false,0
+p1-0,device_modbus_address_sensor,Device Modbus Address,Info,sensor,,1,1,3,1,0,false,0
+p1-0,device_protocol_version_sensor,Device Protocol Version,Info,sensor,,2,7,3,1,0,false,0
+p1-0,device_serial_number_sensor,Device Serial Number,Info,sensor,,"3;4;5;6;7",5,3,1,0,false,0
+p1-0,device_rated_phase_sensor,Device Rated Phase,Info,sensor,,8,1,3,1,0,false,0
+p1-0,device_chip_type_sensor,Device Chip Type,Info,sensor,,9,1,3,1,0,false,0
+p1-0,device_control_board_firmware_version_sensor,Device Control Board Firmware Version,Info,sensor,,"13;12;11",7,3,1,0,false,0
+p1-0,device_communication_board_firmware_version_sensor,Device Communication Board Firmware Version,Info,sensor,,"14;10",7,3,1,0,false,0
+p1-0,device_rated_power_sensor,Device Rated Power,Info,sensor,W,"16;17",4,3,1,0,false,0
+p1-0,device_mppts_sensor,Device MPPTs,Info,sensor,,18,1,3,1,0,false,0
+p1-0,device_phases_sensor,Device Phases,Info,sensor,,18,1,3,1,0,false,0
+p1-0,self_check_time_number,Self-check time,Control,number,s,21,1,3,1,0,false,0
+p1-0,date_time_datetime,Date & Time,Control,datetime,,"22;23;24",8,3,1,0,false,0
+p1-0,_switch,,Control,switch,,43,1,3,1,0,false,0
+p1-0,device_state_sensor,Device State,Control,sensor,,59,1,3,1,0,false,0
+p1-0,device_alarm_sensor,Device Alarm,Control,sensor,,"101;102",3,3,1,0,false,0
+p1-0,device_fault_sensor,Device Fault,Control,sensor,,"103;104;105;106",3,3,1,0,false,0
+p1-0,pv_power_sensor,PV Power,PV,sensor,W,"186;187;188;189",1,3,1,1,false,0
+p1-0,pv1_voltage_sensor,PV1 Voltage,PV,sensor,V,109,1,3,1,1,false,0
+p1-0,pv1_current_sensor,PV1 Current,PV,sensor,A,110,1,3,1,1,false,0
+p1-0,pv2_voltage_sensor,PV2 Voltage,PV,sensor,V,111,1,3,1,2,false,0
+p1-0,pv2_current_sensor,PV2 Current,PV,sensor,A,112,1,3,1,2,false,0
+p1-0,pv3_voltage_sensor,PV3 Voltage,PV,sensor,V,113,1,3,1,3,false,0
+p1-0,pv3_current_sensor,PV3 Current,PV,sensor,A,114,1,3,1,3,false,0
+p1-0,pv4_voltage_sensor,PV4 Voltage,PV,sensor,V,115,1,3,1,4,false,0
+p1-0,pv4_current_sensor,PV4 Current,PV,sensor,A,116,1,3,1,4,false,0
+p1-0,pv1_power_sensor,PV1 Power,PV,sensor,W,186,1,3,1,1,false,0
+p1-0,pv2_power_sensor,PV2 Power,PV,sensor,W,187,1,3,1,2,false,0
+p1-0,pv3_power_sensor,PV3 Power,PV,sensor,W,188,1,3,1,3,false,0
+p1-0,pv4_power_sensor,PV4 Power,PV,sensor,W,189,1,3,1,4,false,0
+p1-0,today_energy_sensor,Today Energy,Meter,sensor,kWh,60,2,3,1,0,false,0
+p1-0,total_energy_sensor,Total Energy,Meter,sensor,kWh,"63;64",4,3,1,0,false,0
+p1-0,today_battery_charge_sensor,Today Battery Charge,Meter,sensor,kWh,70,1,3,1,0,false,0
+p1-0,today_battery_discharge_sensor,Today Battery Discharge,Meter,sensor,kWh,71,1,3,1,0,false,0
+p1-0,total_battery_charge_sensor,Total Battery Charge,Meter,sensor,kWh,"72;73",3,3,1,0,false,0
+p1-0,total_battery_discharge_sensor,Total Battery Discharge,Meter,sensor,kWh,"74;75",3,3,1,0,false,0
+p1-0,today_energy_import_sensor,Today Energy Import,Meter,sensor,kWh,76,1,3,1,0,false,0
+p1-0,today_energy_export_sensor,Today Energy Export,Meter,sensor,kWh,77,1,3,1,0,false,0
+p1-0,total_energy_import_sensor,Total Energy Import,Meter,sensor,kWh,"78;80",1,3,1,0,false,0
+p1-0,total_energy_export_sensor,Total Energy Export,Meter,sensor,kWh,"81;82",3,3,1,0,false,0
+p1-0,today_load_consumption_sensor,Today Load Consumption,Meter,sensor,kWh,84,1,3,1,0,false,0
+p1-0,total_load_consumption_sensor,Total Load Consumption,Meter,sensor,kWh,"85;86",3,3,1,0,false,0
+p1-0,generator_energy_today_sensor,Generator Energy - today,Meter,sensor,kWh,62,1,3,1,0,false,0
+p1-0,generator_energy_sensor,Generator Energy,Meter,sensor,kWh,"92;95",3,3,1,0,false,0
+p1-0,today_production_sensor,Today Production,Meter,sensor,kWh,108,1,3,1,0,false,0
+p1-0,total_production_sensor,Total Production,Meter,sensor,kWh,"96;97",3,3,1,0,false,0
+p1-0,today_losses_sensor,Today Losses,Meter,sensor,kWh,"76;108;62;71;77;70;84",1,3,1,0,false,0
+p1-0,total_losses_sensor,Total Losses,Meter,sensor,kWh,"78;80;96;97;92;95;74;75;81;82;72;73;85;86",3,3,1,0,false,0
+p1-0,battery_temperature_sensor,Battery Temperature,Battery,sensor,°C,182,1,3,1,0,false,0
+p1-0,battery_voltage_sensor,Battery Voltage,Battery,sensor,V,183,1,3,1,0,false,0
+p1-0,battery_sensor,Battery,Battery,sensor,%,184,1,3,1,0,false,0
+p1-0,battery_state_sensor,Battery State,,sensor,,,0,3,1,0,false,0
+p1-0,battery_power_sensor,Battery Power,Battery,sensor,W,190,2,3,1,0,false,0
+p1-0,battery_current_sensor,Battery Current,Battery,sensor,A,191,2,3,1,0,false,0
+p1-0,battery_capacity_sensor,Battery Capacity,,sensor,kWh,,0,3,1,0,false,0
+p1-0,grid_frequency_sensor,Grid Frequency,Grid,sensor,Hz,79,1,3,1,0,false,0
+p1-0,grid_l1_voltage_sensor,Grid L1 Voltage,Grid,sensor,V,150,1,3,1,0,false,0
+p1-0,grid_l2_voltage_sensor,Grid L2 Voltage,Grid,sensor,V,151,1,3,2,0,false,0
+p1-0,grid_voltage_sensor,Grid Voltage,Grid,sensor,V,152,1,3,2,0,false,0
+p1-0,grid_l1_current_sensor,Grid L1 Current,Grid,sensor,A,160,2,3,1,0,false,0
+p1-0,grid_l2_current_sensor,Grid L2 Current,Grid,sensor,A,161,2,3,2,0,false,0
+p1-0,grid_l1_power_sensor,Grid L1 Power,Grid,sensor,W,167,2,3,1,0,false,0
+p1-0,grid_l2_power_sensor,Grid L2 Power,Grid,sensor,W,168,2,3,2,0,false,0
+p1-0,grid_power_sensor,Grid Power,Grid,sensor,W,169,2,3,1,0,false,0
+p1-0,external_ct1_current_sensor,External CT1 Current,Grid,sensor,A,162,2,3,1,0,false,0
+p1-0,external_ct2_current_sensor,External CT2 Current,Grid,sensor,A,163,2,3,2,0,false,0
+p1-0,external_ct1_power_sensor,External CT1 Power,Grid,sensor,W,170,2,3,1,0,false,0
+p1-0,external_ct2_power_sensor,External CT2 Power,Grid,sensor,W,171,2,3,2,0,false,0
+p1-0,external_power_sensor,External Power,Grid,sensor,W,172,2,3,1,0,false,0
+p1-0,load_l1_voltage_sensor,Load L1 Voltage,Load,sensor,V,157,1,3,1,0,false,0
+p1-0,load_l2_voltage_sensor,Load L2 Voltage,Load,sensor,V,158,1,3,2,0,false,0
+p1-0,load_l1_power_sensor,Load L1 Power,Load,sensor,W,176,2,3,1,0,false,0
+p1-0,load_l2_power_sensor,Load L2 Power,Load,sensor,W,177,2,3,2,0,false,0
+p1-0,load_power_sensor,Load Power,Load,sensor,W,178,2,3,1,0,false,0
+p1-0,load_l1_current_sensor,Load L1 Current,Load,sensor,A,179,2,3,1,0,false,0
+p1-0,load_l2_current_sensor,Load L2 Current,Load,sensor,A,180,2,3,2,0,false,0
+p1-0,load_frequency_sensor,Load Frequency,Load,sensor,Hz,192,1,3,1,0,false,0
+p1-0,generator_binary_sensor,Generator,Load,binary_sensor,,195,1,3,1,0,false,0
+p1-0,output_frequency_sensor,Output Frequency,Load,sensor,Hz,193,1,3,1,0,false,0
+p1-0,output_l1_voltage_sensor,Output L1 Voltage,Load,sensor,V,154,1,3,1,0,false,0
+p1-0,output_l2_voltage_sensor,Output L2 Voltage,Load,sensor,V,155,1,3,2,0,false,0
+p1-0,output_voltage_sensor,Output Voltage,Load,sensor,V,156,1,3,2,0,false,0
+p1-0,output_l1_current_sensor,Output L1 Current,Load,sensor,A,164,2,3,1,0,false,0
+p1-0,output_l2_current_sensor,Output L2 Current,Load,sensor,A,165,2,3,2,0,false,0
+p1-0,output_l1_power_sensor,Output L1 Power,Load,sensor,W,173,2,3,1,0,false,0
+p1-0,output_l2_power_sensor,Output L2 Power,Load,sensor,W,174,2,3,2,0,false,0
+p1-0,power_sensor,Power,Load,sensor,W,175,2,3,1,0,false,0
+p1-0,power_losses_sensor,Power losses,Load,sensor,W,"186;187;190;175",1,3,1,0,false,0
+p1-0,dc_temperature_sensor,DC Temperature,Load,sensor,°C,90,2,3,1,0,false,0
+p1-0,temperature_sensor,Temperature,Load,sensor,°C,91,2,3,1,0,false,0
+p1-0,grid_binary_sensor,Grid,Load,binary_sensor,,194,1,3,1,0,false,0
+p1-0,generator_power_sensor,Generator Power,Load,sensor,W,166,1,3,1,0,false,0
+p1-0,generator_voltage_sensor,Generator Voltage,Load,sensor,V,181,1,3,1,0,false,0
+p1-0,generator_frequency_sensor,Generator Frequency,Load,sensor,Hz,196,1,3,1,0,false,0
+p1-0,battery_control_mode_select,Battery Control Mode,Settings,select,,200,1,3,1,0,false,0
+p1-0,battery_equalization_number,Battery Equalization,Settings,number,V,201,1,3,1,0,false,0
+p1-0,battery_absorption_number,Battery Absorption,Settings,number,V,202,1,3,1,0,false,0
+p1-0,battery_float_number,Battery Float,Settings,number,V,203,1,3,1,0,false,0
+p1-0,battery_capacity_number,Battery Capacity,Settings,number,Ah,204,1,3,1,0,false,0
+p1-0,battery_empty_number,Battery Empty,Settings,number,V,205,1,3,1,0,false,0
+p1-0,zero_export_power_number,Zero Export power,Settings,number,W,206,2,3,1,0,false,0
+p1-0,battery_equalization_cycle_number,Battery Equalization Cycle,Settings,number,d,207,1,3,1,0,false,0
+p1-0,battery_equalization_time_number,Battery Equalization Time,Settings,number,h,208,1,3,1,0,false,0
+p1-0,battery_temperature_compensation_number,Battery Temperature Compensation,Settings,number,mV/*C,209,2,3,1,0,false,0
+p1-0,battery_max_charging_current_number,Battery Max Charging Current,Settings,number,A,210,1,3,1,0,false,0
+p1-0,battery_max_discharging_current_number,Battery Max Discharging Current,Settings,number,A,211,1,3,1,0,false,0
+p1-0,battery_operation_mode_select,Battery Operation Mode,Settings,select,,213,1,3,1,0,false,0
+p1-0,battery_wake_up_switch,Battery Wake Up,Settings,switch,,214,1,3,1,0,false,0
+p1-0,battery_resistance_number,Battery Resistance,Settings,number,mΩ,215,1,3,1,0,false,0
+p1-0,battery_charging_efficiency_number,Battery Charging efficiency,Settings,number,%,216,1,3,1,0,false,0
+p1-0,battery_shutdown_soc_number,Battery Shutdown SOC,Settings,number,%,217,1,3,1,0,false,0
+p1-0,battery_restart_soc_number,Battery Restart SOC,Settings,number,%,218,1,3,1,0,false,0
+p1-0,battery_low_soc_number,Battery Low SOC,Settings,number,%,219,1,3,1,0,false,0
+p1-0,battery_shutdown_voltage_number,Battery Shutdown Voltage,Settings,number,V,220,1,3,1,0,false,0
+p1-0,battery_restart_voltage_number,Battery Restart Voltage,Settings,number,V,221,1,3,1,0,false,0
+p1-0,battery_low_voltage_number,Battery Low Voltage,Settings,number,V,222,1,3,1,0,false,0
+p1-0,generator_operating_time_number,Generator Operating Time,Settings,number,h,223,1,3,1,0,false,0
+p1-0,generator_cooling_time_number,Generator Cooling Time,Settings,number,h,224,1,3,1,0,false,0
+p1-0,battery_generator_charging_start_voltage_number,Battery Generator Charging Start Voltage,Settings,number,V,225,1,3,1,0,false,0
+p1-0,battery_generator_charging_start_number,Battery Generator Charging Start,Settings,number,%,226,1,3,1,0,false,0
+p1-0,battery_generator_charging_current_number,Battery Generator Charging Current,Settings,number,A,227,1,3,1,0,false,0
+p1-0,battery_grid_charging_start_voltage_number,Battery Grid Charging Start Voltage,Settings,number,V,228,1,3,1,0,false,0
+p1-0,battery_grid_charging_start_number,Battery Grid Charging Start,Settings,number,%,229,1,3,1,0,false,0
+p1-0,battery_grid_charging_current_number,Battery Grid Charging Current,Settings,number,A,230,1,3,1,0,false,0
+p1-0,battery_generator_charging_switch,Battery Generator Charging,Settings,switch,,231,1,3,1,0,false,0
+p1-0,battery_grid_charging_switch,Battery Grid Charging,Settings,switch,,232,1,3,1,0,false,0
+p1-0,generator_switch,Generator,Settings,switch,,326,1,3,1,0,false,0
+p1-0,io_mode_select,IO Mode,Settings,select,,235,1,3,1,0,false,0
+p1-0,smartload_off_voltage_number,SmartLoad Off Voltage,Settings,number,V,236,1,3,1,0,false,0
+p1-0,smartload_off_number,SmartLoad Off,Settings,number,%,237,1,3,1,0,false,0
+p1-0,smartload_on_voltage_number,SmartLoad On Voltage,Settings,number,V,238,1,3,1,0,false,0
+p1-0,smartload_on_number,SmartLoad On,Settings,number,%,239,1,3,1,0,false,0
+p1-0,generator_min_pv_power_number,Generator Min PV Power,Parameters,number,W,241,1,3,1,0,false,0
+p1-0,charging_signal_select,Charging Signal,Parameters,select,,242,1,3,1,0,false,0
+p1-0,energy_pattern_select,Energy Pattern,Work Mode,select,,243,1,3,1,0,false,0
+p1-0,work_mode_select,Work Mode,Work Mode,select,,244,1,3,1,0,false,0
+p1-0,export_surplus_power_number,Export Surplus Power,Work Mode,number,W,245,1,3,1,0,false,0
+p1-0,export_surplus_switch,Export Surplus,Work Mode,switch,,247,1,3,1,0,false,0
+p1-0,pv_power_number,PV Power,Work Mode,number,W,53,1,3,1,0,false,0
+p1-0,time_of_use_select,Time of Use,Work Mode,select,,248,1,3,1,0,false,0
+p1-0,program_1_time_time,Program 1 Time,Work Mode,time,,250,9,3,1,0,false,0
+p1-0,program_2_time_time,Program 2 Time,Work Mode,time,,251,9,3,1,0,false,0
+p1-0,program_3_time_time,Program 3 Time,Work Mode,time,,252,9,3,1,0,false,0
+p1-0,program_4_time_time,Program 4 Time,Work Mode,time,,253,9,3,1,0,false,0
+p1-0,program_5_time_time,Program 5 Time,Work Mode,time,,254,9,3,1,0,false,0
+p1-0,program_6_time_time,Program 6 Time,Work Mode,time,,255,9,3,1,0,false,0
+p1-0,program_1_power_number,Program 1 Power,Work Mode,number,W,256,1,3,1,0,false,0
+p1-0,program_2_power_number,Program 2 Power,Work Mode,number,W,257,1,3,1,0,false,0
+p1-0,program_3_power_number,Program 3 Power,Work Mode,number,W,258,1,3,1,0,false,0
+p1-0,program_4_power_number,Program 4 Power,Work Mode,number,W,259,1,3,1,0,false,0
+p1-0,program_5_power_number,Program 5 Power,Work Mode,number,W,260,1,3,1,0,false,0
+p1-0,program_6_power_number,Program 6 Power,Work Mode,number,W,261,1,3,1,0,false,0
+p1-0,program_1_voltage_number,Program 1 Voltage,Work Mode,number,V,262,1,3,1,0,false,0
+p1-0,program_2_voltage_number,Program 2 Voltage,Work Mode,number,V,263,1,3,1,0,false,0
+p1-0,program_3_voltage_number,Program 3 Voltage,Work Mode,number,V,264,1,3,1,0,false,0
+p1-0,program_4_voltage_number,Program 4 Voltage,Work Mode,number,V,265,1,3,1,0,false,0
+p1-0,program_5_voltage_number,Program 5 Voltage,Work Mode,number,V,266,1,3,1,0,false,0
+p1-0,program_6_voltage_number,Program 6 Voltage,Work Mode,number,V,267,1,3,1,0,false,0
+p1-0,program_1_soc_number,Program 1 SOC,Work Mode,number,%,268,1,3,1,0,false,0
+p1-0,program_2_soc_number,Program 2 SOC,Work Mode,number,%,269,1,3,1,0,false,0
+p1-0,program_3_soc_number,Program 3 SOC,Work Mode,number,%,270,1,3,1,0,false,0
+p1-0,program_4_soc_number,Program 4 SOC,Work Mode,number,%,271,1,3,1,0,false,0
+p1-0,program_5_soc_number,Program 5 SOC,Work Mode,number,%,272,1,3,1,0,false,0
+p1-0,program_6_soc_number,Program 6 SOC,Work Mode,number,%,273,1,3,1,0,false,0
+p1-0,program_1_charging_select,Program 1 Charging,Work Mode,select,,274,1,3,1,0,false,0
+p1-0,program_2_charging_select,Program 2 Charging,Work Mode,select,,275,1,3,1,0,false,0
+p1-0,program_3_charging_select,Program 3 Charging,Work Mode,select,,276,1,3,1,0,false,0
+p1-0,program_4_charging_select,Program 4 Charging,Work Mode,select,,277,1,3,1,0,false,0
+p1-0,program_5_charging_select,Program 5 Charging,Work Mode,select,,278,1,3,1,0,false,0
+p1-0,program_6_charging_select,Program 6 Charging,Work Mode,select,,279,1,3,1,0,false,0
+p1-0,microinverter_export_cut_off_switch,Microinverter Export cut-off,Work Mode,switch,,280,1,3,1,0,false,0
+p1-0,generator_peak_shaving_switch,Generator Peak shaving,Work Mode,switch,,280,1,3,1,0,false,0
+p1-0,grid_peak_shaving_switch,Grid Peak shaving,Work Mode,switch,,280,1,3,1,0,false,0
+p1-0,generator_on_grid_switch,Generator On-Grid,Work Mode,switch,,280,1,3,1,0,false,0
+p1-0,off_grid_switch,Off Grid,Work Mode,switch,,281,1,3,1,0,false,0
+p1-0,grid_reconnection_time_number,Grid reconnection time,Work Mode,number,s,282,1,3,1,0,false,0
+p1-0,grid_frequency_select,Grid frequency,Work Mode,select,,285,1,3,1,0,false,0
+p1-0,grid_voltage_protection_high_number,Grid voltage protection - high,Work Mode,number,V,287,1,3,1,0,false,0
+p1-0,grid_voltage_protection_low_number,Grid voltage protection - low,Work Mode,number,V,288,1,3,1,0,false,0
+p1-0,grid_frequency_protection_high_number,Grid frequency protection - high,Work Mode,number,Hz,289,1,3,1,0,false,0
+p1-0,grid_frequency_protection_low_number,Grid frequency protection - low,Work Mode,number,Hz,290,1,3,1,0,false,0
+p1-0,generator_grid_side_switch,Generator Grid side,Work Mode,switch,,291,1,3,1,0,false,0
+p1-0,generator_peak_shaving_number,Generator Peak shaving,Work Mode,number,W,292,1,3,1,0,false,0
+p1-0,grid_peak_shaving_number,Grid Peak shaving,Work Mode,number,W,293,1,3,1,0,false,0
+p1-0,battery_bms_type_select,Battery BMS Type,Work Mode,select,,325,1,3,1,0,false,0
+p1-0,meter_switch,Meter,Work Mode,switch,,326,1,3,1,0,false,0
+p1-0,ac_coupling_select,AC Coupling,Work Mode,select,,326,1,3,1,0,false,0
+p1-0,battery_bms_charging_voltage_sensor,Battery BMS Charging Voltage,BMS,sensor,V,312,1,3,1,0,false,0
+p1-0,battery_bms_discharging_voltage_sensor,Battery BMS Discharging Voltage,BMS,sensor,V,313,1,3,1,0,false,0
+p1-0,battery_bms_charging_current_sensor,Battery BMS Charging Current,BMS,sensor,A,314,1,3,1,0,false,0
+p1-0,battery_bms_discharging_current_sensor,Battery BMS Discharging Current,BMS,sensor,A,315,1,3,1,0,false,0
+p1-0,battery_bms_soc_sensor,Battery BMS SOC,BMS,sensor,%,316,1,3,1,0,false,0
+p1-0,battery_bms_voltage_sensor,Battery BMS Voltage,BMS,sensor,V,317,1,3,1,0,false,0
+p1-0,battery_bms_current_sensor,Battery BMS Current,BMS,sensor,A,318,2,3,1,0,false,0
+p1-0,battery_bms_max_charging_current_sensor,Battery BMS Max Charging Current,BMS,sensor,A,320,1,3,1,0,false,0
+p1-0,battery_bms_max_discharging_current_sensor,Battery BMS Max Discharging Current,BMS,sensor,A,321,1,3,1,0,false,0
+p1-0,battery_alarm_binary_sensor,Battery Alarm,BMS,binary_sensor,,322,1,3,1,0,false,0
+p1-0,battery_fault_binary_sensor,Battery Fault,BMS,binary_sensor,,323,1,3,1,0,false,0
+p1-0,battery_bms_other_symbol_sensor,Battery BMS Other Symbol,BMS,sensor,,324,1,3,1,0,false,0
+p3-0,device_sensor,Device,Info,sensor,,0,1,3,1,0,false,0
+p3-0,device_modbus_address_sensor,Device Modbus Address,Info,sensor,,1,1,3,1,0,false,0
+p3-0,device_protocol_version_sensor,Device Protocol Version,Info,sensor,,2,7,3,1,0,false,0
+p3-0,device_serial_number_sensor,Device Serial Number,Info,sensor,,"3;4;5;6;7",5,3,1,0,false,0
+p3-0,device_mcu_board_version_sensor,Device MCU Board Version,Info,sensor,,10,7,3,1,0,false,0
+p3-0,device_afci_version_sensor,Device AFCI Version,Info,sensor,,12,7,3,1,0,false,0
+p3-0,device_mcu_version_sensor,Device MCU Version,Info,sensor,,13,7,3,1,0,false,0
+p3-0,device_control_board_firmware_version_sensor,Device Control Board Firmware Version,Info,sensor,,"14;15;11",7,3,1,0,false,0
+p3-0,device_communication_board_firmware_version_sensor,Device Communication Board Firmware Version,Info,sensor,,"17;18;16",7,3,1,0,false,0
+p3-0,device_rated_power_sensor,Device Rated Power,Info,sensor,W,"20;21",4,3,1,0,false,0
+p3-0,device_mppts_sensor,Device MPPTs,Info,sensor,,22,1,3,1,0,false,0
+p3-0,device_phases_sensor,Device Phases,Info,sensor,,22,1,3,1,0,false,0
+p3-0,device_self_check_sensor,Device Self-check,Info,sensor,,36,1,3,1,0,false,0
+p3-0,self_check_time_number,Self-check time,Control,number,s,61,1,3,1,0,false,0
+p3-0,date_time_datetime,Date & Time,Control,datetime,,"62;63;64",8,3,1,0,false,0
+p3-0,_switch,,Control,switch,,80,1,3,1,0,false,0
+p3-0,battery_control_mode_select,Battery Control Mode,Settings,select,,98,1,3,1,0,false,0
+p3-0,battery_equalization_number,Battery Equalization,Settings,number,V,99,1,3,1,0,false,0
+p3-0,battery_absorption_number,Battery Absorption,Settings,number,V,100,1,3,1,0,false,0
+p3-0,battery_float_number,Battery Float,Settings,number,V,101,1,3,1,0,false,0
+p3-0,battery_capacity_number,Battery Capacity,Settings,number,Ah,102,1,3,1,0,false,0
+p3-0,battery_empty_number,Battery Empty,Settings,number,V,103,1,3,1,0,false,0
+p3-0,zero_export_power_number,Zero Export power,Settings,number,W,104,2,3,1,0,false,0
+p3-0,battery_equalization_cycle_number,Battery Equalization Cycle,Settings,number,d,105,1,3,1,0,false,0
+p3-0,battery_equalization_time_number,Battery Equalization Time,Settings,number,h,106,1,3,1,0,false,0
+p3-0,battery_temperature_compensation_number,Battery Temperature Compensation,Settings,number,mV/*C,107,2,3,1,0,false,0
+p3-0,battery_max_charging_current_number,Battery Max Charging Current,Settings,number,A,108,1,3,1,0,false,0
+p3-0,battery_max_discharging_current_number,Battery Max Discharging Current,Settings,number,A,109,1,3,1,0,false,0
+p3-0,battery_operation_mode_select,Battery Operation Mode,Settings,select,,111,1,3,1,0,false,0
+p3-0,battery_wake_up_switch,Battery Wake Up,Settings,switch,,129,1,3,1,0,false,0
+p3-0,battery_resistance_number,Battery Resistance,Settings,number,mΩ,113,1,3,1,0,false,0
+p3-0,battery_charging_efficiency_number,Battery Charging efficiency,Settings,number,%,114,1,3,1,0,false,0
+p3-0,battery_shutdown_soc_number,Battery Shutdown SOC,Settings,number,%,115,1,3,1,0,false,0
+p3-0,battery_restart_soc_number,Battery Restart SOC,Settings,number,%,116,1,3,1,0,false,0
+p3-0,battery_low_soc_number,Battery Low SOC,Settings,number,%,117,1,3,1,0,false,0
+p3-0,battery_shutdown_voltage_number,Battery Shutdown Voltage,Settings,number,V,118,1,3,1,0,false,0
+p3-0,battery_restart_voltage_number,Battery Restart Voltage,Settings,number,V,119,1,3,1,0,false,0
+p3-0,battery_low_voltage_number,Battery Low Voltage,Settings,number,V,120,1,3,1,0,false,0
+p3-0,generator_operating_time_number,Generator Operating Time,Settings,number,h,121,1,3,1,0,false,0
+p3-0,generator_cooling_time_number,Generator Cooling Time,Settings,number,h,122,1,3,1,0,false,0
+p3-0,battery_generator_charging_start_voltage_number,Battery Generator Charging Start Voltage,Settings,number,V,123,1,3,1,0,false,0
+p3-0,battery_generator_charging_start_number,Battery Generator Charging Start,Settings,number,%,124,1,3,1,0,false,0
+p3-0,battery_generator_charging_current_number,Battery Generator Charging Current,Settings,number,A,125,1,3,1,0,false,0
+p3-0,battery_grid_charging_start_voltage_number,Battery Grid Charging Start Voltage,Settings,number,V,126,1,3,1,0,false,0
+p3-0,battery_grid_charging_start_number,Battery Grid Charging Start,Settings,number,%,127,1,3,1,0,false,0
+p3-0,battery_grid_charging_current_number,Battery Grid Charging Current,Settings,number,A,128,1,3,1,0,false,0
+p3-0,battery_generator_charging_switch,Battery Generator Charging,Settings,switch,,129,1,3,1,0,false,0
+p3-0,battery_grid_charging_switch,Battery Grid Charging,Settings,switch,,130,1,3,1,0,false,0
+p3-0,generator_switch,Generator,Settings,switch,,132,1,3,1,0,false,0
+p3-0,io_mode_select,IO Mode,Settings,select,,133,1,3,1,0,false,0
+p3-0,smartload_off_voltage_number,SmartLoad Off Voltage,Settings,number,V,134,1,3,1,0,false,0
+p3-0,smartload_off_number,SmartLoad Off,Settings,number,%,135,1,3,1,0,false,0
+p3-0,smartload_on_voltage_number,SmartLoad On Voltage,Settings,number,V,136,1,3,1,0,false,0
+p3-0,smartload_on_number,SmartLoad On,Settings,number,%,137,1,3,1,0,false,0
+p3-0,grid_voltage_select,Grid Voltage,Grid Parameters,select,,138,1,3,1,0,false,0
+p3-0,generator_min_pv_power_number,Generator Min PV Power,Grid Parameters,number,W,139,1,3,1,0,false,0
+p3-0,charging_signal_select,Charging Signal,Grid Parameters,select,,140,1,3,1,0,false,0
+p3-0,energy_pattern_select,Energy Pattern,Work Mode,select,,141,1,3,1,0,false,0
+p3-0,work_mode_select,Work Mode,Work Mode,select,,142,1,3,1,0,false,0
+p3-0,export_surplus_power_number,Export Surplus Power,Work Mode,number,W,143,1,3,1,0,false,0
+p3-0,export_surplus_switch,Export Surplus,Work Mode,switch,,145,1,3,1,0,false,0
+p3-0,export_asymmetry_switch,Export Asymmetry,Work Mode,switch,,237,1,3,1,0,false,0
+p3-0,pv_power_number,PV Power,Work Mode,number,W,340,1,3,1,0,false,0
+p3-0,mppt_multi_point_scanning_switch,MPPT multi-point scanning,Work Mode,switch,,341,1,3,1,0,false,0
+p3-0,time_of_use_select,Time of Use,Work Mode,select,,146,1,3,1,0,false,0
+p3-0,program_1_time_time,Program 1 Time,Work Mode,time,,148,9,3,1,0,false,0
+p3-0,program_2_time_time,Program 2 Time,Work Mode,time,,149,9,3,1,0,false,0
+p3-0,program_3_time_time,Program 3 Time,Work Mode,time,,150,9,3,1,0,false,0
+p3-0,program_4_time_time,Program 4 Time,Work Mode,time,,151,9,3,1,0,false,0
+p3-0,program_5_time_time,Program 5 Time,Work Mode,time,,152,9,3,1,0,false,0
+p3-0,program_6_time_time,Program 6 Time,Work Mode,time,,153,9,3,1,0,false,0
+p3-0,program_1_power_number,Program 1 Power,Work Mode,number,W,154,1,3,1,0,false,0
+p3-0,program_2_power_number,Program 2 Power,Work Mode,number,W,155,1,3,1,0,false,0
+p3-0,program_3_power_number,Program 3 Power,Work Mode,number,W,156,1,3,1,0,false,0
+p3-0,program_4_power_number,Program 4 Power,Work Mode,number,W,157,1,3,1,0,false,0
+p3-0,program_5_power_number,Program 5 Power,Work Mode,number,W,158,1,3,1,0,false,0
+p3-0,program_6_power_number,Program 6 Power,Work Mode,number,W,159,1,3,1,0,false,0
+p3-0,program_1_voltage_number,Program 1 Voltage,Work Mode,number,V,160,1,3,1,0,false,0
+p3-0,program_2_voltage_number,Program 2 Voltage,Work Mode,number,V,161,1,3,1,0,false,0
+p3-0,program_3_voltage_number,Program 3 Voltage,Work Mode,number,V,162,1,3,1,0,false,0
+p3-0,program_4_voltage_number,Program 4 Voltage,Work Mode,number,V,163,1,3,1,0,false,0
+p3-0,program_5_voltage_number,Program 5 Voltage,Work Mode,number,V,164,1,3,1,0,false,0
+p3-0,program_6_voltage_number,Program 6 Voltage,Work Mode,number,V,165,1,3,1,0,false,0
+p3-0,program_1_soc_number,Program 1 SOC,Work Mode,number,%,166,1,3,1,0,false,0
+p3-0,program_2_soc_number,Program 2 SOC,Work Mode,number,%,167,1,3,1,0,false,0
+p3-0,program_3_soc_number,Program 3 SOC,Work Mode,number,%,168,1,3,1,0,false,0
+p3-0,program_4_soc_number,Program 4 SOC,Work Mode,number,%,169,1,3,1,0,false,0
+p3-0,program_5_soc_number,Program 5 SOC,Work Mode,number,%,170,1,3,1,0,false,0
+p3-0,program_6_soc_number,Program 6 SOC,Work Mode,number,%,171,1,3,1,0,false,0
+p3-0,program_1_charging_select,Program 1 Charging,Work Mode,select,,172,1,3,1,0,false,0
+p3-0,program_2_charging_select,Program 2 Charging,Work Mode,select,,173,1,3,1,0,false,0
+p3-0,program_3_charging_select,Program 3 Charging,Work Mode,select,,174,1,3,1,0,false,0
+p3-0,program_4_charging_select,Program 4 Charging,Work Mode,select,,175,1,3,1,0,false,0
+p3-0,program_5_charging_select,Program 5 Charging,Work Mode,select,,176,1,3,1,0,false,0
+p3-0,program_6_charging_select,Program 6 Charging,Work Mode,select,,177,1,3,1,0,false,0
+p3-0,microinverter_export_cut_off_switch,Microinverter Export cut-off,Work Mode,switch,,178,1,3,1,0,false,0
+p3-0,generator_peak_shaving_switch,Generator Peak shaving,Work Mode,switch,,178,1,3,1,0,false,0
+p3-0,grid_peak_shaving_switch,Grid Peak shaving,Work Mode,switch,,178,1,3,1,0,false,0
+p3-0,generator_on_grid_switch,Generator On-Grid,Work Mode,switch,,178,1,3,1,0,false,0
+p3-0,off_grid_switch,Off Grid,Work Mode,switch,,179,1,3,1,0,false,0
+p3-0,grid_reconnection_time_number,Grid reconnection time,Work Mode,number,s,180,1,3,1,0,false,0
+p3-0,grid_frequency_select,Grid frequency,Work Mode,select,,183,1,3,1,0,false,0
+p3-0,grid_voltage_protection_high_number,Grid voltage protection - high,Work Mode,number,V,185,1,3,1,0,false,0
+p3-0,grid_voltage_protection_low_number,Grid voltage protection - low,Work Mode,number,V,186,1,3,1,0,false,0
+p3-0,grid_frequency_protection_high_number,Grid frequency protection - high,Work Mode,number,Hz,187,1,3,1,0,false,0
+p3-0,grid_frequency_protection_low_number,Grid frequency protection - low,Work Mode,number,Hz,188,1,3,1,0,false,0
+p3-0,generator_grid_side_switch,Generator Grid side,Work Mode,switch,,189,1,3,1,0,false,0
+p3-0,generator_peak_shaving_number,Generator Peak shaving,Work Mode,number,W,190,1,3,1,0,false,0
+p3-0,grid_peak_shaving_number,Grid Peak shaving,Work Mode,number,W,191,1,3,1,0,false,0
+p3-0,grid_max_export_power_number,Grid Max Export power,Work Mode,number,W,231,1,3,1,0,false,0
+p3-0,grid_max_import_power_number,Grid Max Import power,Work Mode,number,W,233,1,3,1,0,false,0
+p3-0,ac_coupling_select,AC Coupling,Work Mode,select,,234,1,3,1,0,false,0
+p3-0,battery_bms_charging_voltage_sensor,Battery BMS Charging Voltage,BMS,sensor,V,210,1,3,1,0,false,0
+p3-0,battery_bms_discharging_voltage_sensor,Battery BMS Discharging Voltage,BMS,sensor,V,211,1,3,1,0,false,0
+p3-0,battery_bms_charging_current_sensor,Battery BMS Charging Current,BMS,sensor,A,212,1,3,1,0,false,0
+p3-0,battery_bms_discharging_current_sensor,Battery BMS Discharging Current,BMS,sensor,A,213,1,3,1,0,false,0
+p3-0,battery_bms_soc_sensor,Battery BMS SOC,BMS,sensor,%,214,1,3,1,0,false,0
+p3-0,battery_bms_voltage_sensor,Battery BMS Voltage,BMS,sensor,V,215,1,3,1,0,false,0
+p3-0,battery_bms_current_sensor,Battery BMS Current,BMS,sensor,A,216,2,3,1,0,false,0
+p3-0,battery_bms_max_charging_current_sensor,Battery BMS Max Charging Current,BMS,sensor,A,218,1,3,1,0,false,0
+p3-0,battery_bms_max_discharging_current_sensor,Battery BMS Max Discharging Current,BMS,sensor,A,219,1,3,1,0,false,0
+p3-0,battery_alarm_binary_sensor,Battery Alarm,BMS,binary_sensor,,220,1,3,1,0,false,0
+p3-0,battery_fault_binary_sensor,Battery Fault,BMS,binary_sensor,,221,1,3,1,0,false,0
+p3-0,battery_bms_other_symbol_sensor,Battery BMS Other Symbol,BMS,sensor,,222,1,3,1,0,false,0
+p3-0,battery_bms_type_select,Battery BMS Type,BMS,select,,223,1,3,1,0,false,0
+p3-0,today_battery_charge_sensor,Today Battery Charge,Meter,sensor,kWh,514,1,3,1,0,false,0
+p3-0,today_battery_discharge_sensor,Today Battery Discharge,Meter,sensor,kWh,515,1,3,1,0,false,0
+p3-0,total_battery_charge_sensor,Total Battery Charge,Meter,sensor,kWh,"516;517",3,3,1,0,false,0
+p3-0,total_battery_discharge_sensor,Total Battery Discharge,Meter,sensor,kWh,"518;519",3,3,1,0,false,0
+p3-0,today_battery_life_cycles_sensor,Today Battery Life Cycles,,sensor,,,0,3,1,0,false,0
+p3-0,total_battery_life_cycles_sensor,Total Battery Life Cycles,,sensor,,,0,3,1,0,false,0
+p3-0,today_energy_import_sensor,Today Energy Import,Meter,sensor,kWh,520,1,3,1,0,false,0
+p3-0,today_energy_export_sensor,Today Energy Export,Meter,sensor,kWh,521,1,3,1,0,false,0
+p3-0,total_energy_import_sensor,Total Energy Import,Meter,sensor,kWh,"522;523",3,3,1,0,false,0
+p3-0,total_energy_export_sensor,Total Energy Export,Meter,sensor,kWh,"524;525",3,3,1,0,false,0
+p3-0,today_load_consumption_sensor,Today Load Consumption,Meter,sensor,kWh,526,1,3,1,0,false,0
+p3-0,total_load_consumption_sensor,Total Load Consumption,Meter,sensor,kWh,"527;528",3,3,1,0,false,0
+p3-0,generator_energy_today_sensor,Generator Energy - today,Meter,sensor,kWh,536,1,3,1,0,false,0
+p3-0,generator_energy_sensor,Generator Energy,Meter,sensor,kWh,"537;538",3,3,1,0,false,0
+p3-0,today_production_sensor,Today Production,Meter,sensor,kWh,529,1,3,1,0,false,0
+p3-0,total_production_sensor,Total Production,Meter,sensor,kWh,"534;535",3,3,1,0,false,0
+p3-0,today_losses_sensor,Today Losses,Meter,sensor,kWh,"520;529;515;521;526;514",1,3,1,0,false,0
+p3-0,total_losses_sensor,Total Losses,Meter,sensor,kWh,"522;523;534;535;518;519;524;525;527;528;516;517",3,3,1,0,false,0
+p3-0,dc_temperature_sensor,DC Temperature,Meter,sensor,°C,540,2,3,1,0,false,0
+p3-0,temperature_sensor,Temperature,Meter,sensor,°C,541,2,3,1,0,false,0
+p3-0,device_state_sensor,Device State,State,sensor,,500,1,3,1,0,false,0
+p3-0,_binary_sensor,,State,binary_sensor,,551,1,3,1,0,false,0
+p3-0,device_relay_sensor,Device Relay,State,sensor,,552,1,3,1,0,false,0
+p3-0,grid_binary_sensor,Grid,State,binary_sensor,,552,1,3,1,0,false,0
+p3-0,generator_binary_sensor,Generator,State,binary_sensor,,552,1,3,1,0,false,0
+p3-0,device_alarm_sensor,Device Alarm,State,sensor,,"553;554",3,3,1,0,false,0
+p3-0,device_fault_sensor,Device Fault,State,sensor,,"555;556;557;558",3,3,1,0,false,0
+p3-0,battery_temperature_sensor,Battery Temperature,Battery,sensor,°C,586,1,3,1,0,false,0
+p3-0,battery_voltage_sensor,Battery Voltage,Battery,sensor,V,587,1,3,1,0,false,0
+p3-0,battery_sensor,Battery,Battery,sensor,%,588,1,3,1,0,false,0
+p3-0,battery_power_sensor,Battery Power,Battery,sensor,W,590,2,3,1,0,false,0
+p3-0,battery_soh_sensor,Battery SOH,,sensor,%,,0,3,1,0,false,0
+p3-0,battery_capacity_sensor,Battery Capacity,,sensor,kWh,,0,3,1,0,false,0
+p3-0,battery_state_sensor,Battery State,,sensor,,,0,3,1,0,false,0
+p3-0,battery_current_sensor,Battery Current,Battery,sensor,A,"591;594",2,3,1,0,false,0
+p3-0,battery_corrected_capacity_sensor,Battery Corrected Capacity,Battery,sensor,Ah,592,1,3,1,0,false,0
+p3-0,grid_l1_voltage_sensor,Grid L1 Voltage,Grid,sensor,V,598,1,3,1,0,false,0
+p3-0,grid_l2_voltage_sensor,Grid L2 Voltage,Grid,sensor,V,599,1,3,2,0,false,0
+p3-0,grid_l3_voltage_sensor,Grid L3 Voltage,Grid,sensor,V,600,1,3,3,0,false,0
+p3-0,internal_ct1_power_sensor,Internal CT1 Power,Grid,sensor,W,"604;700",4,3,1,0,false,0
+p3-0,internal_ct2_power_sensor,Internal CT2 Power,Grid,sensor,W,"605;701",4,3,2,0,false,0
+p3-0,internal_ct3_power_sensor,Internal CT3 Power,Grid,sensor,W,"606;702",4,3,3,0,false,0
+p3-0,internal_power_sensor,Internal Power,Grid,sensor,W,"607;703",4,3,1,0,false,0
+p3-0,grid_frequency_sensor,Grid Frequency,Grid,sensor,Hz,609,1,3,1,0,false,0
+p3-0,internal_ct1_current_sensor,Internal CT1 Current,Grid,sensor,A,610,2,3,1,0,false,0
+p3-0,internal_ct2_current_sensor,Internal CT2 Current,Grid,sensor,A,611,2,3,2,0,false,0
+p3-0,internal_ct3_current_sensor,Internal CT3 Current,Grid,sensor,A,612,2,3,3,0,false,0
+p3-0,external_ct1_current_sensor,External CT1 Current,Grid,sensor,A,613,2,3,1,0,false,0
+p3-0,external_ct2_current_sensor,External CT2 Current,Grid,sensor,A,614,2,3,2,0,false,0
+p3-0,external_ct3_current_sensor,External CT3 Current,Grid,sensor,A,615,2,3,3,0,false,0
+p3-0,external_ct1_power_sensor,External CT1 Power,Grid,sensor,W,"616;705",4,3,1,0,false,0
+p3-0,external_ct2_power_sensor,External CT2 Power,Grid,sensor,W,"617;706",4,3,2,0,false,0
+p3-0,external_ct3_power_sensor,External CT3 Power,Grid,sensor,W,"618;707",4,3,3,0,false,0
+p3-0,external_power_sensor,External Power,Grid,sensor,W,"619;708",4,3,1,0,false,0
+p3-0,grid_power_factor_sensor,Grid Power Factor,Grid,sensor,%,621,1,3,1,0,false,0
+p3-0,grid_l1_power_sensor,Grid L1 Power,Grid,sensor,W,"622;687",4,3,1,0,false,0
+p3-0,grid_l2_power_sensor,Grid L2 Power,Grid,sensor,W,"623;688",4,3,2,0,false,0
+p3-0,grid_l3_power_sensor,Grid L3 Power,Grid,sensor,W,"624;689",4,3,3,0,false,0
+p3-0,grid_power_sensor,Grid Power,Grid,sensor,W,"625;690",4,3,1,0,false,0
+p3-0,output_l1_voltage_sensor,Output L1 Voltage,Output,sensor,V,627,1,3,1,0,false,0
+p3-0,output_l2_voltage_sensor,Output L2 Voltage,Output,sensor,V,628,1,3,2,0,false,0
+p3-0,output_l3_voltage_sensor,Output L3 Voltage,Output,sensor,V,629,1,3,3,0,false,0
+p3-0,output_l1_current_sensor,Output L1 Current,Output,sensor,A,630,2,3,1,0,false,0
+p3-0,output_l2_current_sensor,Output L2 Current,Output,sensor,A,631,2,3,2,0,false,0
+p3-0,output_l3_current_sensor,Output L3 Current,Output,sensor,A,632,2,3,3,0,false,0
+p3-0,output_l1_power_sensor,Output L1 Power,Output,sensor,W,"633;691",4,3,1,0,false,0
+p3-0,output_l2_power_sensor,Output L2 Power,Output,sensor,W,"634;692",4,3,2,0,false,0
+p3-0,output_l3_power_sensor,Output L3 Power,Output,sensor,W,"635;693",4,3,3,0,false,0
+p3-0,power_sensor,Power,Output,sensor,W,"636;694",4,3,1,0,false,0
+p3-0,power_losses_sensor,Power losses,Output,sensor,W,"590;672;673;674;675;727;728;729;730;636;694",1,3,1,0,false,0
+p3-0,output_frequency_sensor,Output Frequency,Output,sensor,Hz,638,1,3,1,0,false,0
+p3-0,load_ups_l1_power_sensor,Load UPS L1 Power,UPS,sensor,W,"640;696",4,3,1,0,false,0
+p3-0,load_ups_l2_power_sensor,Load UPS L2 Power,UPS,sensor,W,"641;697",4,3,2,0,false,0
+p3-0,load_ups_l3_power_sensor,Load UPS L3 Power,UPS,sensor,W,"642;698",4,3,3,0,false,0
+p3-0,load_ups_power_sensor,Load UPS Power,UPS,sensor,W,"643;699",4,3,1,0,false,0
+p3-0,load_l1_voltage_sensor,Load L1 Voltage,Load,sensor,V,644,1,3,1,0,false,0
+p3-0,load_l2_voltage_sensor,Load L2 Voltage,Load,sensor,V,645,1,3,2,0,false,0
+p3-0,load_l3_voltage_sensor,Load L3 Voltage,Load,sensor,V,646,1,3,3,0,false,0
+p3-0,load_l1_power_sensor,Load L1 Power,Load,sensor,W,"633;691;616;705",4,3,1,0,false,0
+p3-0,load_l2_power_sensor,Load L2 Power,Load,sensor,W,"634;692;617;706",4,3,2,0,false,0
+p3-0,load_l3_power_sensor,Load L3 Power,Load,sensor,W,"635;693;618;707",4,3,3,0,false,0
+p3-0,load_power_sensor,Load Power,Load,sensor,W,"636;694;619;708",4,3,1,0,false,0
+p3-0,load_consumption_l1_power_sensor,Load Consumption L1 Power,Load,sensor,W,"650;656",4,3,1,0,false,0
+p3-0,load_consumption_l2_power_sensor,Load Consumption L2 Power,Load,sensor,W,"651;657",4,3,2,0,false,0
+p3-0,load_consumption_l3_power_sensor,Load Consumption L3 Power,Load,sensor,W,"652;658",4,3,3,0,false,0
+p3-0,load_consumption_power_sensor,Load Consumption Power,Load,sensor,W,"653;659",4,3,1,0,false,0
+p3-0,load_frequency_sensor,Load Frequency,Load,sensor,Hz,655,1,3,1,0,false,0
+p3-0,generator_l1_voltage_sensor,Generator L1 Voltage,Generator/SmartLoad/Microinverter,sensor,V,661,1,3,1,0,false,0
+p3-0,generator_l2_voltage_sensor,Generator L2 Voltage,Generator/SmartLoad/Microinverter,sensor,V,662,1,3,2,0,false,0
+p3-0,generator_l3_voltage_sensor,Generator L3 Voltage,Generator/SmartLoad/Microinverter,sensor,V,663,1,3,3,0,false,0
+p3-0,generator_l1_power_sensor,Generator L1 Power,Generator/SmartLoad/Microinverter,sensor,W,"664;668",2,3,1,0,false,0
+p3-0,generator_l2_power_sensor,Generator L2 Power,Generator/SmartLoad/Microinverter,sensor,W,"665;669",2,3,2,0,false,0
+p3-0,generator_l3_power_sensor,Generator L3 Power,Generator/SmartLoad/Microinverter,sensor,W,"666;670",2,3,3,0,false,0
+p3-0,generator_power_sensor,Generator Power,Generator/SmartLoad/Microinverter,sensor,W,"667;671",2,3,1,0,false,0
+p3-0,pv_power_sensor,PV Power,PV,sensor,W,"672;673;674;675;727;728;729;730",1,3,1,1,false,0
+p3-0,pv1_power_sensor,PV1 Power,PV,sensor,W,672,1,3,1,1,false,0
+p3-0,pv2_power_sensor,PV2 Power,PV,sensor,W,673,1,3,1,2,false,0
+p3-0,pv3_power_sensor,PV3 Power,PV,sensor,W,674,1,3,1,3,false,0
+p3-0,pv4_power_sensor,PV4 Power,PV,sensor,W,675,1,3,1,4,false,0
+p3-0,pv1_voltage_sensor,PV1 Voltage,PV,sensor,V,676,1,3,1,1,false,0
+p3-0,pv1_current_sensor,PV1 Current,PV,sensor,A,677,1,3,1,1,false,0
+p3-0,pv2_voltage_sensor,PV2 Voltage,PV,sensor,V,678,1,3,1,2,false,0
+p3-0,pv2_current_sensor,PV2 Current,PV,sensor,A,679,1,3,1,2,false,0
+p3-0,pv3_voltage_sensor,PV3 Voltage,PV,sensor,V,680,1,3,1,3,false,0
+p3-0,pv3_current_sensor,PV3 Current,PV,sensor,A,681,1,3,1,3,false,0
+p3-0,pv4_voltage_sensor,PV4 Voltage,PV,sensor,V,682,1,3,1,4,false,0
+p3-0,pv4_current_sensor,PV4 Current,PV,sensor,A,683,1,3,1,4,false,0
+p3-0,pv5_voltage_sensor,PV5 Voltage,PV,sensor,V,719,1,3,1,5,false,0
+p3-0,pv6_voltage_sensor,PV6 Voltage,PV,sensor,V,720,1,3,1,6,false,0
+p3-0,pv7_voltage_sensor,PV7 Voltage,PV,sensor,V,721,1,3,1,7,false,0
+p3-0,pv8_voltage_sensor,PV8 Voltage,PV,sensor,V,722,1,3,1,8,false,0
+p3-0,pv5_current_sensor,PV5 Current,PV,sensor,A,723,1,3,1,5,false,0
+p3-0,pv6_current_sensor,PV6 Current,PV,sensor,A,724,1,3,1,6,false,0
+p3-0,pv7_current_sensor,PV7 Current,PV,sensor,A,725,1,3,1,7,false,0
+p3-0,pv8_current_sensor,PV8 Current,PV,sensor,A,726,1,3,1,8,false,0
+p3-0,pv5_power_sensor,PV5 Power,PV,sensor,W,727,1,3,1,5,false,0
+p3-0,pv6_power_sensor,PV6 Power,PV,sensor,W,728,1,3,1,6,false,0
+p3-0,pv7_power_sensor,PV7 Power,PV,sensor,W,729,1,3,1,7,false,0
+p3-0,pv8_power_sensor,PV8 Power,PV,sensor,W,730,1,3,1,8,false,0
+p3-0,battery_1_serial_number_sensor,Battery 1 Serial Number,Battery 1,sensor,,"10032;10033;10034;10035;10036;10037;10038;10039",5,3,1,0,false,1
+p3-0,battery_1_voltage_sensor,Battery 1 Voltage,Battery 1,sensor,V,10040,1,3,1,0,false,1
+p3-0,battery_1_current_sensor,Battery 1 Current,Battery 1,sensor,A,10041,2,3,1,0,false,1
+p3-0,battery_1_max_cell_temperature_sensor,Battery 1 Max Cell Temperature,Battery 1,sensor,°C,10043,1,3,1,0,false,1
+p3-0,battery_1_min_cell_temperature_sensor,Battery 1 Min Cell Temperature,Battery 1,sensor,°C,10044,1,3,1,0,false,1
+p3-0,battery_1_mos_temperature_sensor,Battery 1 MOS Temperature,Battery 1,sensor,°C,10045,1,3,1,0,false,1
+p3-0,battery_1_temperature_sensor,Battery 1 Temperature,Battery 1,sensor,°C,10042,1,3,1,0,false,1
+p3-0,battery_1_sensor,Battery 1,Battery 1,sensor,%,10047,1,3,1,0,false,1
+p3-0,battery_1_soh_sensor,Battery 1 SOH,Battery 1,sensor,%,10048,1,3,1,0,false,1
+p3-0,battery_1_capacity_sensor,Battery 1 Capacity,Battery 1,sensor,Ah,10050,1,3,1,0,false,1
+p3-0,battery_1_imbalance_sensor,Battery 1 Imbalance,Battery 1,sensor,V,"10054;10055",1,3,1,0,false,1
+p3-0,battery_1_max_cell_voltage_sensor,Battery 1 Max Cell Voltage,Battery 1,sensor,V,10054,1,3,1,0,false,1
+p3-0,battery_1_min_cell_voltage_sensor,Battery 1 Min Cell Voltage,Battery 1,sensor,V,10055,1,3,1,0,false,1
+p3-0,battery_1_cycles_sensor,Battery 1 Cycles,Battery 1,sensor,,10056,1,3,1,0,false,1
+p3-0,battery_1_mos_sensor,Battery 1 MOS,Battery 1,sensor,,10057,1,3,1,0,false,1
+p3-0,battery_1_alarm_binary_sensor,Battery 1 Alarm,Battery 1,binary_sensor,,"10058;10059",1,3,1,0,false,1
+p3-0,battery_1_fault_binary_sensor,Battery 1 Fault,Battery 1,binary_sensor,,"10060;10061",1,3,1,0,false,1
+p3-0,battery_1_software_version_sensor,Battery 1 Software Version,Battery 1,sensor,,10062,7,3,1,0,false,1
+p3-0,battery_1_hardware_version_sensor,Battery 1 Hardware Version,Battery 1,sensor,,10063,7,3,1,0,false,1
+p3-0,battery_2_serial_number_sensor,Battery 2 Serial Number,Battery 2,sensor,,"10070;10071;10072;10073;10074;10075;10076;10077",5,3,1,0,false,2
+p3-0,battery_2_voltage_sensor,Battery 2 Voltage,Battery 2,sensor,V,10078,1,3,1,0,false,2
+p3-0,battery_2_current_sensor,Battery 2 Current,Battery 2,sensor,A,10079,2,3,1,0,false,2
+p3-0,battery_2_temperature_sensor,Battery 2 Temperature,Battery 2,sensor,°C,10080,1,3,1,0,false,2
+p3-0,battery_2_max_cell_temperature_sensor,Battery 2 Max Cell Temperature,Battery 2,sensor,°C,10081,1,3,1,0,false,2
+p3-0,battery_2_min_cell_temperature_sensor,Battery 2 Min Cell Temperature,Battery 2,sensor,°C,10082,1,3,1,0,false,2
+p3-0,battery_2_mos_temperature_sensor,Battery 2 MOS Temperature,Battery 2,sensor,°C,10083,1,3,1,0,false,2
+p3-0,battery_2_sensor,Battery 2,Battery 2,sensor,%,10085,1,3,1,0,false,2
+p3-0,battery_2_soh_sensor,Battery 2 SOH,Battery 2,sensor,%,10086,1,3,1,0,false,2
+p3-0,battery_2_capacity_sensor,Battery 2 Capacity,Battery 2,sensor,Ah,10088,1,3,1,0,false,2
+p3-0,battery_2_imbalance_sensor,Battery 2 Imbalance,Battery 2,sensor,V,"10092;10093",1,3,1,0,false,2
+p3-0,battery_2_max_cell_voltage_sensor,Battery 2 Max Cell Voltage,Battery 2,sensor,V,10092,1,3,1,0,false,2
+p3-0,battery_2_min_cell_voltage_sensor,Battery 2 Min Cell Voltage,Battery 2,sensor,V,10093,1,3,1,0,false,2
+p3-0,battery_2_cycles_sensor,Battery 2 Cycles,Battery 2,sensor,,10094,1,3,1,0,false,2
+p3-0,battery_2_mos_sensor,Battery 2 MOS,Battery 2,sensor,,10095,1,3,1,0,false,2
+p3-0,battery_2_alarm_binary_sensor,Battery 2 Alarm,Battery 2,binary_sensor,,"10096;10097",1,3,1,0,false,2
+p3-0,battery_2_fault_binary_sensor,Battery 2 Fault,Battery 2,binary_sensor,,"10098;10099",1,3,1,0,false,2
+p3-0,battery_2_software_version_sensor,Battery 2 Software Version,Battery 2,sensor,,10100,7,3,1,0,false,2
+p3-0,battery_2_hardware_version_sensor,Battery 2 Hardware Version,Battery 2,sensor,,10101,7,3,1,0,false,2
+p3-0,battery_3_serial_number_sensor,Battery 3 Serial Number,Battery 3,sensor,,"10108;10109;10110;10111;10112;10113;10114;10115",5,3,1,0,false,3
+p3-0,battery_3_voltage_sensor,Battery 3 Voltage,Battery 3,sensor,V,10116,1,3,1,0,false,3
+p3-0,battery_3_current_sensor,Battery 3 Current,Battery 3,sensor,A,10117,2,3,1,0,false,3
+p3-0,battery_3_temperature_sensor,Battery 3 Temperature,Battery 3,sensor,°C,10118,1,3,1,0,false,3
+p3-0,battery_3_max_cell_temperature_sensor,Battery 3 Max Cell Temperature,Battery 3,sensor,°C,10119,1,3,1,0,false,3
+p3-0,battery_3_min_cell_temperature_sensor,Battery 3 Min Cell Temperature,Battery 3,sensor,°C,10120,1,3,1,0,false,3
+p3-0,battery_3_mos_temperature_sensor,Battery 3 MOS Temperature,Battery 3,sensor,°C,10121,1,3,1,0,false,3
+p3-0,battery_3_sensor,Battery 3,Battery 3,sensor,%,10123,1,3,1,0,false,3
+p3-0,battery_3_soh_sensor,Battery 3 SOH,Battery 3,sensor,%,10124,1,3,1,0,false,3
+p3-0,battery_3_capacity_sensor,Battery 3 Capacity,Battery 3,sensor,Ah,10126,1,3,1,0,false,3
+p3-0,battery_3_imbalance_sensor,Battery 3 Imbalance,Battery 3,sensor,V,"10130;10131",1,3,1,0,false,3
+p3-0,battery_3_max_cell_voltage_sensor,Battery 3 Max Cell Voltage,Battery 3,sensor,V,10130,1,3,1,0,false,3
+p3-0,battery_3_min_cell_voltage_sensor,Battery 3 Min Cell Voltage,Battery 3,sensor,V,10131,1,3,1,0,false,3
+p3-0,battery_3_cycles_sensor,Battery 3 Cycles,Battery 3,sensor,,10132,1,3,1,0,false,3
+p3-0,battery_3_mos_sensor,Battery 3 MOS,Battery 3,sensor,,10133,1,3,1,0,false,3
+p3-0,battery_3_alarm_binary_sensor,Battery 3 Alarm,Battery 3,binary_sensor,,"10134;10135",1,3,1,0,false,3
+p3-0,battery_3_fault_binary_sensor,Battery 3 Fault,Battery 3,binary_sensor,,"10136;10137",1,3,1,0,false,3
+p3-0,battery_3_software_version_sensor,Battery 3 Software Version,Battery 3,sensor,,10138,7,3,1,0,false,3
+p3-0,battery_3_hardware_version_sensor,Battery 3 Hardware Version,Battery 3,sensor,,10139,7,3,1,0,false,3
+p3-0,battery_4_serial_number_sensor,Battery 4 Serial Number,Battery 4,sensor,,"10146;10147;10148;10149;10150;10151;10152;10153",5,3,1,0,false,4
+p3-0,battery_4_voltage_sensor,Battery 4 Voltage,Battery 4,sensor,V,10154,1,3,1,0,false,4
+p3-0,battery_4_current_sensor,Battery 4 Current,Battery 4,sensor,A,10155,2,3,1,0,false,4
+p3-0,battery_4_temperature_sensor,Battery 4 Temperature,Battery 4,sensor,°C,10156,1,3,1,0,false,4
+p3-0,battery_4_max_cell_temperature_sensor,Battery 4 Max Cell Temperature,Battery 4,sensor,°C,10157,1,3,1,0,false,4
+p3-0,battery_4_min_cell_temperature_sensor,Battery 4 Min Cell Temperature,Battery 4,sensor,°C,10158,1,3,1,0,false,4
+p3-0,battery_4_mos_temperature_sensor,Battery 4 MOS Temperature,Battery 4,sensor,°C,10159,1,3,1,0,false,4
+p3-0,battery_4_sensor,Battery 4,Battery 4,sensor,%,10161,1,3,1,0,false,4
+p3-0,battery_4_soh_sensor,Battery 4 SOH,Battery 4,sensor,%,10162,1,3,1,0,false,4
+p3-0,battery_4_capacity_sensor,Battery 4 Capacity,Battery 4,sensor,Ah,10164,1,3,1,0,false,4
+p3-0,battery_4_imbalance_sensor,Battery 4 Imbalance,Battery 4,sensor,V,"10168;10169",1,3,1,0,false,4
+p3-0,battery_4_max_cell_voltage_sensor,Battery 4 Max Cell Voltage,Battery 4,sensor,V,10168,1,3,1,0,false,4
+p3-0,battery_4_min_cell_voltage_sensor,Battery 4 Min Cell Voltage,Battery 4,sensor,V,10169,1,3,1,0,false,4
+p3-0,battery_4_cycles_sensor,Battery 4 Cycles,Battery 4,sensor,,10170,1,3,1,0,false,4
+p3-0,battery_4_mos_sensor,Battery 4 MOS,Battery 4,sensor,,10171,1,3,1,0,false,4
+p3-0,battery_4_alarm_binary_sensor,Battery 4 Alarm,Battery 4,binary_sensor,,"10172;10173",1,3,1,0,false,4
+p3-0,battery_4_fault_binary_sensor,Battery 4 Fault,Battery 4,binary_sensor,,"10174;10175",1,3,1,0,false,4
+p3-0,battery_4_software_version_sensor,Battery 4 Software Version,Battery 4,sensor,,10176,7,3,1,0,false,4
+p3-0,battery_4_hardware_version_sensor,Battery 4 Hardware Version,Battery 4,sensor,,10177,7,3,1,0,false,4
+p3-0,battery_5_serial_number_sensor,Battery 5 Serial Number,Battery 5,sensor,,"10184;10185;10186;10187;10188;10189;10190;10191",5,3,1,0,false,5
+p3-0,battery_5_voltage_sensor,Battery 5 Voltage,Battery 5,sensor,V,10192,1,3,1,0,false,5
+p3-0,battery_5_current_sensor,Battery 5 Current,Battery 5,sensor,A,10193,2,3,1,0,false,5
+p3-0,battery_5_temperature_sensor,Battery 5 Temperature,Battery 5,sensor,°C,10194,1,3,1,0,false,5
+p3-0,battery_5_max_cell_temperature_sensor,Battery 5 Max Cell Temperature,Battery 5,sensor,°C,10195,1,3,1,0,false,5
+p3-0,battery_5_min_cell_temperature_sensor,Battery 5 Min Cell Temperature,Battery 5,sensor,°C,10196,1,3,1,0,false,5
+p3-0,battery_5_mos_temperature_sensor,Battery 5 MOS Temperature,Battery 5,sensor,°C,10197,1,3,1,0,false,5
+p3-0,battery_5_sensor,Battery 5,Battery 5,sensor,%,10199,1,3,1,0,false,5
+p3-0,battery_5_soh_sensor,Battery 5 SOH,Battery 5,sensor,%,10200,1,3,1,0,false,5
+p3-0,battery_5_capacity_sensor,Battery 5 Capacity,Battery 5,sensor,Ah,10202,1,3,1,0,false,5
+p3-0,battery_5_imbalance_sensor,Battery 5 Imbalance,Battery 5,sensor,V,"10206;10207",1,3,1,0,false,5
+p3-0,battery_5_max_cell_voltage_sensor,Battery 5 Max Cell Voltage,Battery 5,sensor,V,10206,1,3,1,0,false,5
+p3-0,battery_5_min_cell_voltage_sensor,Battery 5 Min Cell Voltage,Battery 5,sensor,V,10207,1,3,1,0,false,5
+p3-0,battery_5_cycles_sensor,Battery 5 Cycles,Battery 5,sensor,,10208,1,3,1,0,false,5
+p3-0,battery_5_mos_sensor,Battery 5 MOS,Battery 5,sensor,,10209,1,3,1,0,false,5
+p3-0,battery_5_alarm_binary_sensor,Battery 5 Alarm,Battery 5,binary_sensor,,"10210;10211",1,3,1,0,false,5
+p3-0,battery_5_fault_binary_sensor,Battery 5 Fault,Battery 5,binary_sensor,,"10212;10213",1,3,1,0,false,5
+p3-0,battery_5_software_version_sensor,Battery 5 Software Version,Battery 5,sensor,,10214,7,3,1,0,false,5
+p3-0,battery_5_hardware_version_sensor,Battery 5 Hardware Version,Battery 5,sensor,,10215,7,3,1,0,false,5
+p3-0,battery_6_serial_number_sensor,Battery 6 Serial Number,Battery 6,sensor,,"10222;10223;10224;10225;10226;10227;10228;10229",5,3,1,0,false,6
+p3-0,battery_6_voltage_sensor,Battery 6 Voltage,Battery 6,sensor,V,10230,1,3,1,0,false,6
+p3-0,battery_6_current_sensor,Battery 6 Current,Battery 6,sensor,A,10231,2,3,1,0,false,6
+p3-0,battery_6_temperature_sensor,Battery 6 Temperature,Battery 6,sensor,°C,10232,1,3,1,0,false,6
+p3-0,battery_6_max_cell_temperature_sensor,Battery 6 Max Cell Temperature,Battery 6,sensor,°C,10233,1,3,1,0,false,6
+p3-0,battery_6_min_cell_temperature_sensor,Battery 6 Min Cell Temperature,Battery 6,sensor,°C,10234,1,3,1,0,false,6
+p3-0,battery_6_mos_temperature_sensor,Battery 6 MOS Temperature,Battery 6,sensor,°C,10235,1,3,1,0,false,6
+p3-0,battery_6_sensor,Battery 6,Battery 6,sensor,%,10237,1,3,1,0,false,6
+p3-0,battery_6_soh_sensor,Battery 6 SOH,Battery 6,sensor,%,10238,1,3,1,0,false,6
+p3-0,battery_6_capacity_sensor,Battery 6 Capacity,Battery 6,sensor,Ah,10240,1,3,1,0,false,6
+p3-0,battery_6_imbalance_sensor,Battery 6 Imbalance,Battery 6,sensor,V,"10244;10245",1,3,1,0,false,6
+p3-0,battery_6_max_cell_voltage_sensor,Battery 6 Max Cell Voltage,Battery 6,sensor,V,10244,1,3,1,0,false,6
+p3-0,battery_6_min_cell_voltage_sensor,Battery 6 Min Cell Voltage,Battery 6,sensor,V,10245,1,3,1,0,false,6
+p3-0,battery_6_cycles_sensor,Battery 6 Cycles,Battery 6,sensor,,10246,1,3,1,0,false,6
+p3-0,battery_6_mos_sensor,Battery 6 MOS,Battery 6,sensor,,10247,1,3,1,0,false,6
+p3-0,battery_6_alarm_binary_sensor,Battery 6 Alarm,Battery 6,binary_sensor,,"10248;10249",1,3,1,0,false,6
+p3-0,battery_6_fault_binary_sensor,Battery 6 Fault,Battery 6,binary_sensor,,"10250;10251",1,3,1,0,false,6
+p3-0,battery_6_software_version_sensor,Battery 6 Software Version,Battery 6,sensor,,10252,7,3,1,0,false,6
+p3-0,battery_6_hardware_version_sensor,Battery 6 Hardware Version,Battery 6,sensor,,10253,7,3,1,0,false,6
+p3-0,battery_7_serial_number_sensor,Battery 7 Serial Number,Battery 7,sensor,,"10260;10261;10262;10263;10264;10265;10266;10267",5,3,1,0,false,7
+p3-0,battery_7_voltage_sensor,Battery 7 Voltage,Battery 7,sensor,V,10268,1,3,1,0,false,7
+p3-0,battery_7_current_sensor,Battery 7 Current,Battery 7,sensor,A,10269,2,3,1,0,false,7
+p3-0,battery_7_temperature_sensor,Battery 7 Temperature,Battery 7,sensor,°C,10270,1,3,1,0,false,7
+p3-0,battery_7_max_cell_temperature_sensor,Battery 7 Max Cell Temperature,Battery 7,sensor,°C,10271,1,3,1,0,false,7
+p3-0,battery_7_min_cell_temperature_sensor,Battery 7 Min Cell Temperature,Battery 7,sensor,°C,10272,1,3,1,0,false,7
+p3-0,battery_7_mos_temperature_sensor,Battery 7 MOS Temperature,Battery 7,sensor,°C,10273,1,3,1,0,false,7
+p3-0,battery_7_sensor,Battery 7,Battery 7,sensor,%,10275,1,3,1,0,false,7
+p3-0,battery_7_soh_sensor,Battery 7 SOH,Battery 7,sensor,%,10276,1,3,1,0,false,7
+p3-0,battery_7_capacity_sensor,Battery 7 Capacity,Battery 7,sensor,Ah,10278,1,3,1,0,false,7
+p3-0,battery_7_imbalance_sensor,Battery 7 Imbalance,Battery 7,sensor,V,"10282;10283",1,3,1,0,false,7
+p3-0,battery_7_max_cell_voltage_sensor,Battery 7 Max Cell Voltage,Battery 7,sensor,V,10282,1,3,1,0,false,7
+p3-0,battery_7_min_cell_voltage_sensor,Battery 7 Min Cell Voltage,Battery 7,sensor,V,10283,1,3,1,0,false,7
+p3-0,battery_7_cycles_sensor,Battery 7 Cycles,Battery 7,sensor,,10284,1,3,1,0,false,7
+p3-0,battery_7_mos_sensor,Battery 7 MOS,Battery 7,sensor,,10285,1,3,1,0,false,7
+p3-0,battery_7_alarm_binary_sensor,Battery 7 Alarm,Battery 7,binary_sensor,,"10286;10287",1,3,1,0,false,7
+p3-0,battery_7_fault_binary_sensor,Battery 7 Fault,Battery 7,binary_sensor,,"10288;10289",1,3,1,0,false,7
+p3-0,battery_7_software_version_sensor,Battery 7 Software Version,Battery 7,sensor,,10290,7,3,1,0,false,7
+p3-0,battery_7_hardware_version_sensor,Battery 7 Hardware Version,Battery 7,sensor,,10291,7,3,1,0,false,7
+p3-0,battery_8_serial_number_sensor,Battery 8 Serial Number,Battery 8,sensor,,"10298;10299;10300;10301;10302;10303;10304;10305",5,3,1,0,false,8
+p3-0,battery_8_voltage_sensor,Battery 8 Voltage,Battery 8,sensor,V,10306,1,3,1,0,false,8
+p3-0,battery_8_current_sensor,Battery 8 Current,Battery 8,sensor,A,10307,2,3,1,0,false,8
+p3-0,battery_8_temperature_sensor,Battery 8 Temperature,Battery 8,sensor,°C,10308,1,3,1,0,false,8
+p3-0,battery_8_max_cell_temperature_sensor,Battery 8 Max Cell Temperature,Battery 8,sensor,°C,10309,1,3,1,0,false,8
+p3-0,battery_8_min_cell_temperature_sensor,Battery 8 Min Cell Temperature,Battery 8,sensor,°C,10310,1,3,1,0,false,8
+p3-0,battery_8_mos_temperature_sensor,Battery 8 MOS Temperature,Battery 8,sensor,°C,10311,1,3,1,0,false,8
+p3-0,battery_8_sensor,Battery 8,Battery 8,sensor,%,10313,1,3,1,0,false,8
+p3-0,battery_8_soh_sensor,Battery 8 SOH,Battery 8,sensor,%,10314,1,3,1,0,false,8
+p3-0,battery_8_capacity_sensor,Battery 8 Capacity,Battery 8,sensor,Ah,10316,1,3,1,0,false,8
+p3-0,battery_8_imbalance_sensor,Battery 8 Imbalance,Battery 8,sensor,V,"10320;10321",1,3,1,0,false,8
+p3-0,battery_8_max_cell_voltage_sensor,Battery 8 Max Cell Voltage,Battery 8,sensor,V,10320,1,3,1,0,false,8
+p3-0,battery_8_min_cell_voltage_sensor,Battery 8 Min Cell Voltage,Battery 8,sensor,V,10321,1,3,1,0,false,8
+p3-0,battery_8_cycles_sensor,Battery 8 Cycles,Battery 8,sensor,,10322,1,3,1,0,false,8
+p3-0,battery_8_mos_sensor,Battery 8 MOS,Battery 8,sensor,,10323,1,3,1,0,false,8
+p3-0,battery_8_alarm_binary_sensor,Battery 8 Alarm,Battery 8,binary_sensor,,"10324;10325",1,3,1,0,false,8
+p3-0,battery_8_fault_binary_sensor,Battery 8 Fault,Battery 8,binary_sensor,,"10326;10327",1,3,1,0,false,8
+p3-0,battery_8_software_version_sensor,Battery 8 Software Version,Battery 8,sensor,,10328,7,3,1,0,false,8
+p3-0,battery_8_hardware_version_sensor,Battery 8 Hardware Version,Battery 8,sensor,,10329,7,3,1,0,false,8
+p3-0,battery_9_serial_number_sensor,Battery 9 Serial Number,Battery 9,sensor,,"10336;10337;10338;10339;10340;10341;10342;10343",5,3,1,0,false,9
+p3-0,battery_9_voltage_sensor,Battery 9 Voltage,Battery 9,sensor,V,10344,1,3,1,0,false,9
+p3-0,battery_9_current_sensor,Battery 9 Current,Battery 9,sensor,A,10345,2,3,1,0,false,9
+p3-0,battery_9_temperature_sensor,Battery 9 Temperature,Battery 9,sensor,°C,10346,1,3,1,0,false,9
+p3-0,battery_9_max_cell_temperature_sensor,Battery 9 Max Cell Temperature,Battery 9,sensor,°C,10347,1,3,1,0,false,9
+p3-0,battery_9_min_cell_temperature_sensor,Battery 9 Min Cell Temperature,Battery 9,sensor,°C,10348,1,3,1,0,false,9
+p3-0,battery_9_mos_temperature_sensor,Battery 9 MOS Temperature,Battery 9,sensor,°C,10349,1,3,1,0,false,9
+p3-0,battery_9_sensor,Battery 9,Battery 9,sensor,%,10351,1,3,1,0,false,9
+p3-0,battery_9_soh_sensor,Battery 9 SOH,Battery 9,sensor,%,10352,1,3,1,0,false,9
+p3-0,battery_9_capacity_sensor,Battery 9 Capacity,Battery 9,sensor,Ah,10354,1,3,1,0,false,9
+p3-0,battery_9_imbalance_sensor,Battery 9 Imbalance,Battery 9,sensor,V,"10358;10359",1,3,1,0,false,9
+p3-0,battery_9_max_cell_voltage_sensor,Battery 9 Max Cell Voltage,Battery 9,sensor,V,10358,1,3,1,0,false,9
+p3-0,battery_9_min_cell_voltage_sensor,Battery 9 Min Cell Voltage,Battery 9,sensor,V,10359,1,3,1,0,false,9
+p3-0,battery_9_cycles_sensor,Battery 9 Cycles,Battery 9,sensor,,10360,1,3,1,0,false,9
+p3-0,battery_9_mos_sensor,Battery 9 MOS,Battery 9,sensor,,10361,1,3,1,0,false,9
+p3-0,battery_9_alarm_binary_sensor,Battery 9 Alarm,Battery 9,binary_sensor,,"10362;10363",1,3,1,0,false,9
+p3-0,battery_9_fault_binary_sensor,Battery 9 Fault,Battery 9,binary_sensor,,"10364;10365",1,3,1,0,false,9
+p3-0,battery_9_software_version_sensor,Battery 9 Software Version,Battery 9,sensor,,10366,7,3,1,0,false,9
+p3-0,battery_9_hardware_version_sensor,Battery 9 Hardware Version,Battery 9,sensor,,10367,7,3,1,0,false,9
+p3-0,battery_10_serial_number_sensor,Battery 10 Serial Number,Battery 10,sensor,,"10374;10375;10376;10377;10378;10379;10380;10381",5,3,1,0,false,10
+p3-0,battery_10_voltage_sensor,Battery 10 Voltage,Battery 10,sensor,V,10382,1,3,1,0,false,10
+p3-0,battery_10_current_sensor,Battery 10 Current,Battery 10,sensor,A,10383,2,3,1,0,false,10
+p3-0,battery_10_temperature_sensor,Battery 10 Temperature,Battery 10,sensor,°C,10384,1,3,1,0,false,10
+p3-0,battery_10_max_cell_temperature_sensor,Battery 10 Max Cell Temperature,Battery 10,sensor,°C,10385,1,3,1,0,false,10
+p3-0,battery_10_min_cell_temperature_sensor,Battery 10 Min Cell Temperature,Battery 10,sensor,°C,10386,1,3,1,0,false,10
+p3-0,battery_10_mos_temperature_sensor,Battery 10 MOS Temperature,Battery 10,sensor,°C,10387,1,3,1,0,false,10
+p3-0,battery_10_sensor,Battery 10,Battery 10,sensor,%,10389,1,3,1,0,false,10
+p3-0,battery_10_soh_sensor,Battery 10 SOH,Battery 10,sensor,%,10390,1,3,1,0,false,10
+p3-0,battery_10_capacity_sensor,Battery 10 Capacity,Battery 10,sensor,Ah,10392,1,3,1,0,false,10
+p3-0,battery_10_imbalance_sensor,Battery 10 Imbalance,Battery 10,sensor,V,"10396;10397",1,3,1,0,false,10
+p3-0,battery_10_max_cell_voltage_sensor,Battery 10 Max Cell Voltage,Battery 10,sensor,V,10396,1,3,1,0,false,10
+p3-0,battery_10_min_cell_voltage_sensor,Battery 10 Min Cell Voltage,Battery 10,sensor,V,10397,1,3,1,0,false,10
+p3-0,battery_10_cycles_sensor,Battery 10 Cycles,Battery 10,sensor,,10398,1,3,1,0,false,10
+p3-0,battery_10_mos_sensor,Battery 10 MOS,Battery 10,sensor,,10399,1,3,1,0,false,10
+p3-0,battery_10_alarm_binary_sensor,Battery 10 Alarm,Battery 10,binary_sensor,,"10400;10401",1,3,1,0,false,10
+p3-0,battery_10_fault_binary_sensor,Battery 10 Fault,Battery 10,binary_sensor,,"10402;10403",1,3,1,0,false,10
+p3-0,battery_10_software_version_sensor,Battery 10 Software Version,Battery 10,sensor,,10404,7,3,1,0,false,10
+p3-0,battery_10_hardware_version_sensor,Battery 10 Hardware Version,Battery 10,sensor,,10405,7,3,1,0,false,10
+p3-0,battery_11_serial_number_sensor,Battery 11 Serial Number,Battery 11,sensor,,"10412;10413;10414;10415;10416;10417;10418;10419",5,3,1,0,false,11
+p3-0,battery_11_voltage_sensor,Battery 11 Voltage,Battery 11,sensor,V,10420,1,3,1,0,false,11
+p3-0,battery_11_current_sensor,Battery 11 Current,Battery 11,sensor,A,10421,2,3,1,0,false,11
+p3-0,battery_11_temperature_sensor,Battery 11 Temperature,Battery 11,sensor,°C,10422,1,3,1,0,false,11
+p3-0,battery_11_max_cell_temperature_sensor,Battery 11 Max Cell Temperature,Battery 11,sensor,°C,10423,1,3,1,0,false,11
+p3-0,battery_11_min_cell_temperature_sensor,Battery 11 Min Cell Temperature,Battery 11,sensor,°C,10424,1,3,1,0,false,11
+p3-0,battery_11_mos_temperature_sensor,Battery 11 MOS Temperature,Battery 11,sensor,°C,10425,1,3,1,0,false,11
+p3-0,battery_11_sensor,Battery 11,Battery 11,sensor,%,10427,1,3,1,0,false,11
+p3-0,battery_11_soh_sensor,Battery 11 SOH,Battery 11,sensor,%,10428,1,3,1,0,false,11
+p3-0,battery_11_capacity_sensor,Battery 11 Capacity,Battery 11,sensor,Ah,10430,1,3,1,0,false,11
+p3-0,battery_11_imbalance_sensor,Battery 11 Imbalance,Battery 11,sensor,V,"10434;10435",1,3,1,0,false,11
+p3-0,battery_11_max_cell_voltage_sensor,Battery 11 Max Cell Voltage,Battery 11,sensor,V,10434,1,3,1,0,false,11
+p3-0,battery_11_min_cell_voltage_sensor,Battery 11 Min Cell Voltage,Battery 11,sensor,V,10435,1,3,1,0,false,11
+p3-0,battery_11_cycles_sensor,Battery 11 Cycles,Battery 11,sensor,,10436,1,3,1,0,false,11
+p3-0,battery_11_mos_sensor,Battery 11 MOS,Battery 11,sensor,,10437,1,3,1,0,false,11
+p3-0,battery_11_alarm_binary_sensor,Battery 11 Alarm,Battery 11,binary_sensor,,"10438;10439",1,3,1,0,false,11
+p3-0,battery_11_fault_binary_sensor,Battery 11 Fault,Battery 11,binary_sensor,,"10440;10441",1,3,1,0,false,11
+p3-0,battery_11_software_version_sensor,Battery 11 Software Version,Battery 11,sensor,,10442,7,3,1,0,false,11
+p3-0,battery_11_hardware_version_sensor,Battery 11 Hardware Version,Battery 11,sensor,,10443,7,3,1,0,false,11
+p3-0,battery_12_serial_number_sensor,Battery 12 Serial Number,Battery 12,sensor,,"10450;10451;10452;10453;10454;10455;10456;10457",5,3,1,0,false,12
+p3-0,battery_12_voltage_sensor,Battery 12 Voltage,Battery 12,sensor,V,10458,1,3,1,0,false,12
+p3-0,battery_12_current_sensor,Battery 12 Current,Battery 12,sensor,A,10459,2,3,1,0,false,12
+p3-0,battery_12_temperature_sensor,Battery 12 Temperature,Battery 12,sensor,°C,10460,1,3,1,0,false,12
+p3-0,battery_12_max_cell_temperature_sensor,Battery 12 Max Cell Temperature,Battery 12,sensor,°C,10461,1,3,1,0,false,12
+p3-0,battery_12_min_cell_temperature_sensor,Battery 12 Min Cell Temperature,Battery 12,sensor,°C,10462,1,3,1,0,false,12
+p3-0,battery_12_mos_temperature_sensor,Battery 12 MOS Temperature,Battery 12,sensor,°C,10463,1,3,1,0,false,12
+p3-0,battery_12_sensor,Battery 12,Battery 12,sensor,%,10465,1,3,1,0,false,12
+p3-0,battery_12_soh_sensor,Battery 12 SOH,Battery 12,sensor,%,10466,1,3,1,0,false,12
+p3-0,battery_12_capacity_sensor,Battery 12 Capacity,Battery 12,sensor,Ah,10468,1,3,1,0,false,12
+p3-0,battery_12_imbalance_sensor,Battery 12 Imbalance,Battery 12,sensor,V,"10472;10473",1,3,1,0,false,12
+p3-0,battery_12_max_cell_voltage_sensor,Battery 12 Max Cell Voltage,Battery 12,sensor,V,10472,1,3,1,0,false,12
+p3-0,battery_12_min_cell_voltage_sensor,Battery 12 Min Cell Voltage,Battery 12,sensor,V,10473,1,3,1,0,false,12
+p3-0,battery_12_cycles_sensor,Battery 12 Cycles,Battery 12,sensor,,10474,1,3,1,0,false,12
+p3-0,battery_12_mos_sensor,Battery 12 MOS,Battery 12,sensor,,10475,1,3,1,0,false,12
+p3-0,battery_12_alarm_binary_sensor,Battery 12 Alarm,Battery 12,binary_sensor,,"10476;10477",1,3,1,0,false,12
+p3-0,battery_12_fault_binary_sensor,Battery 12 Fault,Battery 12,binary_sensor,,"10478;10479",1,3,1,0,false,12
+p3-0,battery_12_software_version_sensor,Battery 12 Software Version,Battery 12,sensor,,10480,7,3,1,0,false,12
+p3-0,battery_12_hardware_version_sensor,Battery 12 Hardware Version,Battery 12,sensor,,10481,7,3,1,0,false,12
+p3-0,battery_13_serial_number_sensor,Battery 13 Serial Number,Battery 13,sensor,,"10488;10489;10490;10491;10492;10493;10494;10495",5,3,1,0,false,13
+p3-0,battery_13_voltage_sensor,Battery 13 Voltage,Battery 13,sensor,V,10496,1,3,1,0,false,13
+p3-0,battery_13_current_sensor,Battery 13 Current,Battery 13,sensor,A,10497,2,3,1,0,false,13
+p3-0,battery_13_temperature_sensor,Battery 13 Temperature,Battery 13,sensor,°C,10498,1,3,1,0,false,13
+p3-0,battery_13_max_cell_temperature_sensor,Battery 13 Max Cell Temperature,Battery 13,sensor,°C,10499,1,3,1,0,false,13
+p3-0,battery_13_min_cell_temperature_sensor,Battery 13 Min Cell Temperature,Battery 13,sensor,°C,10500,1,3,1,0,false,13
+p3-0,battery_13_mos_temperature_sensor,Battery 13 MOS Temperature,Battery 13,sensor,°C,10501,1,3,1,0,false,13
+p3-0,battery_13_sensor,Battery 13,Battery 13,sensor,%,10503,1,3,1,0,false,13
+p3-0,battery_13_soh_sensor,Battery 13 SOH,Battery 13,sensor,%,10504,1,3,1,0,false,13
+p3-0,battery_13_capacity_sensor,Battery 13 Capacity,Battery 13,sensor,Ah,10506,1,3,1,0,false,13
+p3-0,battery_13_imbalance_sensor,Battery 13 Imbalance,Battery 13,sensor,V,"10510;10511",1,3,1,0,false,13
+p3-0,battery_13_max_cell_voltage_sensor,Battery 13 Max Cell Voltage,Battery 13,sensor,V,10510,1,3,1,0,false,13
+p3-0,battery_13_min_cell_voltage_sensor,Battery 13 Min Cell Voltage,Battery 13,sensor,V,10511,1,3,1,0,false,13
+p3-0,battery_13_cycles_sensor,Battery 13 Cycles,Battery 13,sensor,,10512,1,3,1,0,false,13
+p3-0,battery_13_mos_sensor,Battery 13 MOS,Battery 13,sensor,,10513,1,3,1,0,false,13
+p3-0,battery_13_alarm_binary_sensor,Battery 13 Alarm,Battery 13,binary_sensor,,"10514;10515",1,3,1,0,false,13
+p3-0,battery_13_fault_binary_sensor,Battery 13 Fault,Battery 13,binary_sensor,,"10516;10517",1,3,1,0,false,13
+p3-0,battery_13_software_version_sensor,Battery 13 Software Version,Battery 13,sensor,,10518,7,3,1,0,false,13
+p3-0,battery_13_hardware_version_sensor,Battery 13 Hardware Version,Battery 13,sensor,,10519,7,3,1,0,false,13
+p3-0,battery_14_serial_number_sensor,Battery 14 Serial Number,Battery 14,sensor,,"10526;10527;10528;10529;10530;10531;10532;10533",5,3,1,0,false,14
+p3-0,battery_14_voltage_sensor,Battery 14 Voltage,Battery 14,sensor,V,10534,1,3,1,0,false,14
+p3-0,battery_14_current_sensor,Battery 14 Current,Battery 14,sensor,A,10535,2,3,1,0,false,14
+p3-0,battery_14_temperature_sensor,Battery 14 Temperature,Battery 14,sensor,°C,10536,1,3,1,0,false,14
+p3-0,battery_14_max_cell_temperature_sensor,Battery 14 Max Cell Temperature,Battery 14,sensor,°C,10537,1,3,1,0,false,14
+p3-0,battery_14_min_cell_temperature_sensor,Battery 14 Min Cell Temperature,Battery 14,sensor,°C,10538,1,3,1,0,false,14
+p3-0,battery_14_mos_temperature_sensor,Battery 14 MOS Temperature,Battery 14,sensor,°C,10539,1,3,1,0,false,14
+p3-0,battery_14_sensor,Battery 14,Battery 14,sensor,%,10541,1,3,1,0,false,14
+p3-0,battery_14_soh_sensor,Battery 14 SOH,Battery 14,sensor,%,10542,1,3,1,0,false,14
+p3-0,battery_14_capacity_sensor,Battery 14 Capacity,Battery 14,sensor,Ah,10544,1,3,1,0,false,14
+p3-0,battery_14_imbalance_sensor,Battery 14 Imbalance,Battery 14,sensor,V,"10548;10549",1,3,1,0,false,14
+p3-0,battery_14_max_cell_voltage_sensor,Battery 14 Max Cell Voltage,Battery 14,sensor,V,10548,1,3,1,0,false,14
+p3-0,battery_14_min_cell_voltage_sensor,Battery 14 Min Cell Voltage,Battery 14,sensor,V,10549,1,3,1,0,false,14
+p3-0,battery_14_cycles_sensor,Battery 14 Cycles,Battery 14,sensor,,10550,1,3,1,0,false,14
+p3-0,battery_14_mos_sensor,Battery 14 MOS,Battery 14,sensor,,10551,1,3,1,0,false,14
+p3-0,battery_14_alarm_binary_sensor,Battery 14 Alarm,Battery 14,binary_sensor,,"10552;10553",1,3,1,0,false,14
+p3-0,battery_14_fault_binary_sensor,Battery 14 Fault,Battery 14,binary_sensor,,"10554;10555",1,3,1,0,false,14
+p3-0,battery_14_software_version_sensor,Battery 14 Software Version,Battery 14,sensor,,10556,7,3,1,0,false,14
+p3-0,battery_14_hardware_version_sensor,Battery 14 Hardware Version,Battery 14,sensor,,10557,7,3,1,0,false,14
+p3-0,battery_15_serial_number_sensor,Battery 15 Serial Number,Battery 15,sensor,,"10564;10565;10566;10567;10568;10569;10570;10571",5,3,1,0,false,15
+p3-0,battery_15_voltage_sensor,Battery 15 Voltage,Battery 15,sensor,V,10572,1,3,1,0,false,15
+p3-0,battery_15_current_sensor,Battery 15 Current,Battery 15,sensor,A,10573,2,3,1,0,false,15
+p3-0,battery_15_temperature_sensor,Battery 15 Temperature,Battery 15,sensor,°C,10574,1,3,1,0,false,15
+p3-0,battery_15_max_cell_temperature_sensor,Battery 15 Max Cell Temperature,Battery 15,sensor,°C,10575,1,3,1,0,false,15
+p3-0,battery_15_min_cell_temperature_sensor,Battery 15 Min Cell Temperature,Battery 15,sensor,°C,10576,1,3,1,0,false,15
+p3-0,battery_15_mos_temperature_sensor,Battery 15 MOS Temperature,Battery 15,sensor,°C,10577,1,3,1,0,false,15
+p3-0,battery_15_sensor,Battery 15,Battery 15,sensor,%,10579,1,3,1,0,false,15
+p3-0,battery_15_soh_sensor,Battery 15 SOH,Battery 15,sensor,%,10580,1,3,1,0,false,15
+p3-0,battery_15_capacity_sensor,Battery 15 Capacity,Battery 15,sensor,Ah,10582,1,3,1,0,false,15
+p3-0,battery_15_imbalance_sensor,Battery 15 Imbalance,Battery 15,sensor,V,"10586;10587",1,3,1,0,false,15
+p3-0,battery_15_max_cell_voltage_sensor,Battery 15 Max Cell Voltage,Battery 15,sensor,V,10586,1,3,1,0,false,15
+p3-0,battery_15_min_cell_voltage_sensor,Battery 15 Min Cell Voltage,Battery 15,sensor,V,10587,1,3,1,0,false,15
+p3-0,battery_15_cycles_sensor,Battery 15 Cycles,Battery 15,sensor,,10588,1,3,1,0,false,15
+p3-0,battery_15_mos_sensor,Battery 15 MOS,Battery 15,sensor,,10589,1,3,1,0,false,15
+p3-0,battery_15_alarm_binary_sensor,Battery 15 Alarm,Battery 15,binary_sensor,,"10590;10591",1,3,1,0,false,15
+p3-0,battery_15_fault_binary_sensor,Battery 15 Fault,Battery 15,binary_sensor,,"10592;10593",1,3,1,0,false,15
+p3-0,battery_15_software_version_sensor,Battery 15 Software Version,Battery 15,sensor,,10594,7,3,1,0,false,15
+p3-0,battery_15_hardware_version_sensor,Battery 15 Hardware Version,Battery 15,sensor,,10595,7,3,1,0,false,15
+p3-0,battery_16_serial_number_sensor,Battery 16 Serial Number,Battery 16,sensor,,"10602;10603;10604;10605;10606;10607;10608;10609",5,3,1,0,false,16
+p3-0,battery_16_voltage_sensor,Battery 16 Voltage,Battery 16,sensor,V,10610,1,3,1,0,false,16
+p3-0,battery_16_current_sensor,Battery 16 Current,Battery 16,sensor,A,10611,2,3,1,0,false,16
+p3-0,battery_16_temperature_sensor,Battery 16 Temperature,Battery 16,sensor,°C,10612,1,3,1,0,false,16
+p3-0,battery_16_max_cell_temperature_sensor,Battery 16 Max Cell Temperature,Battery 16,sensor,°C,10613,1,3,1,0,false,16
+p3-0,battery_16_min_cell_temperature_sensor,Battery 16 Min Cell Temperature,Battery 16,sensor,°C,10614,1,3,1,0,false,16
+p3-0,battery_16_mos_temperature_sensor,Battery 16 MOS Temperature,Battery 16,sensor,°C,10615,1,3,1,0,false,16
+p3-0,battery_16_sensor,Battery 16,Battery 16,sensor,%,10617,1,3,1,0,false,16
+p3-0,battery_16_soh_sensor,Battery 16 SOH,Battery 16,sensor,%,10618,1,3,1,0,false,16
+p3-0,battery_16_capacity_sensor,Battery 16 Capacity,Battery 16,sensor,Ah,10620,1,3,1,0,false,16
+p3-0,battery_16_imbalance_sensor,Battery 16 Imbalance,Battery 16,sensor,V,"10624;10625",1,3,1,0,false,16
+p3-0,battery_16_max_cell_voltage_sensor,Battery 16 Max Cell Voltage,Battery 16,sensor,V,10624,1,3,1,0,false,16
+p3-0,battery_16_min_cell_voltage_sensor,Battery 16 Min Cell Voltage,Battery 16,sensor,V,10625,1,3,1,0,false,16
+p3-0,battery_16_cycles_sensor,Battery 16 Cycles,Battery 16,sensor,,10626,1,3,1,0,false,16
+p3-0,battery_16_mos_sensor,Battery 16 MOS,Battery 16,sensor,,10627,1,3,1,0,false,16
+p3-0,battery_16_alarm_binary_sensor,Battery 16 Alarm,Battery 16,binary_sensor,,"10628;10629",1,3,1,0,false,16
+p3-0,battery_16_fault_binary_sensor,Battery 16 Fault,Battery 16,binary_sensor,,"10630;10631",1,3,1,0,false,16
+p3-0,battery_16_software_version_sensor,Battery 16 Software Version,Battery 16,sensor,,10632,7,3,1,0,false,16
+p3-0,battery_16_hardware_version_sensor,Battery 16 Hardware Version,Battery 16,sensor,,10633,7,3,1,0,false,16
+p3-0,battery_17_serial_number_sensor,Battery 17 Serial Number,Battery 17,sensor,,"10640;10641;10642;10643;10644;10645;10646;10647",5,3,1,0,false,17
+p3-0,battery_17_voltage_sensor,Battery 17 Voltage,Battery 17,sensor,V,10648,1,3,1,0,false,17
+p3-0,battery_17_current_sensor,Battery 17 Current,Battery 17,sensor,A,10649,2,3,1,0,false,17
+p3-0,battery_17_temperature_sensor,Battery 17 Temperature,Battery 17,sensor,°C,10650,1,3,1,0,false,17
+p3-0,battery_17_max_cell_temperature_sensor,Battery 17 Max Cell Temperature,Battery 17,sensor,°C,10651,1,3,1,0,false,17
+p3-0,battery_17_min_cell_temperature_sensor,Battery 17 Min Cell Temperature,Battery 17,sensor,°C,10652,1,3,1,0,false,17
+p3-0,battery_17_mos_temperature_sensor,Battery 17 MOS Temperature,Battery 17,sensor,°C,10653,1,3,1,0,false,17
+p3-0,battery_17_sensor,Battery 17,Battery 17,sensor,%,10655,1,3,1,0,false,17
+p3-0,battery_17_soh_sensor,Battery 17 SOH,Battery 17,sensor,%,10656,1,3,1,0,false,17
+p3-0,battery_17_capacity_sensor,Battery 17 Capacity,Battery 17,sensor,Ah,10658,1,3,1,0,false,17
+p3-0,battery_17_imbalance_sensor,Battery 17 Imbalance,Battery 17,sensor,V,"10662;10663",1,3,1,0,false,17
+p3-0,battery_17_max_cell_voltage_sensor,Battery 17 Max Cell Voltage,Battery 17,sensor,V,10662,1,3,1,0,false,17
+p3-0,battery_17_min_cell_voltage_sensor,Battery 17 Min Cell Voltage,Battery 17,sensor,V,10663,1,3,1,0,false,17
+p3-0,battery_17_cycles_sensor,Battery 17 Cycles,Battery 17,sensor,,10664,1,3,1,0,false,17
+p3-0,battery_17_mos_sensor,Battery 17 MOS,Battery 17,sensor,,10665,1,3,1,0,false,17
+p3-0,battery_17_alarm_binary_sensor,Battery 17 Alarm,Battery 17,binary_sensor,,"10666;10667",1,3,1,0,false,17
+p3-0,battery_17_fault_binary_sensor,Battery 17 Fault,Battery 17,binary_sensor,,"10668;10669",1,3,1,0,false,17
+p3-0,battery_17_software_version_sensor,Battery 17 Software Version,Battery 17,sensor,,10670,7,3,1,0,false,17
+p3-0,battery_17_hardware_version_sensor,Battery 17 Hardware Version,Battery 17,sensor,,10671,7,3,1,0,false,17
+p3-0,battery_18_serial_number_sensor,Battery 18 Serial Number,Battery 18,sensor,,"10678;10679;10680;10681;10682;10683;10684;10685",5,3,1,0,false,18
+p3-0,battery_18_voltage_sensor,Battery 18 Voltage,Battery 18,sensor,V,10686,1,3,1,0,false,18
+p3-0,battery_18_current_sensor,Battery 18 Current,Battery 18,sensor,A,10687,2,3,1,0,false,18
+p3-0,battery_18_temperature_sensor,Battery 18 Temperature,Battery 18,sensor,°C,10688,1,3,1,0,false,18
+p3-0,battery_18_max_cell_temperature_sensor,Battery 18 Max Cell Temperature,Battery 18,sensor,°C,10689,1,3,1,0,false,18
+p3-0,battery_18_min_cell_temperature_sensor,Battery 18 Min Cell Temperature,Battery 18,sensor,°C,10690,1,3,1,0,false,18
+p3-0,battery_18_mos_temperature_sensor,Battery 18 MOS Temperature,Battery 18,sensor,°C,10691,1,3,1,0,false,18
+p3-0,battery_18_sensor,Battery 18,Battery 18,sensor,%,10693,1,3,1,0,false,18
+p3-0,battery_18_soh_sensor,Battery 18 SOH,Battery 18,sensor,%,10694,1,3,1,0,false,18
+p3-0,battery_18_capacity_sensor,Battery 18 Capacity,Battery 18,sensor,Ah,10696,1,3,1,0,false,18
+p3-0,battery_18_imbalance_sensor,Battery 18 Imbalance,Battery 18,sensor,V,"10700;10701",1,3,1,0,false,18
+p3-0,battery_18_max_cell_voltage_sensor,Battery 18 Max Cell Voltage,Battery 18,sensor,V,10700,1,3,1,0,false,18
+p3-0,battery_18_min_cell_voltage_sensor,Battery 18 Min Cell Voltage,Battery 18,sensor,V,10701,1,3,1,0,false,18
+p3-0,battery_18_cycles_sensor,Battery 18 Cycles,Battery 18,sensor,,10702,1,3,1,0,false,18
+p3-0,battery_18_mos_sensor,Battery 18 MOS,Battery 18,sensor,,10703,1,3,1,0,false,18
+p3-0,battery_18_alarm_binary_sensor,Battery 18 Alarm,Battery 18,binary_sensor,,"10704;10705",1,3,1,0,false,18
+p3-0,battery_18_fault_binary_sensor,Battery 18 Fault,Battery 18,binary_sensor,,"10706;10707",1,3,1,0,false,18
+p3-0,battery_18_software_version_sensor,Battery 18 Software Version,Battery 18,sensor,,10708,7,3,1,0,false,18
+p3-0,battery_18_hardware_version_sensor,Battery 18 Hardware Version,Battery 18,sensor,,10709,7,3,1,0,false,18
+p3-0,battery_19_serial_number_sensor,Battery 19 Serial Number,Battery 19,sensor,,"10716;10717;10718;10719;10720;10721;10722;10723",5,3,1,0,false,19
+p3-0,battery_19_voltage_sensor,Battery 19 Voltage,Battery 19,sensor,V,10724,1,3,1,0,false,19
+p3-0,battery_19_current_sensor,Battery 19 Current,Battery 19,sensor,A,10725,2,3,1,0,false,19
+p3-0,battery_19_temperature_sensor,Battery 19 Temperature,Battery 19,sensor,°C,10726,1,3,1,0,false,19
+p3-0,battery_19_max_cell_temperature_sensor,Battery 19 Max Cell Temperature,Battery 19,sensor,°C,10727,1,3,1,0,false,19
+p3-0,battery_19_min_cell_temperature_sensor,Battery 19 Min Cell Temperature,Battery 19,sensor,°C,10728,1,3,1,0,false,19
+p3-0,battery_19_mos_temperature_sensor,Battery 19 MOS Temperature,Battery 19,sensor,°C,10729,1,3,1,0,false,19
+p3-0,battery_19_sensor,Battery 19,Battery 19,sensor,%,10731,1,3,1,0,false,19
+p3-0,battery_19_soh_sensor,Battery 19 SOH,Battery 19,sensor,%,10732,1,3,1,0,false,19
+p3-0,battery_19_capacity_sensor,Battery 19 Capacity,Battery 19,sensor,Ah,10734,1,3,1,0,false,19
+p3-0,battery_19_imbalance_sensor,Battery 19 Imbalance,Battery 19,sensor,V,"10738;10739",1,3,1,0,false,19
+p3-0,battery_19_max_cell_voltage_sensor,Battery 19 Max Cell Voltage,Battery 19,sensor,V,10738,1,3,1,0,false,19
+p3-0,battery_19_min_cell_voltage_sensor,Battery 19 Min Cell Voltage,Battery 19,sensor,V,10739,1,3,1,0,false,19
+p3-0,battery_19_cycles_sensor,Battery 19 Cycles,Battery 19,sensor,,10740,1,3,1,0,false,19
+p3-0,battery_19_mos_sensor,Battery 19 MOS,Battery 19,sensor,,10741,1,3,1,0,false,19
+p3-0,battery_19_alarm_binary_sensor,Battery 19 Alarm,Battery 19,binary_sensor,,"10742;10743",1,3,1,0,false,19
+p3-0,battery_19_fault_binary_sensor,Battery 19 Fault,Battery 19,binary_sensor,,"10744;10745",1,3,1,0,false,19
+p3-0,battery_19_software_version_sensor,Battery 19 Software Version,Battery 19,sensor,,10746,7,3,1,0,false,19
+p3-0,battery_19_hardware_version_sensor,Battery 19 Hardware Version,Battery 19,sensor,,10747,7,3,1,0,false,19
+p3-0,battery_20_serial_number_sensor,Battery 20 Serial Number,Battery 20,sensor,,"10754;10755;10756;10757;10758;10759;10760;10761",5,3,1,0,false,20
+p3-0,battery_20_voltage_sensor,Battery 20 Voltage,Battery 20,sensor,V,10762,1,3,1,0,false,20
+p3-0,battery_20_current_sensor,Battery 20 Current,Battery 20,sensor,A,10763,2,3,1,0,false,20
+p3-0,battery_20_temperature_sensor,Battery 20 Temperature,Battery 20,sensor,°C,10764,1,3,1,0,false,20
+p3-0,battery_20_max_cell_temperature_sensor,Battery 20 Max Cell Temperature,Battery 20,sensor,°C,10765,1,3,1,0,false,20
+p3-0,battery_20_min_cell_temperature_sensor,Battery 20 Min Cell Temperature,Battery 20,sensor,°C,10766,1,3,1,0,false,20
+p3-0,battery_20_mos_temperature_sensor,Battery 20 MOS Temperature,Battery 20,sensor,°C,10767,1,3,1,0,false,20
+p3-0,battery_20_sensor,Battery 20,Battery 20,sensor,%,10769,1,3,1,0,false,20
+p3-0,battery_20_soh_sensor,Battery 20 SOH,Battery 20,sensor,%,10770,1,3,1,0,false,20
+p3-0,battery_20_capacity_sensor,Battery 20 Capacity,Battery 20,sensor,Ah,10772,1,3,1,0,false,20
+p3-0,battery_20_imbalance_sensor,Battery 20 Imbalance,Battery 20,sensor,V,"10776;10777",1,3,1,0,false,20
+p3-0,battery_20_max_cell_voltage_sensor,Battery 20 Max Cell Voltage,Battery 20,sensor,V,10776,1,3,1,0,false,20
+p3-0,battery_20_min_cell_voltage_sensor,Battery 20 Min Cell Voltage,Battery 20,sensor,V,10777,1,3,1,0,false,20
+p3-0,battery_20_cycles_sensor,Battery 20 Cycles,Battery 20,sensor,,10778,1,3,1,0,false,20
+p3-0,battery_20_mos_sensor,Battery 20 MOS,Battery 20,sensor,,10779,1,3,1,0,false,20
+p3-0,battery_20_alarm_binary_sensor,Battery 20 Alarm,Battery 20,binary_sensor,,"10780;10781",1,3,1,0,false,20
+p3-0,battery_20_fault_binary_sensor,Battery 20 Fault,Battery 20,binary_sensor,,"10782;10783",1,3,1,0,false,20
+p3-0,battery_20_software_version_sensor,Battery 20 Software Version,Battery 20,sensor,,10784,7,3,1,0,false,20
+p3-0,battery_20_hardware_version_sensor,Battery 20 Hardware Version,Battery 20,sensor,,10785,7,3,1,0,false,20
+p3-1,device_sensor,Device,Info,sensor,,0,1,3,1,0,false,0
+p3-1,device_modbus_address_sensor,Device Modbus Address,Info,sensor,,1,1,3,1,0,false,0
+p3-1,device_protocol_version_sensor,Device Protocol Version,Info,sensor,,2,7,3,1,0,false,0
+p3-1,device_serial_number_sensor,Device Serial Number,Info,sensor,,"3;4;5;6;7",5,3,1,0,false,0
+p3-1,device_mcu_board_version_sensor,Device MCU Board Version,Info,sensor,,10,7,3,1,0,false,0
+p3-1,device_afci_version_sensor,Device AFCI Version,Info,sensor,,12,7,3,1,0,false,0
+p3-1,device_mcu_version_sensor,Device MCU Version,Info,sensor,,13,7,3,1,0,false,0
+p3-1,device_control_board_firmware_version_sensor,Device Control Board Firmware Version,Info,sensor,,"14;15;11",7,3,1,0,false,0
+p3-1,device_communication_board_firmware_version_sensor,Device Communication Board Firmware Version,Info,sensor,,"17;18;16",7,3,1,0,false,0
+p3-1,device_rated_power_sensor,Device Rated Power,Info,sensor,W,"20;21",4,3,1,0,false,0
+p3-1,device_mppts_sensor,Device MPPTs,Info,sensor,,22,1,3,1,0,false,0
+p3-1,device_phases_sensor,Device Phases,Info,sensor,,22,1,3,1,0,false,0
+p3-1,device_self_check_sensor,Device Self-check,Info,sensor,,36,1,3,1,0,false,0
+p3-1,self_check_time_number,Self-check time,Control,number,s,61,1,3,1,0,false,0
+p3-1,date_time_datetime,Date & Time,Control,datetime,,"62;63;64",8,3,1,0,false,0
+p3-1,_switch,,Control,switch,,80,1,3,1,0,false,0
+p3-1,battery_control_mode_select,Battery Control Mode,Settings,select,,98,1,3,1,0,false,0
+p3-1,battery_equalization_number,Battery Equalization,Settings,number,V,99,1,3,1,0,false,0
+p3-1,battery_absorption_number,Battery Absorption,Settings,number,V,100,1,3,1,0,false,0
+p3-1,battery_float_number,Battery Float,Settings,number,V,101,1,3,1,0,false,0
+p3-1,battery_capacity_number,Battery Capacity,Settings,number,Ah,102,1,3,1,0,false,0
+p3-1,battery_empty_number,Battery Empty,Settings,number,V,103,1,3,1,0,false,0
+p3-1,zero_export_power_number,Zero Export power,Settings,number,W,104,2,3,1,0,false,0
+p3-1,battery_equalization_cycle_number,Battery Equalization Cycle,Settings,number,d,105,1,3,1,0,false,0
+p3-1,battery_equalization_time_number,Battery Equalization Time,Settings,number,h,106,1,3,1,0,false,0
+p3-1,battery_temperature_compensation_number,Battery Temperature Compensation,Settings,number,mV/*C,107,2,3,1,0,false,0
+p3-1,battery_max_charging_current_number,Battery Max Charging Current,Settings,number,A,108,1,3,1,0,false,0
+p3-1,battery_max_discharging_current_number,Battery Max Discharging Current,Settings,number,A,109,1,3,1,0,false,0
+p3-1,battery_operation_mode_select,Battery Operation Mode,Settings,select,,111,1,3,1,0,false,0
+p3-1,battery_wake_up_switch,Battery Wake Up,Settings,switch,,129,1,3,1,0,false,0
+p3-1,battery_resistance_number,Battery Resistance,Settings,number,mΩ,113,1,3,1,0,false,0
+p3-1,battery_charging_efficiency_number,Battery Charging efficiency,Settings,number,%,114,1,3,1,0,false,0
+p3-1,battery_shutdown_soc_number,Battery Shutdown SOC,Settings,number,%,115,1,3,1,0,false,0
+p3-1,battery_restart_soc_number,Battery Restart SOC,Settings,number,%,116,1,3,1,0,false,0
+p3-1,battery_low_soc_number,Battery Low SOC,Settings,number,%,117,1,3,1,0,false,0
+p3-1,battery_shutdown_voltage_number,Battery Shutdown Voltage,Settings,number,V,118,1,3,1,0,false,0
+p3-1,battery_restart_voltage_number,Battery Restart Voltage,Settings,number,V,119,1,3,1,0,false,0
+p3-1,battery_low_voltage_number,Battery Low Voltage,Settings,number,V,120,1,3,1,0,false,0
+p3-1,generator_operating_time_number,Generator Operating Time,Settings,number,h,121,1,3,1,0,false,0
+p3-1,generator_cooling_time_number,Generator Cooling Time,Settings,number,h,122,1,3,1,0,false,0
+p3-1,battery_generator_charging_start_voltage_number,Battery Generator Charging Start Voltage,Settings,number,V,123,1,3,1,0,false,0
+p3-1,battery_generator_charging_start_number,Battery Generator Charging Start,Settings,number,%,124,1,3,1,0,false,0
+p3-1,battery_generator_charging_current_number,Battery Generator Charging Current,Settings,number,A,125,1,3,1,0,false,0
+p3-1,battery_grid_charging_start_voltage_number,Battery Grid Charging Start Voltage,Settings,number,V,126,1,3,1,0,false,0
+p3-1,battery_grid_charging_start_number,Battery Grid Charging Start,Settings,number,%,127,1,3,1,0,false,0
+p3-1,battery_grid_charging_current_number,Battery Grid Charging Current,Settings,number,A,128,1,3,1,0,false,0
+p3-1,battery_generator_charging_switch,Battery Generator Charging,Settings,switch,,129,1,3,1,0,false,0
+p3-1,battery_grid_charging_switch,Battery Grid Charging,Settings,switch,,130,1,3,1,0,false,0
+p3-1,generator_switch,Generator,Settings,switch,,132,1,3,1,0,false,0
+p3-1,io_mode_select,IO Mode,Settings,select,,133,1,3,1,0,false,0
+p3-1,smartload_off_voltage_number,SmartLoad Off Voltage,Settings,number,V,134,1,3,1,0,false,0
+p3-1,smartload_off_number,SmartLoad Off,Settings,number,%,135,1,3,1,0,false,0
+p3-1,smartload_on_voltage_number,SmartLoad On Voltage,Settings,number,V,136,1,3,1,0,false,0
+p3-1,smartload_on_number,SmartLoad On,Settings,number,%,137,1,3,1,0,false,0
+p3-1,grid_voltage_select,Grid Voltage,Grid Parameters,select,,138,1,3,1,0,false,0
+p3-1,generator_min_pv_power_number,Generator Min PV Power,Grid Parameters,number,W,139,1,3,1,0,false,0
+p3-1,charging_signal_select,Charging Signal,Grid Parameters,select,,140,1,3,1,0,false,0
+p3-1,energy_pattern_select,Energy Pattern,Work Mode,select,,141,1,3,1,0,false,0
+p3-1,work_mode_select,Work Mode,Work Mode,select,,142,1,3,1,0,false,0
+p3-1,export_surplus_power_number,Export Surplus Power,Work Mode,number,W,143,1,3,1,0,false,0
+p3-1,export_surplus_switch,Export Surplus,Work Mode,switch,,145,1,3,1,0,false,0
+p3-1,export_asymmetry_switch,Export Asymmetry,Work Mode,switch,,237,1,3,1,0,false,0
+p3-1,pv_power_number,PV Power,Work Mode,number,W,340,1,3,1,0,false,0
+p3-1,mppt_multi_point_scanning_switch,MPPT multi-point scanning,Work Mode,switch,,341,1,3,1,0,false,0
+p3-1,time_of_use_select,Time of Use,Work Mode,select,,146,1,3,1,0,false,0
+p3-1,program_1_time_time,Program 1 Time,Work Mode,time,,148,9,3,1,0,false,0
+p3-1,program_2_time_time,Program 2 Time,Work Mode,time,,149,9,3,1,0,false,0
+p3-1,program_3_time_time,Program 3 Time,Work Mode,time,,150,9,3,1,0,false,0
+p3-1,program_4_time_time,Program 4 Time,Work Mode,time,,151,9,3,1,0,false,0
+p3-1,program_5_time_time,Program 5 Time,Work Mode,time,,152,9,3,1,0,false,0
+p3-1,program_6_time_time,Program 6 Time,Work Mode,time,,153,9,3,1,0,false,0
+p3-1,program_1_power_number,Program 1 Power,Work Mode,number,W,154,1,3,1,0,false,0
+p3-1,program_2_power_number,Program 2 Power,Work Mode,number,W,155,1,3,1,0,false,0
+p3-1,program_3_power_number,Program 3 Power,Work Mode,number,W,156,1,3,1,0,false,0
+p3-1,program_4_power_number,Program 4 Power,Work Mode,number,W,157,1,3,1,0,false,0
+p3-1,program_5_power_number,Program 5 Power,Work Mode,number,W,158,1,3,1,0,false,0
+p3-1,program_6_power_number,Program 6 Power,Work Mode,number,W,159,1,3,1,0,false,0
+p3-1,program_1_voltage_number,Program 1 Voltage,Work Mode,number,V,160,1,3,1,0,false,0
+p3-1,program_2_voltage_number,Program 2 Voltage,Work Mode,number,V,161,1,3,1,0,false,0
+p3-1,program_3_voltage_number,Program 3 Voltage,Work Mode,number,V,162,1,3,1,0,false,0
+p3-1,program_4_voltage_number,Program 4 Voltage,Work Mode,number,V,163,1,3,1,0,false,0
+p3-1,program_5_voltage_number,Program 5 Voltage,Work Mode,number,V,164,1,3,1,0,false,0
+p3-1,program_6_voltage_number,Program 6 Voltage,Work Mode,number,V,165,1,3,1,0,false,0
+p3-1,program_1_soc_number,Program 1 SOC,Work Mode,number,%,166,1,3,1,0,false,0
+p3-1,program_2_soc_number,Program 2 SOC,Work Mode,number,%,167,1,3,1,0,false,0
+p3-1,program_3_soc_number,Program 3 SOC,Work Mode,number,%,168,1,3,1,0,false,0
+p3-1,program_4_soc_number,Program 4 SOC,Work Mode,number,%,169,1,3,1,0,false,0
+p3-1,program_5_soc_number,Program 5 SOC,Work Mode,number,%,170,1,3,1,0,false,0
+p3-1,program_6_soc_number,Program 6 SOC,Work Mode,number,%,171,1,3,1,0,false,0
+p3-1,program_1_charging_select,Program 1 Charging,Work Mode,select,,172,1,3,1,0,false,0
+p3-1,program_2_charging_select,Program 2 Charging,Work Mode,select,,173,1,3,1,0,false,0
+p3-1,program_3_charging_select,Program 3 Charging,Work Mode,select,,174,1,3,1,0,false,0
+p3-1,program_4_charging_select,Program 4 Charging,Work Mode,select,,175,1,3,1,0,false,0
+p3-1,program_5_charging_select,Program 5 Charging,Work Mode,select,,176,1,3,1,0,false,0
+p3-1,program_6_charging_select,Program 6 Charging,Work Mode,select,,177,1,3,1,0,false,0
+p3-1,microinverter_export_cut_off_switch,Microinverter Export cut-off,Work Mode,switch,,178,1,3,1,0,false,0
+p3-1,generator_peak_shaving_switch,Generator Peak shaving,Work Mode,switch,,178,1,3,1,0,false,0
+p3-1,grid_peak_shaving_switch,Grid Peak shaving,Work Mode,switch,,178,1,3,1,0,false,0
+p3-1,generator_on_grid_switch,Generator On-Grid,Work Mode,switch,,178,1,3,1,0,false,0
+p3-1,off_grid_switch,Off Grid,Work Mode,switch,,179,1,3,1,0,false,0
+p3-1,grid_reconnection_time_number,Grid reconnection time,Work Mode,number,s,180,1,3,1,0,false,0
+p3-1,grid_frequency_select,Grid frequency,Work Mode,select,,183,1,3,1,0,false,0
+p3-1,grid_voltage_protection_high_number,Grid voltage protection - high,Work Mode,number,V,185,1,3,1,0,false,0
+p3-1,grid_voltage_protection_low_number,Grid voltage protection - low,Work Mode,number,V,186,1,3,1,0,false,0
+p3-1,grid_frequency_protection_high_number,Grid frequency protection - high,Work Mode,number,Hz,187,1,3,1,0,false,0
+p3-1,grid_frequency_protection_low_number,Grid frequency protection - low,Work Mode,number,Hz,188,1,3,1,0,false,0
+p3-1,generator_grid_side_switch,Generator Grid side,Work Mode,switch,,189,1,3,1,0,false,0
+p3-1,generator_peak_shaving_number,Generator Peak shaving,Work Mode,number,W,190,1,3,1,0,false,0
+p3-1,grid_peak_shaving_number,Grid Peak shaving,Work Mode,number,W,191,1,3,1,0,false,0
+p3-1,grid_max_export_power_number,Grid Max Export power,Work Mode,number,W,231,1,3,1,0,false,0
+p3-1,grid_max_import_power_number,Grid Max Import power,Work Mode,number,W,233,1,3,1,0,false,0
+p3-1,ac_coupling_select,AC Coupling,Work Mode,select,,234,1,3,1,0,false,0
+p3-1,battery_bms_charging_voltage_sensor,Battery BMS Charging Voltage,BMS,sensor,V,210,1,3,1,0,false,0
+p3-1,battery_bms_discharging_voltage_sensor,Battery BMS Discharging Voltage,BMS,sensor,V,211,1,3,1,0,false,0
+p3-1,battery_bms_charging_current_sensor,Battery BMS Charging Current,BMS,sensor,A,212,1,3,1,0,false,0
+p3-1,battery_bms_discharging_current_sensor,Battery BMS Discharging Current,BMS,sensor,A,213,1,3,1,0,false,0
+p3-1,battery_bms_soc_sensor,Battery BMS SOC,BMS,sensor,%,214,1,3,1,0,false,0
+p3-1,battery_bms_voltage_sensor,Battery BMS Voltage,BMS,sensor,V,215,1,3,1,0,false,0
+p3-1,battery_bms_current_sensor,Battery BMS Current,BMS,sensor,A,216,2,3,1,0,false,0
+p3-1,battery_bms_max_charging_current_sensor,Battery BMS Max Charging Current,BMS,sensor,A,218,1,3,1,0,false,0
+p3-1,battery_bms_max_discharging_current_sensor,Battery BMS Max Discharging Current,BMS,sensor,A,219,1,3,1,0,false,0
+p3-1,battery_alarm_binary_sensor,Battery Alarm,BMS,binary_sensor,,220,1,3,1,0,false,0
+p3-1,battery_fault_binary_sensor,Battery Fault,BMS,binary_sensor,,221,1,3,1,0,false,0
+p3-1,battery_bms_other_symbol_sensor,Battery BMS Other Symbol,BMS,sensor,,222,1,3,1,0,false,0
+p3-1,battery_bms_type_select,Battery BMS Type,BMS,select,,223,1,3,1,0,false,0
+p3-1,today_battery_charge_sensor,Today Battery Charge,Meter,sensor,kWh,514,1,3,1,0,false,0
+p3-1,today_battery_discharge_sensor,Today Battery Discharge,Meter,sensor,kWh,515,1,3,1,0,false,0
+p3-1,total_battery_charge_sensor,Total Battery Charge,Meter,sensor,kWh,"516;517",3,3,1,0,false,0
+p3-1,total_battery_discharge_sensor,Total Battery Discharge,Meter,sensor,kWh,"518;519",3,3,1,0,false,0
+p3-1,today_battery_life_cycles_sensor,Today Battery Life Cycles,,sensor,,,0,3,1,0,false,0
+p3-1,total_battery_life_cycles_sensor,Total Battery Life Cycles,,sensor,,,0,3,1,0,false,0
+p3-1,today_energy_import_sensor,Today Energy Import,Meter,sensor,kWh,520,1,3,1,0,false,0
+p3-1,today_energy_export_sensor,Today Energy Export,Meter,sensor,kWh,521,1,3,1,0,false,0
+p3-1,total_energy_import_sensor,Total Energy Import,Meter,sensor,kWh,"522;523",3,3,1,0,false,0
+p3-1,total_energy_export_sensor,Total Energy Export,Meter,sensor,kWh,"524;525",3,3,1,0,false,0
+p3-1,today_load_consumption_sensor,Today Load Consumption,Meter,sensor,kWh,526,1,3,1,0,false,0
+p3-1,total_load_consumption_sensor,Total Load Consumption,Meter,sensor,kWh,"527;528",3,3,1,0,false,0
+p3-1,generator_energy_today_sensor,Generator Energy - today,Meter,sensor,kWh,536,1,3,1,0,false,0
+p3-1,generator_energy_sensor,Generator Energy,Meter,sensor,kWh,"537;538",3,3,1,0,false,0
+p3-1,today_production_sensor,Today Production,Meter,sensor,kWh,529,1,3,1,0,false,0
+p3-1,total_production_sensor,Total Production,Meter,sensor,kWh,"534;535",3,3,1,0,false,0
+p3-1,today_losses_sensor,Today Losses,Meter,sensor,kWh,"520;529;536;515;521;526;514",1,3,1,0,false,0
+p3-1,total_losses_sensor,Total Losses,Meter,sensor,kWh,"522;523;534;535;537;538;518;519;524;525;527;528;516;517",3,3,1,0,false,0
+p3-1,dc_temperature_sensor,DC Temperature,Meter,sensor,°C,540,2,3,1,0,false,0
+p3-1,temperature_sensor,Temperature,Meter,sensor,°C,541,2,3,1,0,false,0
+p3-1,device_state_sensor,Device State,State,sensor,,500,1,3,1,0,false,0
+p3-1,_binary_sensor,,State,binary_sensor,,551,1,3,1,0,false,0
+p3-1,device_relay_sensor,Device Relay,State,sensor,,552,1,3,1,0,false,0
+p3-1,grid_binary_sensor,Grid,State,binary_sensor,,552,1,3,1,0,false,0
+p3-1,generator_binary_sensor,Generator,State,binary_sensor,,552,1,3,1,0,false,0
+p3-1,device_alarm_sensor,Device Alarm,State,sensor,,"553;554",3,3,1,0,false,0
+p3-1,device_fault_sensor,Device Fault,State,sensor,,"555;556;557;558",3,3,1,0,false,0
+p3-1,battery_temperature_sensor,Battery Temperature,Battery,sensor,°C,586,1,3,1,0,false,0
+p3-1,battery_voltage_sensor,Battery Voltage,Battery,sensor,V,587,1,3,1,0,false,0
+p3-1,battery_sensor,Battery,Battery,sensor,%,588,1,3,1,0,false,0
+p3-1,battery_power_sensor,Battery Power,Battery,sensor,W,590,2,3,1,0,false,0
+p3-1,battery_soh_sensor,Battery SOH,,sensor,%,,0,3,1,0,false,0
+p3-1,battery_capacity_sensor,Battery Capacity,,sensor,kWh,,0,3,1,0,false,0
+p3-1,battery_state_sensor,Battery State,,sensor,,,0,3,1,0,false,0
+p3-1,battery_current_sensor,Battery Current,Battery,sensor,A,"591;594",2,3,1,0,false,0
+p3-1,battery_corrected_capacity_sensor,Battery Corrected Capacity,Battery,sensor,Ah,592,1,3,1,0,false,0
+p3-1,grid_l1_voltage_sensor,Grid L1 Voltage,Grid,sensor,V,598,1,3,1,0,false,0
+p3-1,grid_l2_voltage_sensor,Grid L2 Voltage,Grid,sensor,V,599,1,3,2,0,false,0
+p3-1,grid_l3_voltage_sensor,Grid L3 Voltage,Grid,sensor,V,600,1,3,3,0,false,0
+p3-1,internal_ct1_power_sensor,Internal CT1 Power,Grid,sensor,W,"604;700",4,3,1,0,false,0
+p3-1,internal_ct2_power_sensor,Internal CT2 Power,Grid,sensor,W,"605;701",4,3,2,0,false,0
+p3-1,internal_ct3_power_sensor,Internal CT3 Power,Grid,sensor,W,"606;702",4,3,3,0,false,0
+p3-1,internal_power_sensor,Internal Power,Grid,sensor,W,"607;703",4,3,1,0,false,0
+p3-1,grid_frequency_sensor,Grid Frequency,Grid,sensor,Hz,609,1,3,1,0,false,0
+p3-1,internal_ct1_current_sensor,Internal CT1 Current,Grid,sensor,A,610,2,3,1,0,false,0
+p3-1,internal_ct2_current_sensor,Internal CT2 Current,Grid,sensor,A,611,2,3,2,0,false,0
+p3-1,internal_ct3_current_sensor,Internal CT3 Current,Grid,sensor,A,612,2,3,3,0,false,0
+p3-1,external_ct1_current_sensor,External CT1 Current,Grid,sensor,A,613,2,3,1,0,false,0
+p3-1,external_ct2_current_sensor,External CT2 Current,Grid,sensor,A,614,2,3,2,0,false,0
+p3-1,external_ct3_current_sensor,External CT3 Current,Grid,sensor,A,615,2,3,3,0,false,0
+p3-1,external_ct1_power_sensor,External CT1 Power,Grid,sensor,W,"616;705",4,3,1,0,false,0
+p3-1,external_ct2_power_sensor,External CT2 Power,Grid,sensor,W,"617;706",4,3,2,0,false,0
+p3-1,external_ct3_power_sensor,External CT3 Power,Grid,sensor,W,"618;707",4,3,3,0,false,0
+p3-1,external_power_sensor,External Power,Grid,sensor,W,"619;708",4,3,1,0,false,0
+p3-1,grid_power_factor_sensor,Grid Power Factor,Grid,sensor,%,621,1,3,1,0,false,0
+p3-1,grid_l1_power_sensor,Grid L1 Power,Grid,sensor,W,"622;687",4,3,1,0,false,0
+p3-1,grid_l2_power_sensor,Grid L2 Power,Grid,sensor,W,"623;688",4,3,2,0,false,0
+p3-1,grid_l3_power_sensor,Grid L3 Power,Grid,sensor,W,"624;689",4,3,3,0,false,0
+p3-1,grid_power_sensor,Grid Power,Grid,sensor,W,"625;690",4,3,1,0,false,0
+p3-1,output_l1_voltage_sensor,Output L1 Voltage,Output,sensor,V,627,1,3,1,0,false,0
+p3-1,output_l2_voltage_sensor,Output L2 Voltage,Output,sensor,V,628,1,3,2,0,false,0
+p3-1,output_l3_voltage_sensor,Output L3 Voltage,Output,sensor,V,629,1,3,3,0,false,0
+p3-1,output_l1_current_sensor,Output L1 Current,Output,sensor,A,630,2,3,1,0,false,0
+p3-1,output_l2_current_sensor,Output L2 Current,Output,sensor,A,631,2,3,2,0,false,0
+p3-1,output_l3_current_sensor,Output L3 Current,Output,sensor,A,632,2,3,3,0,false,0
+p3-1,output_l1_power_sensor,Output L1 Power,Output,sensor,W,"633;691",4,3,1,0,false,0
+p3-1,output_l2_power_sensor,Output L2 Power,Output,sensor,W,"634;692",4,3,2,0,false,0
+p3-1,output_l3_power_sensor,Output L3 Power,Output,sensor,W,"635;693",4,3,3,0,false,0
+p3-1,power_sensor,Power,Output,sensor,W,"636;694",4,3,1,0,false,0
+p3-1,power_losses_sensor,Power losses,Output,sensor,W,"590;672;673;674;675;727;728;729;730;636;694",1,3,1,0,false,0
+p3-1,output_frequency_sensor,Output Frequency,Output,sensor,Hz,638,1,3,1,0,false,0
+p3-1,load_ups_l1_power_sensor,Load UPS L1 Power,UPS,sensor,W,"640;696",4,3,1,0,false,0
+p3-1,load_ups_l2_power_sensor,Load UPS L2 Power,UPS,sensor,W,"641;697",4,3,2,0,false,0
+p3-1,load_ups_l3_power_sensor,Load UPS L3 Power,UPS,sensor,W,"642;698",4,3,3,0,false,0
+p3-1,load_ups_power_sensor,Load UPS Power,UPS,sensor,W,"643;699",4,3,1,0,false,0
+p3-1,load_l1_voltage_sensor,Load L1 Voltage,Load,sensor,V,644,1,3,1,0,false,0
+p3-1,load_l2_voltage_sensor,Load L2 Voltage,Load,sensor,V,645,1,3,2,0,false,0
+p3-1,load_l3_voltage_sensor,Load L3 Voltage,Load,sensor,V,646,1,3,3,0,false,0
+p3-1,load_l1_power_sensor,Load L1 Power,Load,sensor,W,"633;691;616;705",4,3,1,0,false,0
+p3-1,load_l2_power_sensor,Load L2 Power,Load,sensor,W,"634;692;617;706",4,3,2,0,false,0
+p3-1,load_l3_power_sensor,Load L3 Power,Load,sensor,W,"635;693;618;707",4,3,3,0,false,0
+p3-1,load_power_sensor,Load Power,Load,sensor,W,"636;694;619;708",4,3,1,0,false,0
+p3-1,load_consumption_l1_power_sensor,Load Consumption L1 Power,Load,sensor,W,"650;656",4,3,1,0,false,0
+p3-1,load_consumption_l2_power_sensor,Load Consumption L2 Power,Load,sensor,W,"651;657",4,3,2,0,false,0
+p3-1,load_consumption_l3_power_sensor,Load Consumption L3 Power,Load,sensor,W,"652;658",4,3,3,0,false,0
+p3-1,load_consumption_power_sensor,Load Consumption Power,Load,sensor,W,"653;659",4,3,1,0,false,0
+p3-1,load_frequency_sensor,Load Frequency,Load,sensor,Hz,655,1,3,1,0,false,0
+p3-1,generator_l1_voltage_sensor,Generator L1 Voltage,Generator/SmartLoad/Microinverter,sensor,V,661,1,3,1,0,false,0
+p3-1,generator_l2_voltage_sensor,Generator L2 Voltage,Generator/SmartLoad/Microinverter,sensor,V,662,1,3,2,0,false,0
+p3-1,generator_l3_voltage_sensor,Generator L3 Voltage,Generator/SmartLoad/Microinverter,sensor,V,663,1,3,3,0,false,0
+p3-1,generator_l1_power_sensor,Generator L1 Power,Generator/SmartLoad/Microinverter,sensor,W,"664;668",2,3,1,0,false,0
+p3-1,generator_l2_power_sensor,Generator L2 Power,Generator/SmartLoad/Microinverter,sensor,W,"665;669",2,3,2,0,false,0
+p3-1,generator_l3_power_sensor,Generator L3 Power,Generator/SmartLoad/Microinverter,sensor,W,"666;670",2,3,3,0,false,0
+p3-1,generator_power_sensor,Generator Power,Generator/SmartLoad/Microinverter,sensor,W,"667;671",2,3,1,0,false,0
+p3-1,pv_power_sensor,PV Power,PV,sensor,W,"672;673;674;675;727;728;729;730",1,3,1,1,false,0
+p3-1,pv1_power_sensor,PV1 Power,PV,sensor,W,672,1,3,1,1,false,0
+p3-1,pv2_power_sensor,PV2 Power,PV,sensor,W,673,1,3,1,2,false,0
+p3-1,pv3_power_sensor,PV3 Power,PV,sensor,W,674,1,3,1,3,false,0
+p3-1,pv4_power_sensor,PV4 Power,PV,sensor,W,675,1,3,1,4,false,0
+p3-1,pv1_voltage_sensor,PV1 Voltage,PV,sensor,V,676,1,3,1,1,false,0
+p3-1,pv1_current_sensor,PV1 Current,PV,sensor,A,677,1,3,1,1,false,0
+p3-1,pv2_voltage_sensor,PV2 Voltage,PV,sensor,V,678,1,3,1,2,false,0
+p3-1,pv2_current_sensor,PV2 Current,PV,sensor,A,679,1,3,1,2,false,0
+p3-1,pv3_voltage_sensor,PV3 Voltage,PV,sensor,V,680,1,3,1,3,false,0
+p3-1,pv3_current_sensor,PV3 Current,PV,sensor,A,681,1,3,1,3,false,0
+p3-1,pv4_voltage_sensor,PV4 Voltage,PV,sensor,V,682,1,3,1,4,false,0
+p3-1,pv4_current_sensor,PV4 Current,PV,sensor,A,683,1,3,1,4,false,0
+p3-1,pv5_voltage_sensor,PV5 Voltage,PV,sensor,V,719,1,3,1,5,false,0
+p3-1,pv6_voltage_sensor,PV6 Voltage,PV,sensor,V,720,1,3,1,6,false,0
+p3-1,pv7_voltage_sensor,PV7 Voltage,PV,sensor,V,721,1,3,1,7,false,0
+p3-1,pv8_voltage_sensor,PV8 Voltage,PV,sensor,V,722,1,3,1,8,false,0
+p3-1,pv5_current_sensor,PV5 Current,PV,sensor,A,723,1,3,1,5,false,0
+p3-1,pv6_current_sensor,PV6 Current,PV,sensor,A,724,1,3,1,6,false,0
+p3-1,pv7_current_sensor,PV7 Current,PV,sensor,A,725,1,3,1,7,false,0
+p3-1,pv8_current_sensor,PV8 Current,PV,sensor,A,726,1,3,1,8,false,0
+p3-1,pv5_power_sensor,PV5 Power,PV,sensor,W,727,1,3,1,5,false,0
+p3-1,pv6_power_sensor,PV6 Power,PV,sensor,W,728,1,3,1,6,false,0
+p3-1,pv7_power_sensor,PV7 Power,PV,sensor,W,729,1,3,1,7,false,0
+p3-1,pv8_power_sensor,PV8 Power,PV,sensor,W,730,1,3,1,8,false,0
+p3-1,battery_1_serial_number_sensor,Battery 1 Serial Number,Battery 1,sensor,,"10032;10033;10034;10035;10036;10037;10038;10039",5,3,1,0,false,1
+p3-1,battery_1_voltage_sensor,Battery 1 Voltage,Battery 1,sensor,V,10040,1,3,1,0,false,1
+p3-1,battery_1_current_sensor,Battery 1 Current,Battery 1,sensor,A,10041,2,3,1,0,false,1
+p3-1,battery_1_max_cell_temperature_sensor,Battery 1 Max Cell Temperature,Battery 1,sensor,°C,10043,1,3,1,0,false,1
+p3-1,battery_1_min_cell_temperature_sensor,Battery 1 Min Cell Temperature,Battery 1,sensor,°C,10044,1,3,1,0,false,1
+p3-1,battery_1_mos_temperature_sensor,Battery 1 MOS Temperature,Battery 1,sensor,°C,10045,1,3,1,0,false,1
+p3-1,battery_1_temperature_sensor,Battery 1 Temperature,Battery 1,sensor,°C,10042,1,3,1,0,false,1
+p3-1,battery_1_sensor,Battery 1,Battery 1,sensor,%,10047,1,3,1,0,false,1
+p3-1,battery_1_soh_sensor,Battery 1 SOH,Battery 1,sensor,%,10048,1,3,1,0,false,1
+p3-1,battery_1_capacity_sensor,Battery 1 Capacity,Battery 1,sensor,Ah,10050,1,3,1,0,false,1
+p3-1,battery_1_imbalance_sensor,Battery 1 Imbalance,Battery 1,sensor,V,"10054;10055",1,3,1,0,false,1
+p3-1,battery_1_max_cell_voltage_sensor,Battery 1 Max Cell Voltage,Battery 1,sensor,V,10054,1,3,1,0,false,1
+p3-1,battery_1_min_cell_voltage_sensor,Battery 1 Min Cell Voltage,Battery 1,sensor,V,10055,1,3,1,0,false,1
+p3-1,battery_1_cycles_sensor,Battery 1 Cycles,Battery 1,sensor,,10056,1,3,1,0,false,1
+p3-1,battery_1_mos_sensor,Battery 1 MOS,Battery 1,sensor,,10057,1,3,1,0,false,1
+p3-1,battery_1_alarm_binary_sensor,Battery 1 Alarm,Battery 1,binary_sensor,,"10058;10059",1,3,1,0,false,1
+p3-1,battery_1_fault_binary_sensor,Battery 1 Fault,Battery 1,binary_sensor,,"10060;10061",1,3,1,0,false,1
+p3-1,battery_1_software_version_sensor,Battery 1 Software Version,Battery 1,sensor,,10062,7,3,1,0,false,1
+p3-1,battery_1_hardware_version_sensor,Battery 1 Hardware Version,Battery 1,sensor,,10063,7,3,1,0,false,1
+p3-1,battery_2_serial_number_sensor,Battery 2 Serial Number,Battery 2,sensor,,"10070;10071;10072;10073;10074;10075;10076;10077",5,3,1,0,false,2
+p3-1,battery_2_voltage_sensor,Battery 2 Voltage,Battery 2,sensor,V,10078,1,3,1,0,false,2
+p3-1,battery_2_current_sensor,Battery 2 Current,Battery 2,sensor,A,10079,2,3,1,0,false,2
+p3-1,battery_2_temperature_sensor,Battery 2 Temperature,Battery 2,sensor,°C,10080,1,3,1,0,false,2
+p3-1,battery_2_max_cell_temperature_sensor,Battery 2 Max Cell Temperature,Battery 2,sensor,°C,10081,1,3,1,0,false,2
+p3-1,battery_2_min_cell_temperature_sensor,Battery 2 Min Cell Temperature,Battery 2,sensor,°C,10082,1,3,1,0,false,2
+p3-1,battery_2_mos_temperature_sensor,Battery 2 MOS Temperature,Battery 2,sensor,°C,10083,1,3,1,0,false,2
+p3-1,battery_2_sensor,Battery 2,Battery 2,sensor,%,10085,1,3,1,0,false,2
+p3-1,battery_2_soh_sensor,Battery 2 SOH,Battery 2,sensor,%,10086,1,3,1,0,false,2
+p3-1,battery_2_capacity_sensor,Battery 2 Capacity,Battery 2,sensor,Ah,10088,1,3,1,0,false,2
+p3-1,battery_2_imbalance_sensor,Battery 2 Imbalance,Battery 2,sensor,V,"10092;10093",1,3,1,0,false,2
+p3-1,battery_2_max_cell_voltage_sensor,Battery 2 Max Cell Voltage,Battery 2,sensor,V,10092,1,3,1,0,false,2
+p3-1,battery_2_min_cell_voltage_sensor,Battery 2 Min Cell Voltage,Battery 2,sensor,V,10093,1,3,1,0,false,2
+p3-1,battery_2_cycles_sensor,Battery 2 Cycles,Battery 2,sensor,,10094,1,3,1,0,false,2
+p3-1,battery_2_mos_sensor,Battery 2 MOS,Battery 2,sensor,,10095,1,3,1,0,false,2
+p3-1,battery_2_alarm_binary_sensor,Battery 2 Alarm,Battery 2,binary_sensor,,"10096;10097",1,3,1,0,false,2
+p3-1,battery_2_fault_binary_sensor,Battery 2 Fault,Battery 2,binary_sensor,,"10098;10099",1,3,1,0,false,2
+p3-1,battery_2_software_version_sensor,Battery 2 Software Version,Battery 2,sensor,,10100,7,3,1,0,false,2
+p3-1,battery_2_hardware_version_sensor,Battery 2 Hardware Version,Battery 2,sensor,,10101,7,3,1,0,false,2
+p3-1,battery_3_serial_number_sensor,Battery 3 Serial Number,Battery 3,sensor,,"10108;10109;10110;10111;10112;10113;10114;10115",5,3,1,0,false,3
+p3-1,battery_3_voltage_sensor,Battery 3 Voltage,Battery 3,sensor,V,10116,1,3,1,0,false,3
+p3-1,battery_3_current_sensor,Battery 3 Current,Battery 3,sensor,A,10117,2,3,1,0,false,3
+p3-1,battery_3_temperature_sensor,Battery 3 Temperature,Battery 3,sensor,°C,10118,1,3,1,0,false,3
+p3-1,battery_3_max_cell_temperature_sensor,Battery 3 Max Cell Temperature,Battery 3,sensor,°C,10119,1,3,1,0,false,3
+p3-1,battery_3_min_cell_temperature_sensor,Battery 3 Min Cell Temperature,Battery 3,sensor,°C,10120,1,3,1,0,false,3
+p3-1,battery_3_mos_temperature_sensor,Battery 3 MOS Temperature,Battery 3,sensor,°C,10121,1,3,1,0,false,3
+p3-1,battery_3_sensor,Battery 3,Battery 3,sensor,%,10123,1,3,1,0,false,3
+p3-1,battery_3_soh_sensor,Battery 3 SOH,Battery 3,sensor,%,10124,1,3,1,0,false,3
+p3-1,battery_3_capacity_sensor,Battery 3 Capacity,Battery 3,sensor,Ah,10126,1,3,1,0,false,3
+p3-1,battery_3_imbalance_sensor,Battery 3 Imbalance,Battery 3,sensor,V,"10130;10131",1,3,1,0,false,3
+p3-1,battery_3_max_cell_voltage_sensor,Battery 3 Max Cell Voltage,Battery 3,sensor,V,10130,1,3,1,0,false,3
+p3-1,battery_3_min_cell_voltage_sensor,Battery 3 Min Cell Voltage,Battery 3,sensor,V,10131,1,3,1,0,false,3
+p3-1,battery_3_cycles_sensor,Battery 3 Cycles,Battery 3,sensor,,10132,1,3,1,0,false,3
+p3-1,battery_3_mos_sensor,Battery 3 MOS,Battery 3,sensor,,10133,1,3,1,0,false,3
+p3-1,battery_3_alarm_binary_sensor,Battery 3 Alarm,Battery 3,binary_sensor,,"10134;10135",1,3,1,0,false,3
+p3-1,battery_3_fault_binary_sensor,Battery 3 Fault,Battery 3,binary_sensor,,"10136;10137",1,3,1,0,false,3
+p3-1,battery_3_software_version_sensor,Battery 3 Software Version,Battery 3,sensor,,10138,7,3,1,0,false,3
+p3-1,battery_3_hardware_version_sensor,Battery 3 Hardware Version,Battery 3,sensor,,10139,7,3,1,0,false,3
+p3-1,battery_4_serial_number_sensor,Battery 4 Serial Number,Battery 4,sensor,,"10146;10147;10148;10149;10150;10151;10152;10153",5,3,1,0,false,4
+p3-1,battery_4_voltage_sensor,Battery 4 Voltage,Battery 4,sensor,V,10154,1,3,1,0,false,4
+p3-1,battery_4_current_sensor,Battery 4 Current,Battery 4,sensor,A,10155,2,3,1,0,false,4
+p3-1,battery_4_temperature_sensor,Battery 4 Temperature,Battery 4,sensor,°C,10156,1,3,1,0,false,4
+p3-1,battery_4_max_cell_temperature_sensor,Battery 4 Max Cell Temperature,Battery 4,sensor,°C,10157,1,3,1,0,false,4
+p3-1,battery_4_min_cell_temperature_sensor,Battery 4 Min Cell Temperature,Battery 4,sensor,°C,10158,1,3,1,0,false,4
+p3-1,battery_4_mos_temperature_sensor,Battery 4 MOS Temperature,Battery 4,sensor,°C,10159,1,3,1,0,false,4
+p3-1,battery_4_sensor,Battery 4,Battery 4,sensor,%,10161,1,3,1,0,false,4
+p3-1,battery_4_soh_sensor,Battery 4 SOH,Battery 4,sensor,%,10162,1,3,1,0,false,4
+p3-1,battery_4_capacity_sensor,Battery 4 Capacity,Battery 4,sensor,Ah,10164,1,3,1,0,false,4
+p3-1,battery_4_imbalance_sensor,Battery 4 Imbalance,Battery 4,sensor,V,"10168;10169",1,3,1,0,false,4
+p3-1,battery_4_max_cell_voltage_sensor,Battery 4 Max Cell Voltage,Battery 4,sensor,V,10168,1,3,1,0,false,4
+p3-1,battery_4_min_cell_voltage_sensor,Battery 4 Min Cell Voltage,Battery 4,sensor,V,10169,1,3,1,0,false,4
+p3-1,battery_4_cycles_sensor,Battery 4 Cycles,Battery 4,sensor,,10170,1,3,1,0,false,4
+p3-1,battery_4_mos_sensor,Battery 4 MOS,Battery 4,sensor,,10171,1,3,1,0,false,4
+p3-1,battery_4_alarm_binary_sensor,Battery 4 Alarm,Battery 4,binary_sensor,,"10172;10173",1,3,1,0,false,4
+p3-1,battery_4_fault_binary_sensor,Battery 4 Fault,Battery 4,binary_sensor,,"10174;10175",1,3,1,0,false,4
+p3-1,battery_4_software_version_sensor,Battery 4 Software Version,Battery 4,sensor,,10176,7,3,1,0,false,4
+p3-1,battery_4_hardware_version_sensor,Battery 4 Hardware Version,Battery 4,sensor,,10177,7,3,1,0,false,4
+p3-1,battery_5_serial_number_sensor,Battery 5 Serial Number,Battery 5,sensor,,"10184;10185;10186;10187;10188;10189;10190;10191",5,3,1,0,false,5
+p3-1,battery_5_voltage_sensor,Battery 5 Voltage,Battery 5,sensor,V,10192,1,3,1,0,false,5
+p3-1,battery_5_current_sensor,Battery 5 Current,Battery 5,sensor,A,10193,2,3,1,0,false,5
+p3-1,battery_5_temperature_sensor,Battery 5 Temperature,Battery 5,sensor,°C,10194,1,3,1,0,false,5
+p3-1,battery_5_max_cell_temperature_sensor,Battery 5 Max Cell Temperature,Battery 5,sensor,°C,10195,1,3,1,0,false,5
+p3-1,battery_5_min_cell_temperature_sensor,Battery 5 Min Cell Temperature,Battery 5,sensor,°C,10196,1,3,1,0,false,5
+p3-1,battery_5_mos_temperature_sensor,Battery 5 MOS Temperature,Battery 5,sensor,°C,10197,1,3,1,0,false,5
+p3-1,battery_5_sensor,Battery 5,Battery 5,sensor,%,10199,1,3,1,0,false,5
+p3-1,battery_5_soh_sensor,Battery 5 SOH,Battery 5,sensor,%,10200,1,3,1,0,false,5
+p3-1,battery_5_capacity_sensor,Battery 5 Capacity,Battery 5,sensor,Ah,10202,1,3,1,0,false,5
+p3-1,battery_5_imbalance_sensor,Battery 5 Imbalance,Battery 5,sensor,V,"10206;10207",1,3,1,0,false,5
+p3-1,battery_5_max_cell_voltage_sensor,Battery 5 Max Cell Voltage,Battery 5,sensor,V,10206,1,3,1,0,false,5
+p3-1,battery_5_min_cell_voltage_sensor,Battery 5 Min Cell Voltage,Battery 5,sensor,V,10207,1,3,1,0,false,5
+p3-1,battery_5_cycles_sensor,Battery 5 Cycles,Battery 5,sensor,,10208,1,3,1,0,false,5
+p3-1,battery_5_mos_sensor,Battery 5 MOS,Battery 5,sensor,,10209,1,3,1,0,false,5
+p3-1,battery_5_alarm_binary_sensor,Battery 5 Alarm,Battery 5,binary_sensor,,"10210;10211",1,3,1,0,false,5
+p3-1,battery_5_fault_binary_sensor,Battery 5 Fault,Battery 5,binary_sensor,,"10212;10213",1,3,1,0,false,5
+p3-1,battery_5_software_version_sensor,Battery 5 Software Version,Battery 5,sensor,,10214,7,3,1,0,false,5
+p3-1,battery_5_hardware_version_sensor,Battery 5 Hardware Version,Battery 5,sensor,,10215,7,3,1,0,false,5
+p3-1,battery_6_serial_number_sensor,Battery 6 Serial Number,Battery 6,sensor,,"10222;10223;10224;10225;10226;10227;10228;10229",5,3,1,0,false,6
+p3-1,battery_6_voltage_sensor,Battery 6 Voltage,Battery 6,sensor,V,10230,1,3,1,0,false,6
+p3-1,battery_6_current_sensor,Battery 6 Current,Battery 6,sensor,A,10231,2,3,1,0,false,6
+p3-1,battery_6_temperature_sensor,Battery 6 Temperature,Battery 6,sensor,°C,10232,1,3,1,0,false,6
+p3-1,battery_6_max_cell_temperature_sensor,Battery 6 Max Cell Temperature,Battery 6,sensor,°C,10233,1,3,1,0,false,6
+p3-1,battery_6_min_cell_temperature_sensor,Battery 6 Min Cell Temperature,Battery 6,sensor,°C,10234,1,3,1,0,false,6
+p3-1,battery_6_mos_temperature_sensor,Battery 6 MOS Temperature,Battery 6,sensor,°C,10235,1,3,1,0,false,6
+p3-1,battery_6_sensor,Battery 6,Battery 6,sensor,%,10237,1,3,1,0,false,6
+p3-1,battery_6_soh_sensor,Battery 6 SOH,Battery 6,sensor,%,10238,1,3,1,0,false,6
+p3-1,battery_6_capacity_sensor,Battery 6 Capacity,Battery 6,sensor,Ah,10240,1,3,1,0,false,6
+p3-1,battery_6_imbalance_sensor,Battery 6 Imbalance,Battery 6,sensor,V,"10244;10245",1,3,1,0,false,6
+p3-1,battery_6_max_cell_voltage_sensor,Battery 6 Max Cell Voltage,Battery 6,sensor,V,10244,1,3,1,0,false,6
+p3-1,battery_6_min_cell_voltage_sensor,Battery 6 Min Cell Voltage,Battery 6,sensor,V,10245,1,3,1,0,false,6
+p3-1,battery_6_cycles_sensor,Battery 6 Cycles,Battery 6,sensor,,10246,1,3,1,0,false,6
+p3-1,battery_6_mos_sensor,Battery 6 MOS,Battery 6,sensor,,10247,1,3,1,0,false,6
+p3-1,battery_6_alarm_binary_sensor,Battery 6 Alarm,Battery 6,binary_sensor,,"10248;10249",1,3,1,0,false,6
+p3-1,battery_6_fault_binary_sensor,Battery 6 Fault,Battery 6,binary_sensor,,"10250;10251",1,3,1,0,false,6
+p3-1,battery_6_software_version_sensor,Battery 6 Software Version,Battery 6,sensor,,10252,7,3,1,0,false,6
+p3-1,battery_6_hardware_version_sensor,Battery 6 Hardware Version,Battery 6,sensor,,10253,7,3,1,0,false,6
+p3-1,battery_7_serial_number_sensor,Battery 7 Serial Number,Battery 7,sensor,,"10260;10261;10262;10263;10264;10265;10266;10267",5,3,1,0,false,7
+p3-1,battery_7_voltage_sensor,Battery 7 Voltage,Battery 7,sensor,V,10268,1,3,1,0,false,7
+p3-1,battery_7_current_sensor,Battery 7 Current,Battery 7,sensor,A,10269,2,3,1,0,false,7
+p3-1,battery_7_temperature_sensor,Battery 7 Temperature,Battery 7,sensor,°C,10270,1,3,1,0,false,7
+p3-1,battery_7_max_cell_temperature_sensor,Battery 7 Max Cell Temperature,Battery 7,sensor,°C,10271,1,3,1,0,false,7
+p3-1,battery_7_min_cell_temperature_sensor,Battery 7 Min Cell Temperature,Battery 7,sensor,°C,10272,1,3,1,0,false,7
+p3-1,battery_7_mos_temperature_sensor,Battery 7 MOS Temperature,Battery 7,sensor,°C,10273,1,3,1,0,false,7
+p3-1,battery_7_sensor,Battery 7,Battery 7,sensor,%,10275,1,3,1,0,false,7
+p3-1,battery_7_soh_sensor,Battery 7 SOH,Battery 7,sensor,%,10276,1,3,1,0,false,7
+p3-1,battery_7_capacity_sensor,Battery 7 Capacity,Battery 7,sensor,Ah,10278,1,3,1,0,false,7
+p3-1,battery_7_imbalance_sensor,Battery 7 Imbalance,Battery 7,sensor,V,"10282;10283",1,3,1,0,false,7
+p3-1,battery_7_max_cell_voltage_sensor,Battery 7 Max Cell Voltage,Battery 7,sensor,V,10282,1,3,1,0,false,7
+p3-1,battery_7_min_cell_voltage_sensor,Battery 7 Min Cell Voltage,Battery 7,sensor,V,10283,1,3,1,0,false,7
+p3-1,battery_7_cycles_sensor,Battery 7 Cycles,Battery 7,sensor,,10284,1,3,1,0,false,7
+p3-1,battery_7_mos_sensor,Battery 7 MOS,Battery 7,sensor,,10285,1,3,1,0,false,7
+p3-1,battery_7_alarm_binary_sensor,Battery 7 Alarm,Battery 7,binary_sensor,,"10286;10287",1,3,1,0,false,7
+p3-1,battery_7_fault_binary_sensor,Battery 7 Fault,Battery 7,binary_sensor,,"10288;10289",1,3,1,0,false,7
+p3-1,battery_7_software_version_sensor,Battery 7 Software Version,Battery 7,sensor,,10290,7,3,1,0,false,7
+p3-1,battery_7_hardware_version_sensor,Battery 7 Hardware Version,Battery 7,sensor,,10291,7,3,1,0,false,7
+p3-1,battery_8_serial_number_sensor,Battery 8 Serial Number,Battery 8,sensor,,"10298;10299;10300;10301;10302;10303;10304;10305",5,3,1,0,false,8
+p3-1,battery_8_voltage_sensor,Battery 8 Voltage,Battery 8,sensor,V,10306,1,3,1,0,false,8
+p3-1,battery_8_current_sensor,Battery 8 Current,Battery 8,sensor,A,10307,2,3,1,0,false,8
+p3-1,battery_8_temperature_sensor,Battery 8 Temperature,Battery 8,sensor,°C,10308,1,3,1,0,false,8
+p3-1,battery_8_max_cell_temperature_sensor,Battery 8 Max Cell Temperature,Battery 8,sensor,°C,10309,1,3,1,0,false,8
+p3-1,battery_8_min_cell_temperature_sensor,Battery 8 Min Cell Temperature,Battery 8,sensor,°C,10310,1,3,1,0,false,8
+p3-1,battery_8_mos_temperature_sensor,Battery 8 MOS Temperature,Battery 8,sensor,°C,10311,1,3,1,0,false,8
+p3-1,battery_8_sensor,Battery 8,Battery 8,sensor,%,10313,1,3,1,0,false,8
+p3-1,battery_8_soh_sensor,Battery 8 SOH,Battery 8,sensor,%,10314,1,3,1,0,false,8
+p3-1,battery_8_capacity_sensor,Battery 8 Capacity,Battery 8,sensor,Ah,10316,1,3,1,0,false,8
+p3-1,battery_8_imbalance_sensor,Battery 8 Imbalance,Battery 8,sensor,V,"10320;10321",1,3,1,0,false,8
+p3-1,battery_8_max_cell_voltage_sensor,Battery 8 Max Cell Voltage,Battery 8,sensor,V,10320,1,3,1,0,false,8
+p3-1,battery_8_min_cell_voltage_sensor,Battery 8 Min Cell Voltage,Battery 8,sensor,V,10321,1,3,1,0,false,8
+p3-1,battery_8_cycles_sensor,Battery 8 Cycles,Battery 8,sensor,,10322,1,3,1,0,false,8
+p3-1,battery_8_mos_sensor,Battery 8 MOS,Battery 8,sensor,,10323,1,3,1,0,false,8
+p3-1,battery_8_alarm_binary_sensor,Battery 8 Alarm,Battery 8,binary_sensor,,"10324;10325",1,3,1,0,false,8
+p3-1,battery_8_fault_binary_sensor,Battery 8 Fault,Battery 8,binary_sensor,,"10326;10327",1,3,1,0,false,8
+p3-1,battery_8_software_version_sensor,Battery 8 Software Version,Battery 8,sensor,,10328,7,3,1,0,false,8
+p3-1,battery_8_hardware_version_sensor,Battery 8 Hardware Version,Battery 8,sensor,,10329,7,3,1,0,false,8
+p3-1,battery_9_serial_number_sensor,Battery 9 Serial Number,Battery 9,sensor,,"10336;10337;10338;10339;10340;10341;10342;10343",5,3,1,0,false,9
+p3-1,battery_9_voltage_sensor,Battery 9 Voltage,Battery 9,sensor,V,10344,1,3,1,0,false,9
+p3-1,battery_9_current_sensor,Battery 9 Current,Battery 9,sensor,A,10345,2,3,1,0,false,9
+p3-1,battery_9_temperature_sensor,Battery 9 Temperature,Battery 9,sensor,°C,10346,1,3,1,0,false,9
+p3-1,battery_9_max_cell_temperature_sensor,Battery 9 Max Cell Temperature,Battery 9,sensor,°C,10347,1,3,1,0,false,9
+p3-1,battery_9_min_cell_temperature_sensor,Battery 9 Min Cell Temperature,Battery 9,sensor,°C,10348,1,3,1,0,false,9
+p3-1,battery_9_mos_temperature_sensor,Battery 9 MOS Temperature,Battery 9,sensor,°C,10349,1,3,1,0,false,9
+p3-1,battery_9_sensor,Battery 9,Battery 9,sensor,%,10351,1,3,1,0,false,9
+p3-1,battery_9_soh_sensor,Battery 9 SOH,Battery 9,sensor,%,10352,1,3,1,0,false,9
+p3-1,battery_9_capacity_sensor,Battery 9 Capacity,Battery 9,sensor,Ah,10354,1,3,1,0,false,9
+p3-1,battery_9_imbalance_sensor,Battery 9 Imbalance,Battery 9,sensor,V,"10358;10359",1,3,1,0,false,9
+p3-1,battery_9_max_cell_voltage_sensor,Battery 9 Max Cell Voltage,Battery 9,sensor,V,10358,1,3,1,0,false,9
+p3-1,battery_9_min_cell_voltage_sensor,Battery 9 Min Cell Voltage,Battery 9,sensor,V,10359,1,3,1,0,false,9
+p3-1,battery_9_cycles_sensor,Battery 9 Cycles,Battery 9,sensor,,10360,1,3,1,0,false,9
+p3-1,battery_9_mos_sensor,Battery 9 MOS,Battery 9,sensor,,10361,1,3,1,0,false,9
+p3-1,battery_9_alarm_binary_sensor,Battery 9 Alarm,Battery 9,binary_sensor,,"10362;10363",1,3,1,0,false,9
+p3-1,battery_9_fault_binary_sensor,Battery 9 Fault,Battery 9,binary_sensor,,"10364;10365",1,3,1,0,false,9
+p3-1,battery_9_software_version_sensor,Battery 9 Software Version,Battery 9,sensor,,10366,7,3,1,0,false,9
+p3-1,battery_9_hardware_version_sensor,Battery 9 Hardware Version,Battery 9,sensor,,10367,7,3,1,0,false,9
+p3-1,battery_10_serial_number_sensor,Battery 10 Serial Number,Battery 10,sensor,,"10374;10375;10376;10377;10378;10379;10380;10381",5,3,1,0,false,10
+p3-1,battery_10_voltage_sensor,Battery 10 Voltage,Battery 10,sensor,V,10382,1,3,1,0,false,10
+p3-1,battery_10_current_sensor,Battery 10 Current,Battery 10,sensor,A,10383,2,3,1,0,false,10
+p3-1,battery_10_temperature_sensor,Battery 10 Temperature,Battery 10,sensor,°C,10384,1,3,1,0,false,10
+p3-1,battery_10_max_cell_temperature_sensor,Battery 10 Max Cell Temperature,Battery 10,sensor,°C,10385,1,3,1,0,false,10
+p3-1,battery_10_min_cell_temperature_sensor,Battery 10 Min Cell Temperature,Battery 10,sensor,°C,10386,1,3,1,0,false,10
+p3-1,battery_10_mos_temperature_sensor,Battery 10 MOS Temperature,Battery 10,sensor,°C,10387,1,3,1,0,false,10
+p3-1,battery_10_sensor,Battery 10,Battery 10,sensor,%,10389,1,3,1,0,false,10
+p3-1,battery_10_soh_sensor,Battery 10 SOH,Battery 10,sensor,%,10390,1,3,1,0,false,10
+p3-1,battery_10_capacity_sensor,Battery 10 Capacity,Battery 10,sensor,Ah,10392,1,3,1,0,false,10
+p3-1,battery_10_imbalance_sensor,Battery 10 Imbalance,Battery 10,sensor,V,"10396;10397",1,3,1,0,false,10
+p3-1,battery_10_max_cell_voltage_sensor,Battery 10 Max Cell Voltage,Battery 10,sensor,V,10396,1,3,1,0,false,10
+p3-1,battery_10_min_cell_voltage_sensor,Battery 10 Min Cell Voltage,Battery 10,sensor,V,10397,1,3,1,0,false,10
+p3-1,battery_10_cycles_sensor,Battery 10 Cycles,Battery 10,sensor,,10398,1,3,1,0,false,10
+p3-1,battery_10_mos_sensor,Battery 10 MOS,Battery 10,sensor,,10399,1,3,1,0,false,10
+p3-1,battery_10_alarm_binary_sensor,Battery 10 Alarm,Battery 10,binary_sensor,,"10400;10401",1,3,1,0,false,10
+p3-1,battery_10_fault_binary_sensor,Battery 10 Fault,Battery 10,binary_sensor,,"10402;10403",1,3,1,0,false,10
+p3-1,battery_10_software_version_sensor,Battery 10 Software Version,Battery 10,sensor,,10404,7,3,1,0,false,10
+p3-1,battery_10_hardware_version_sensor,Battery 10 Hardware Version,Battery 10,sensor,,10405,7,3,1,0,false,10
+p3-1,battery_11_serial_number_sensor,Battery 11 Serial Number,Battery 11,sensor,,"10412;10413;10414;10415;10416;10417;10418;10419",5,3,1,0,false,11
+p3-1,battery_11_voltage_sensor,Battery 11 Voltage,Battery 11,sensor,V,10420,1,3,1,0,false,11
+p3-1,battery_11_current_sensor,Battery 11 Current,Battery 11,sensor,A,10421,2,3,1,0,false,11
+p3-1,battery_11_temperature_sensor,Battery 11 Temperature,Battery 11,sensor,°C,10422,1,3,1,0,false,11
+p3-1,battery_11_max_cell_temperature_sensor,Battery 11 Max Cell Temperature,Battery 11,sensor,°C,10423,1,3,1,0,false,11
+p3-1,battery_11_min_cell_temperature_sensor,Battery 11 Min Cell Temperature,Battery 11,sensor,°C,10424,1,3,1,0,false,11
+p3-1,battery_11_mos_temperature_sensor,Battery 11 MOS Temperature,Battery 11,sensor,°C,10425,1,3,1,0,false,11
+p3-1,battery_11_sensor,Battery 11,Battery 11,sensor,%,10427,1,3,1,0,false,11
+p3-1,battery_11_soh_sensor,Battery 11 SOH,Battery 11,sensor,%,10428,1,3,1,0,false,11
+p3-1,battery_11_capacity_sensor,Battery 11 Capacity,Battery 11,sensor,Ah,10430,1,3,1,0,false,11
+p3-1,battery_11_imbalance_sensor,Battery 11 Imbalance,Battery 11,sensor,V,"10434;10435",1,3,1,0,false,11
+p3-1,battery_11_max_cell_voltage_sensor,Battery 11 Max Cell Voltage,Battery 11,sensor,V,10434,1,3,1,0,false,11
+p3-1,battery_11_min_cell_voltage_sensor,Battery 11 Min Cell Voltage,Battery 11,sensor,V,10435,1,3,1,0,false,11
+p3-1,battery_11_cycles_sensor,Battery 11 Cycles,Battery 11,sensor,,10436,1,3,1,0,false,11
+p3-1,battery_11_mos_sensor,Battery 11 MOS,Battery 11,sensor,,10437,1,3,1,0,false,11
+p3-1,battery_11_alarm_binary_sensor,Battery 11 Alarm,Battery 11,binary_sensor,,"10438;10439",1,3,1,0,false,11
+p3-1,battery_11_fault_binary_sensor,Battery 11 Fault,Battery 11,binary_sensor,,"10440;10441",1,3,1,0,false,11
+p3-1,battery_11_software_version_sensor,Battery 11 Software Version,Battery 11,sensor,,10442,7,3,1,0,false,11
+p3-1,battery_11_hardware_version_sensor,Battery 11 Hardware Version,Battery 11,sensor,,10443,7,3,1,0,false,11
+p3-1,battery_12_serial_number_sensor,Battery 12 Serial Number,Battery 12,sensor,,"10450;10451;10452;10453;10454;10455;10456;10457",5,3,1,0,false,12
+p3-1,battery_12_voltage_sensor,Battery 12 Voltage,Battery 12,sensor,V,10458,1,3,1,0,false,12
+p3-1,battery_12_current_sensor,Battery 12 Current,Battery 12,sensor,A,10459,2,3,1,0,false,12
+p3-1,battery_12_temperature_sensor,Battery 12 Temperature,Battery 12,sensor,°C,10460,1,3,1,0,false,12
+p3-1,battery_12_max_cell_temperature_sensor,Battery 12 Max Cell Temperature,Battery 12,sensor,°C,10461,1,3,1,0,false,12
+p3-1,battery_12_min_cell_temperature_sensor,Battery 12 Min Cell Temperature,Battery 12,sensor,°C,10462,1,3,1,0,false,12
+p3-1,battery_12_mos_temperature_sensor,Battery 12 MOS Temperature,Battery 12,sensor,°C,10463,1,3,1,0,false,12
+p3-1,battery_12_sensor,Battery 12,Battery 12,sensor,%,10465,1,3,1,0,false,12
+p3-1,battery_12_soh_sensor,Battery 12 SOH,Battery 12,sensor,%,10466,1,3,1,0,false,12
+p3-1,battery_12_capacity_sensor,Battery 12 Capacity,Battery 12,sensor,Ah,10468,1,3,1,0,false,12
+p3-1,battery_12_imbalance_sensor,Battery 12 Imbalance,Battery 12,sensor,V,"10472;10473",1,3,1,0,false,12
+p3-1,battery_12_max_cell_voltage_sensor,Battery 12 Max Cell Voltage,Battery 12,sensor,V,10472,1,3,1,0,false,12
+p3-1,battery_12_min_cell_voltage_sensor,Battery 12 Min Cell Voltage,Battery 12,sensor,V,10473,1,3,1,0,false,12
+p3-1,battery_12_cycles_sensor,Battery 12 Cycles,Battery 12,sensor,,10474,1,3,1,0,false,12
+p3-1,battery_12_mos_sensor,Battery 12 MOS,Battery 12,sensor,,10475,1,3,1,0,false,12
+p3-1,battery_12_alarm_binary_sensor,Battery 12 Alarm,Battery 12,binary_sensor,,"10476;10477",1,3,1,0,false,12
+p3-1,battery_12_fault_binary_sensor,Battery 12 Fault,Battery 12,binary_sensor,,"10478;10479",1,3,1,0,false,12
+p3-1,battery_12_software_version_sensor,Battery 12 Software Version,Battery 12,sensor,,10480,7,3,1,0,false,12
+p3-1,battery_12_hardware_version_sensor,Battery 12 Hardware Version,Battery 12,sensor,,10481,7,3,1,0,false,12
+p3-1,battery_13_serial_number_sensor,Battery 13 Serial Number,Battery 13,sensor,,"10488;10489;10490;10491;10492;10493;10494;10495",5,3,1,0,false,13
+p3-1,battery_13_voltage_sensor,Battery 13 Voltage,Battery 13,sensor,V,10496,1,3,1,0,false,13
+p3-1,battery_13_current_sensor,Battery 13 Current,Battery 13,sensor,A,10497,2,3,1,0,false,13
+p3-1,battery_13_temperature_sensor,Battery 13 Temperature,Battery 13,sensor,°C,10498,1,3,1,0,false,13
+p3-1,battery_13_max_cell_temperature_sensor,Battery 13 Max Cell Temperature,Battery 13,sensor,°C,10499,1,3,1,0,false,13
+p3-1,battery_13_min_cell_temperature_sensor,Battery 13 Min Cell Temperature,Battery 13,sensor,°C,10500,1,3,1,0,false,13
+p3-1,battery_13_mos_temperature_sensor,Battery 13 MOS Temperature,Battery 13,sensor,°C,10501,1,3,1,0,false,13
+p3-1,battery_13_sensor,Battery 13,Battery 13,sensor,%,10503,1,3,1,0,false,13
+p3-1,battery_13_soh_sensor,Battery 13 SOH,Battery 13,sensor,%,10504,1,3,1,0,false,13
+p3-1,battery_13_capacity_sensor,Battery 13 Capacity,Battery 13,sensor,Ah,10506,1,3,1,0,false,13
+p3-1,battery_13_imbalance_sensor,Battery 13 Imbalance,Battery 13,sensor,V,"10510;10511",1,3,1,0,false,13
+p3-1,battery_13_max_cell_voltage_sensor,Battery 13 Max Cell Voltage,Battery 13,sensor,V,10510,1,3,1,0,false,13
+p3-1,battery_13_min_cell_voltage_sensor,Battery 13 Min Cell Voltage,Battery 13,sensor,V,10511,1,3,1,0,false,13
+p3-1,battery_13_cycles_sensor,Battery 13 Cycles,Battery 13,sensor,,10512,1,3,1,0,false,13
+p3-1,battery_13_mos_sensor,Battery 13 MOS,Battery 13,sensor,,10513,1,3,1,0,false,13
+p3-1,battery_13_alarm_binary_sensor,Battery 13 Alarm,Battery 13,binary_sensor,,"10514;10515",1,3,1,0,false,13
+p3-1,battery_13_fault_binary_sensor,Battery 13 Fault,Battery 13,binary_sensor,,"10516;10517",1,3,1,0,false,13
+p3-1,battery_13_software_version_sensor,Battery 13 Software Version,Battery 13,sensor,,10518,7,3,1,0,false,13
+p3-1,battery_13_hardware_version_sensor,Battery 13 Hardware Version,Battery 13,sensor,,10519,7,3,1,0,false,13
+p3-1,battery_14_serial_number_sensor,Battery 14 Serial Number,Battery 14,sensor,,"10526;10527;10528;10529;10530;10531;10532;10533",5,3,1,0,false,14
+p3-1,battery_14_voltage_sensor,Battery 14 Voltage,Battery 14,sensor,V,10534,1,3,1,0,false,14
+p3-1,battery_14_current_sensor,Battery 14 Current,Battery 14,sensor,A,10535,2,3,1,0,false,14
+p3-1,battery_14_temperature_sensor,Battery 14 Temperature,Battery 14,sensor,°C,10536,1,3,1,0,false,14
+p3-1,battery_14_max_cell_temperature_sensor,Battery 14 Max Cell Temperature,Battery 14,sensor,°C,10537,1,3,1,0,false,14
+p3-1,battery_14_min_cell_temperature_sensor,Battery 14 Min Cell Temperature,Battery 14,sensor,°C,10538,1,3,1,0,false,14
+p3-1,battery_14_mos_temperature_sensor,Battery 14 MOS Temperature,Battery 14,sensor,°C,10539,1,3,1,0,false,14
+p3-1,battery_14_sensor,Battery 14,Battery 14,sensor,%,10541,1,3,1,0,false,14
+p3-1,battery_14_soh_sensor,Battery 14 SOH,Battery 14,sensor,%,10542,1,3,1,0,false,14
+p3-1,battery_14_capacity_sensor,Battery 14 Capacity,Battery 14,sensor,Ah,10544,1,3,1,0,false,14
+p3-1,battery_14_imbalance_sensor,Battery 14 Imbalance,Battery 14,sensor,V,"10548;10549",1,3,1,0,false,14
+p3-1,battery_14_max_cell_voltage_sensor,Battery 14 Max Cell Voltage,Battery 14,sensor,V,10548,1,3,1,0,false,14
+p3-1,battery_14_min_cell_voltage_sensor,Battery 14 Min Cell Voltage,Battery 14,sensor,V,10549,1,3,1,0,false,14
+p3-1,battery_14_cycles_sensor,Battery 14 Cycles,Battery 14,sensor,,10550,1,3,1,0,false,14
+p3-1,battery_14_mos_sensor,Battery 14 MOS,Battery 14,sensor,,10551,1,3,1,0,false,14
+p3-1,battery_14_alarm_binary_sensor,Battery 14 Alarm,Battery 14,binary_sensor,,"10552;10553",1,3,1,0,false,14
+p3-1,battery_14_fault_binary_sensor,Battery 14 Fault,Battery 14,binary_sensor,,"10554;10555",1,3,1,0,false,14
+p3-1,battery_14_software_version_sensor,Battery 14 Software Version,Battery 14,sensor,,10556,7,3,1,0,false,14
+p3-1,battery_14_hardware_version_sensor,Battery 14 Hardware Version,Battery 14,sensor,,10557,7,3,1,0,false,14
+p3-1,battery_15_serial_number_sensor,Battery 15 Serial Number,Battery 15,sensor,,"10564;10565;10566;10567;10568;10569;10570;10571",5,3,1,0,false,15
+p3-1,battery_15_voltage_sensor,Battery 15 Voltage,Battery 15,sensor,V,10572,1,3,1,0,false,15
+p3-1,battery_15_current_sensor,Battery 15 Current,Battery 15,sensor,A,10573,2,3,1,0,false,15
+p3-1,battery_15_temperature_sensor,Battery 15 Temperature,Battery 15,sensor,°C,10574,1,3,1,0,false,15
+p3-1,battery_15_max_cell_temperature_sensor,Battery 15 Max Cell Temperature,Battery 15,sensor,°C,10575,1,3,1,0,false,15
+p3-1,battery_15_min_cell_temperature_sensor,Battery 15 Min Cell Temperature,Battery 15,sensor,°C,10576,1,3,1,0,false,15
+p3-1,battery_15_mos_temperature_sensor,Battery 15 MOS Temperature,Battery 15,sensor,°C,10577,1,3,1,0,false,15
+p3-1,battery_15_sensor,Battery 15,Battery 15,sensor,%,10579,1,3,1,0,false,15
+p3-1,battery_15_soh_sensor,Battery 15 SOH,Battery 15,sensor,%,10580,1,3,1,0,false,15
+p3-1,battery_15_capacity_sensor,Battery 15 Capacity,Battery 15,sensor,Ah,10582,1,3,1,0,false,15
+p3-1,battery_15_imbalance_sensor,Battery 15 Imbalance,Battery 15,sensor,V,"10586;10587",1,3,1,0,false,15
+p3-1,battery_15_max_cell_voltage_sensor,Battery 15 Max Cell Voltage,Battery 15,sensor,V,10586,1,3,1,0,false,15
+p3-1,battery_15_min_cell_voltage_sensor,Battery 15 Min Cell Voltage,Battery 15,sensor,V,10587,1,3,1,0,false,15
+p3-1,battery_15_cycles_sensor,Battery 15 Cycles,Battery 15,sensor,,10588,1,3,1,0,false,15
+p3-1,battery_15_mos_sensor,Battery 15 MOS,Battery 15,sensor,,10589,1,3,1,0,false,15
+p3-1,battery_15_alarm_binary_sensor,Battery 15 Alarm,Battery 15,binary_sensor,,"10590;10591",1,3,1,0,false,15
+p3-1,battery_15_fault_binary_sensor,Battery 15 Fault,Battery 15,binary_sensor,,"10592;10593",1,3,1,0,false,15
+p3-1,battery_15_software_version_sensor,Battery 15 Software Version,Battery 15,sensor,,10594,7,3,1,0,false,15
+p3-1,battery_15_hardware_version_sensor,Battery 15 Hardware Version,Battery 15,sensor,,10595,7,3,1,0,false,15
+p3-1,battery_16_serial_number_sensor,Battery 16 Serial Number,Battery 16,sensor,,"10602;10603;10604;10605;10606;10607;10608;10609",5,3,1,0,false,16
+p3-1,battery_16_voltage_sensor,Battery 16 Voltage,Battery 16,sensor,V,10610,1,3,1,0,false,16
+p3-1,battery_16_current_sensor,Battery 16 Current,Battery 16,sensor,A,10611,2,3,1,0,false,16
+p3-1,battery_16_temperature_sensor,Battery 16 Temperature,Battery 16,sensor,°C,10612,1,3,1,0,false,16
+p3-1,battery_16_max_cell_temperature_sensor,Battery 16 Max Cell Temperature,Battery 16,sensor,°C,10613,1,3,1,0,false,16
+p3-1,battery_16_min_cell_temperature_sensor,Battery 16 Min Cell Temperature,Battery 16,sensor,°C,10614,1,3,1,0,false,16
+p3-1,battery_16_mos_temperature_sensor,Battery 16 MOS Temperature,Battery 16,sensor,°C,10615,1,3,1,0,false,16
+p3-1,battery_16_sensor,Battery 16,Battery 16,sensor,%,10617,1,3,1,0,false,16
+p3-1,battery_16_soh_sensor,Battery 16 SOH,Battery 16,sensor,%,10618,1,3,1,0,false,16
+p3-1,battery_16_capacity_sensor,Battery 16 Capacity,Battery 16,sensor,Ah,10620,1,3,1,0,false,16
+p3-1,battery_16_imbalance_sensor,Battery 16 Imbalance,Battery 16,sensor,V,"10624;10625",1,3,1,0,false,16
+p3-1,battery_16_max_cell_voltage_sensor,Battery 16 Max Cell Voltage,Battery 16,sensor,V,10624,1,3,1,0,false,16
+p3-1,battery_16_min_cell_voltage_sensor,Battery 16 Min Cell Voltage,Battery 16,sensor,V,10625,1,3,1,0,false,16
+p3-1,battery_16_cycles_sensor,Battery 16 Cycles,Battery 16,sensor,,10626,1,3,1,0,false,16
+p3-1,battery_16_mos_sensor,Battery 16 MOS,Battery 16,sensor,,10627,1,3,1,0,false,16
+p3-1,battery_16_alarm_binary_sensor,Battery 16 Alarm,Battery 16,binary_sensor,,"10628;10629",1,3,1,0,false,16
+p3-1,battery_16_fault_binary_sensor,Battery 16 Fault,Battery 16,binary_sensor,,"10630;10631",1,3,1,0,false,16
+p3-1,battery_16_software_version_sensor,Battery 16 Software Version,Battery 16,sensor,,10632,7,3,1,0,false,16
+p3-1,battery_16_hardware_version_sensor,Battery 16 Hardware Version,Battery 16,sensor,,10633,7,3,1,0,false,16
+p3-1,battery_17_serial_number_sensor,Battery 17 Serial Number,Battery 17,sensor,,"10640;10641;10642;10643;10644;10645;10646;10647",5,3,1,0,false,17
+p3-1,battery_17_voltage_sensor,Battery 17 Voltage,Battery 17,sensor,V,10648,1,3,1,0,false,17
+p3-1,battery_17_current_sensor,Battery 17 Current,Battery 17,sensor,A,10649,2,3,1,0,false,17
+p3-1,battery_17_temperature_sensor,Battery 17 Temperature,Battery 17,sensor,°C,10650,1,3,1,0,false,17
+p3-1,battery_17_max_cell_temperature_sensor,Battery 17 Max Cell Temperature,Battery 17,sensor,°C,10651,1,3,1,0,false,17
+p3-1,battery_17_min_cell_temperature_sensor,Battery 17 Min Cell Temperature,Battery 17,sensor,°C,10652,1,3,1,0,false,17
+p3-1,battery_17_mos_temperature_sensor,Battery 17 MOS Temperature,Battery 17,sensor,°C,10653,1,3,1,0,false,17
+p3-1,battery_17_sensor,Battery 17,Battery 17,sensor,%,10655,1,3,1,0,false,17
+p3-1,battery_17_soh_sensor,Battery 17 SOH,Battery 17,sensor,%,10656,1,3,1,0,false,17
+p3-1,battery_17_capacity_sensor,Battery 17 Capacity,Battery 17,sensor,Ah,10658,1,3,1,0,false,17
+p3-1,battery_17_imbalance_sensor,Battery 17 Imbalance,Battery 17,sensor,V,"10662;10663",1,3,1,0,false,17
+p3-1,battery_17_max_cell_voltage_sensor,Battery 17 Max Cell Voltage,Battery 17,sensor,V,10662,1,3,1,0,false,17
+p3-1,battery_17_min_cell_voltage_sensor,Battery 17 Min Cell Voltage,Battery 17,sensor,V,10663,1,3,1,0,false,17
+p3-1,battery_17_cycles_sensor,Battery 17 Cycles,Battery 17,sensor,,10664,1,3,1,0,false,17
+p3-1,battery_17_mos_sensor,Battery 17 MOS,Battery 17,sensor,,10665,1,3,1,0,false,17
+p3-1,battery_17_alarm_binary_sensor,Battery 17 Alarm,Battery 17,binary_sensor,,"10666;10667",1,3,1,0,false,17
+p3-1,battery_17_fault_binary_sensor,Battery 17 Fault,Battery 17,binary_sensor,,"10668;10669",1,3,1,0,false,17
+p3-1,battery_17_software_version_sensor,Battery 17 Software Version,Battery 17,sensor,,10670,7,3,1,0,false,17
+p3-1,battery_17_hardware_version_sensor,Battery 17 Hardware Version,Battery 17,sensor,,10671,7,3,1,0,false,17
+p3-1,battery_18_serial_number_sensor,Battery 18 Serial Number,Battery 18,sensor,,"10678;10679;10680;10681;10682;10683;10684;10685",5,3,1,0,false,18
+p3-1,battery_18_voltage_sensor,Battery 18 Voltage,Battery 18,sensor,V,10686,1,3,1,0,false,18
+p3-1,battery_18_current_sensor,Battery 18 Current,Battery 18,sensor,A,10687,2,3,1,0,false,18
+p3-1,battery_18_temperature_sensor,Battery 18 Temperature,Battery 18,sensor,°C,10688,1,3,1,0,false,18
+p3-1,battery_18_max_cell_temperature_sensor,Battery 18 Max Cell Temperature,Battery 18,sensor,°C,10689,1,3,1,0,false,18
+p3-1,battery_18_min_cell_temperature_sensor,Battery 18 Min Cell Temperature,Battery 18,sensor,°C,10690,1,3,1,0,false,18
+p3-1,battery_18_mos_temperature_sensor,Battery 18 MOS Temperature,Battery 18,sensor,°C,10691,1,3,1,0,false,18
+p3-1,battery_18_sensor,Battery 18,Battery 18,sensor,%,10693,1,3,1,0,false,18
+p3-1,battery_18_soh_sensor,Battery 18 SOH,Battery 18,sensor,%,10694,1,3,1,0,false,18
+p3-1,battery_18_capacity_sensor,Battery 18 Capacity,Battery 18,sensor,Ah,10696,1,3,1,0,false,18
+p3-1,battery_18_imbalance_sensor,Battery 18 Imbalance,Battery 18,sensor,V,"10700;10701",1,3,1,0,false,18
+p3-1,battery_18_max_cell_voltage_sensor,Battery 18 Max Cell Voltage,Battery 18,sensor,V,10700,1,3,1,0,false,18
+p3-1,battery_18_min_cell_voltage_sensor,Battery 18 Min Cell Voltage,Battery 18,sensor,V,10701,1,3,1,0,false,18
+p3-1,battery_18_cycles_sensor,Battery 18 Cycles,Battery 18,sensor,,10702,1,3,1,0,false,18
+p3-1,battery_18_mos_sensor,Battery 18 MOS,Battery 18,sensor,,10703,1,3,1,0,false,18
+p3-1,battery_18_alarm_binary_sensor,Battery 18 Alarm,Battery 18,binary_sensor,,"10704;10705",1,3,1,0,false,18
+p3-1,battery_18_fault_binary_sensor,Battery 18 Fault,Battery 18,binary_sensor,,"10706;10707",1,3,1,0,false,18
+p3-1,battery_18_software_version_sensor,Battery 18 Software Version,Battery 18,sensor,,10708,7,3,1,0,false,18
+p3-1,battery_18_hardware_version_sensor,Battery 18 Hardware Version,Battery 18,sensor,,10709,7,3,1,0,false,18
+p3-1,battery_19_serial_number_sensor,Battery 19 Serial Number,Battery 19,sensor,,"10716;10717;10718;10719;10720;10721;10722;10723",5,3,1,0,false,19
+p3-1,battery_19_voltage_sensor,Battery 19 Voltage,Battery 19,sensor,V,10724,1,3,1,0,false,19
+p3-1,battery_19_current_sensor,Battery 19 Current,Battery 19,sensor,A,10725,2,3,1,0,false,19
+p3-1,battery_19_temperature_sensor,Battery 19 Temperature,Battery 19,sensor,°C,10726,1,3,1,0,false,19
+p3-1,battery_19_max_cell_temperature_sensor,Battery 19 Max Cell Temperature,Battery 19,sensor,°C,10727,1,3,1,0,false,19
+p3-1,battery_19_min_cell_temperature_sensor,Battery 19 Min Cell Temperature,Battery 19,sensor,°C,10728,1,3,1,0,false,19
+p3-1,battery_19_mos_temperature_sensor,Battery 19 MOS Temperature,Battery 19,sensor,°C,10729,1,3,1,0,false,19
+p3-1,battery_19_sensor,Battery 19,Battery 19,sensor,%,10731,1,3,1,0,false,19
+p3-1,battery_19_soh_sensor,Battery 19 SOH,Battery 19,sensor,%,10732,1,3,1,0,false,19
+p3-1,battery_19_capacity_sensor,Battery 19 Capacity,Battery 19,sensor,Ah,10734,1,3,1,0,false,19
+p3-1,battery_19_imbalance_sensor,Battery 19 Imbalance,Battery 19,sensor,V,"10738;10739",1,3,1,0,false,19
+p3-1,battery_19_max_cell_voltage_sensor,Battery 19 Max Cell Voltage,Battery 19,sensor,V,10738,1,3,1,0,false,19
+p3-1,battery_19_min_cell_voltage_sensor,Battery 19 Min Cell Voltage,Battery 19,sensor,V,10739,1,3,1,0,false,19
+p3-1,battery_19_cycles_sensor,Battery 19 Cycles,Battery 19,sensor,,10740,1,3,1,0,false,19
+p3-1,battery_19_mos_sensor,Battery 19 MOS,Battery 19,sensor,,10741,1,3,1,0,false,19
+p3-1,battery_19_alarm_binary_sensor,Battery 19 Alarm,Battery 19,binary_sensor,,"10742;10743",1,3,1,0,false,19
+p3-1,battery_19_fault_binary_sensor,Battery 19 Fault,Battery 19,binary_sensor,,"10744;10745",1,3,1,0,false,19
+p3-1,battery_19_software_version_sensor,Battery 19 Software Version,Battery 19,sensor,,10746,7,3,1,0,false,19
+p3-1,battery_19_hardware_version_sensor,Battery 19 Hardware Version,Battery 19,sensor,,10747,7,3,1,0,false,19
+p3-1,battery_20_serial_number_sensor,Battery 20 Serial Number,Battery 20,sensor,,"10754;10755;10756;10757;10758;10759;10760;10761",5,3,1,0,false,20
+p3-1,battery_20_voltage_sensor,Battery 20 Voltage,Battery 20,sensor,V,10762,1,3,1,0,false,20
+p3-1,battery_20_current_sensor,Battery 20 Current,Battery 20,sensor,A,10763,2,3,1,0,false,20
+p3-1,battery_20_temperature_sensor,Battery 20 Temperature,Battery 20,sensor,°C,10764,1,3,1,0,false,20
+p3-1,battery_20_max_cell_temperature_sensor,Battery 20 Max Cell Temperature,Battery 20,sensor,°C,10765,1,3,1,0,false,20
+p3-1,battery_20_min_cell_temperature_sensor,Battery 20 Min Cell Temperature,Battery 20,sensor,°C,10766,1,3,1,0,false,20
+p3-1,battery_20_mos_temperature_sensor,Battery 20 MOS Temperature,Battery 20,sensor,°C,10767,1,3,1,0,false,20
+p3-1,battery_20_sensor,Battery 20,Battery 20,sensor,%,10769,1,3,1,0,false,20
+p3-1,battery_20_soh_sensor,Battery 20 SOH,Battery 20,sensor,%,10770,1,3,1,0,false,20
+p3-1,battery_20_capacity_sensor,Battery 20 Capacity,Battery 20,sensor,Ah,10772,1,3,1,0,false,20
+p3-1,battery_20_imbalance_sensor,Battery 20 Imbalance,Battery 20,sensor,V,"10776;10777",1,3,1,0,false,20
+p3-1,battery_20_max_cell_voltage_sensor,Battery 20 Max Cell Voltage,Battery 20,sensor,V,10776,1,3,1,0,false,20
+p3-1,battery_20_min_cell_voltage_sensor,Battery 20 Min Cell Voltage,Battery 20,sensor,V,10777,1,3,1,0,false,20
+p3-1,battery_20_cycles_sensor,Battery 20 Cycles,Battery 20,sensor,,10778,1,3,1,0,false,20
+p3-1,battery_20_mos_sensor,Battery 20 MOS,Battery 20,sensor,,10779,1,3,1,0,false,20
+p3-1,battery_20_alarm_binary_sensor,Battery 20 Alarm,Battery 20,binary_sensor,,"10780;10781",1,3,1,0,false,20
+p3-1,battery_20_fault_binary_sensor,Battery 20 Fault,Battery 20,binary_sensor,,"10782;10783",1,3,1,0,false,20
+p3-1,battery_20_software_version_sensor,Battery 20 Software Version,Battery 20,sensor,,10784,7,3,1,0,false,20
+p3-1,battery_20_hardware_version_sensor,Battery 20 Hardware Version,Battery 20,sensor,,10785,7,3,1,0,false,20

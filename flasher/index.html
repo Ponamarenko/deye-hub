@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deye Hub ESP32 Flasher</title>
+    <link rel="stylesheet" href="src/css/style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>Deye Hub ESP32 Flasher</h1>
+            <p>Прошивка ESP32-S3 и ESP32-H2 через браузер</p>
+        </header>
+
+        <main class="main">
+            <div class="card">
+                <h2>Выбор устройства</h2>
+                <div class="device-selection">
+                    <label class="device-option">
+                        <input type="radio" name="device" value="esp32-s3" checked>
+                        <div class="device-info">
+                            <h3>ESP32-S3 SuperMini</h3>
+                            <p>Основное устройство для мониторинга инверторов</p>
+                        </div>
+                    </label>
+                    <label class="device-option">
+                        <input type="radio" name="device" value="esp32-h2">
+                        <div class="device-info">
+                            <h3>ESP32-H2 SuperMini</h3>
+                            <p>Для Zigbee автоматизации</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Выбор прошивки</h2>
+                <div class="firmware-selection">
+                    <div class="firmware-option">
+                        <input type="radio" name="firmware" value="stable" checked>
+                        <label for="stable">
+                            <h3>Стабильная версия</h3>
+                            <p>v1.0.0 - Рекомендуется для повседневного использования</p>
+                            <small>Размер: 2.1 MB</small>
+                        </label>
+                    </div>
+                    <div class="firmware-option">
+                        <input type="radio" name="firmware" value="beta">
+                        <label for="beta">
+                            <h3>Бета версия</h3>
+                            <p>v1.1.0-beta - Новые функции, возможны ошибки</p>
+                            <small>Размер: 2.2 MB</small>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Подключение устройства</h2>
+                <div class="connection-steps">
+                    <div class="step active">
+                        <div class="step-number">1</div>
+                        <div class="step-content">
+                            <h3>Подключите ESP32</h3>
+                            <p>Подключите устройство к компьютеру через USB-C</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">2</div>
+                        <div class="step-content">
+                            <h3>Разрешите доступ</h3>
+                            <p>Разрешите браузеру доступ к устройству</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">3</div>
+                        <div class="step-content">
+                            <h3>Начните прошивку</h3>
+                            <p>Нажмите "Начать прошивку" для обновления</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Действия</h2>
+                <div class="actions">
+                    <button id="connectBtn" class="btn btn-primary">Подключиться</button>
+                    <button id="flashBtn" class="btn btn-success" disabled>Начать прошивку</button>
+                    <button id="verifyBtn" class="btn btn-secondary" disabled>Проверить</button>
+                    <button id="resetBtn" class="btn btn-warning" disabled>Сбросить</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Состояние</h2>
+                <div class="status">
+                    <div class="status-item">
+                        <span class="status-label">Устройство:</span>
+                        <span id="deviceStatus" class="status-value">Не подключено</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Прошивка:</span>
+                        <span id="firmwareStatus" class="status-value">Не выбрана</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Прогресс:</span>
+                        <span id="progressStatus" class="status-value">0%</span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div id="progressFill" class="progress-fill"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Лог</h2>
+                <div id="log" class="log">
+                    <div class="log-entry log-info">Ожидание подключения устройства...</div>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <p>&copy; 2024 Deye Hub. MIT License.</p>
+        </footer>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/esptool-js/1.3.0/esptool.min.js"></script>
+    <script src="src/js/app.js"></script>
+</body>
+</html>

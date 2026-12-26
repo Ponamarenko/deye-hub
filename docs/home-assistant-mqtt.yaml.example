@@ -1,0 +1,23 @@
+# Пример для Home Assistant (configuration.yaml). Файл НЕ входит в прошивку.
+# Логгер опрашивает только Deye Hub; HA читает MQTT-топик платы.
+# Структура telemetry: deye/<device_id>/telemetry (JSON из /api/live и MQTT).
+mqtt:
+  sensor:
+    - name: "Deye PV Power"
+      unique_id: deye_pv_power
+      state_topic: "deye/DEYE/telemetry"
+      value_template: "{{ value_json.pv.pv1_power | default(value_json.pv_power, true) }}"
+      unit_of_measurement: "W"
+      device_class: power
+    - name: "Deye Battery SOC"
+      unique_id: deye_battery_soc
+      state_topic: "deye/DEYE/telemetry"
+      value_template: "{{ value_json.battery.soc | default(value_json.battery_soc, true) }}"
+      unit_of_measurement: "%"
+      device_class: battery
+    - name: "Deye Grid Power"
+      unique_id: deye_grid_power
+      state_topic: "deye/DEYE/telemetry"
+      value_template: "{{ value_json.grid.grid_power | default(value_json.grid_power, true) }}"
+      unit_of_measurement: "W"
+      device_class: power

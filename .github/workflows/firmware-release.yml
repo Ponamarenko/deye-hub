@@ -1,0 +1,110 @@
+name: ESP32-S3 OTA release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (for example v1.4.3-firmware)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify tag matches firmware version
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          tag = os.environ["RELEASE_TAG"]
+          m = re.fullmatch(r"v(\d+\.\d+\.\d+)-firmware", tag)
+          if not m:
+              sys.exit("tag must look like v1.2.3-firmware, got " + tag)
+          want = m.group(1)
+          header = re.search(r'#define DEYE_HUB_VERSION "([^"]+)"', open("firmware/include/version.h").read())
+          found = {"version.h": header and header.group(1)}
+          bad = {k: v for k, v in found.items() if v != want}
+          if bad:
+              sys.exit("version mismatch with tag %s: %s" % (tag, bad))
+          print("Tag and firmware version agree:", want)
+          PY
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+      - name: Install libsodium development headers (OTA signature host test)
+        run: sudo apt-get update && sudo apt-get install -y libsodium-dev
+      - name: Run host logic tests before publishing
+        run: CXX=g++ bash firmware/test/host/run.sh
+      - name: Build OTA application image
+        working-directory: firmware
+        run: pio run -e esp32-s3-supermini
+      - name: Verify rollback-enabled bootloader SDK config
+        run: |
+          SDKCONFIG="$HOME/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32s3/sdkconfig"
+          test -f "$SDKCONFIG"
+          grep -qx 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' "$SDKCONFIG"
+          echo "Bootloader application rollback is enabled in the pinned Arduino ESP32 SDK."
+      - name: Prepare OTA asset and checksum
+        run: |
+          mkdir -p release/USB_RECOVERY
+          cp firmware/.pio/build/esp32-s3-supermini/firmware.bin release/firmware.bin
+          cp bootloader.bin release/USB_RECOVERY/bootloader.bin
+          cp partitions.bin release/USB_RECOVERY/partitions.bin
+          cp release/firmware.bin release/USB_RECOVERY/firmware.bin
+          (cd release && zip -qr USB_RECOVERY.zip USB_RECOVERY)
+          cd release
+          sha256sum firmware.bin > SHA256SUMS.txt
+          FIRMWARE_SHA=$(sha256sum firmware.bin | cut -d' ' -f1)
+          FIRMWARE_SIZE=$(stat -c%s firmware.bin)
+          cat > manifest.json <<MANIFEST
+          {
+            "version": "${{ env.RELEASE_TAG }}",
+            "url": "https://github.com/Ponamarenko/deye-hub/releases/download/${{ env.RELEASE_TAG }}/firmware.bin",
+            "sha256": "$FIRMWARE_SHA",
+            "size": $FIRMWARE_SIZE,
+            "notes": "See FLASH_RU.md"
+          }
+          MANIFEST
+          sed "s/@TAG@/${RELEASE_TAG}/g" ../docs/FLASH_RU.template.md > FLASH_RU.md
+      - name: Publish OTA firmware to deye-hub
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Deye Hub ${{ env.RELEASE_TAG }}"
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: false
+          body_path: RELEASE_NOTES.md
+          files: |
+            release/firmware.bin
+            release/SHA256SUMS.txt
+            release/USB_RECOVERY.zip
+            release/FLASH_RU.md
+            release/manifest.json
+          repo: Ponamarenko/deye-hub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sign manifest and upload detached signature (optional)
+        env:
+          DEYE_OTA_SIGNING_KEY_B64: ${{ secrets.DEYE_OTA_SIGNING_KEY_B64 }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$DEYE_OTA_SIGNING_KEY_B64" ]; then
+            echo "DEYE_OTA_SIGNING_KEY_B64 secret not set; skipping manifest signing (firmware stays fail-closed)"
+            exit 0
+          fi
+          python -m pip install --quiet pynacl
+          python3 firmware/tools/sign_manifest.py release/manifest.json > release/manifest.json.sig
+          gh release upload "${RELEASE_TAG}" release/manifest.json.sig --repo Ponamarenko/deye-hub --clobber

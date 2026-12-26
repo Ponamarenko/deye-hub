@@ -1,0 +1,75 @@
+address_dec,address_hex,name_fw,name_app,type,scale,unit,access,category,description
+108,0x006C,max_charge_a,battery_max_charging_current,UINT16,1,A,R/W,Battery Settings,Max battery charge current (0-240A)
+109,0x006D,max_discharge_a,battery_max_discharging_current,UINT16,1,A,R/W,Battery Settings,Max battery discharge current (0-240A)
+126,0x007E,gen_charge_a,generator_charge_current,UINT16,1,A,R/W,Battery Settings,Generator charge current
+127,0x007F,gen_charge_en,generator_charge,UINT16,1,,R/W,Battery Settings,Generator charge enable (0/1)
+128,0x0080,grid_charge_a,grid_charge_current,UINT16,1,A,R/W,Battery Settings,Grid charge current
+130,0x0082,grid_charge_en,grid_charge,UINT16,1,,R/W,Battery Settings,Grid charge enable (0/1)
+142,0x008E,work_mode,work_mode,UINT16,1,,R/W,Work Mode,0=Selling First, 1=Zero Export to Load, 2=Zero Export to CT
+145,0x0091,solar_sell,solar_sell,UINT16,1,,R/W,Work Mode,Solar sell enable (0/1)
+146,0x0092,tou_enabled,time_of_use,UINT16,1,,R/W,TOU,TOU bitmask: Bit0=enable, Bits1-6=Mon-Sun, 255=all days
+148,0x0094,tou1_start,tou_1_start,UINT16,1,HHMM,R/W,TOU,TOU slot 1 start time (HH*100+MM)
+149,0x0095,tou2_start,tou_2_start,UINT16,1,HHMM,R/W,TOU,TOU slot 2 start time
+150,0x0096,tou3_start,tou_3_start,UINT16,1,HHMM,R/W,TOU,TOU slot 3 start time
+151,0x0097,tou4_start,tou_4_start,UINT16,1,HHMM,R/W,TOU,TOU slot 4 start time
+152,0x0098,tou5_start,tou_5_start,UINT16,1,HHMM,R/W,TOU,TOU slot 5 start time
+153,0x0099,tou6_start,tou_6_start,UINT16,1,HHMM,R/W,TOU,TOU slot 6 start time
+154,0x009A,tou1_power,tou_1_power,UINT16,1,W,R/W,TOU,TOU slot 1 power target
+155,0x009B,tou2_power,tou_2_power,UINT16,1,W,R/W,TOU,TOU slot 2 power target
+156,0x009C,tou3_power,tou_3_power,UINT16,1,W,R/W,TOU,TOU slot 3 power target
+157,0x009D,tou4_power,tou_4_power,UINT16,1,W,R/W,TOU,TOU slot 4 power target
+158,0x009E,tou5_power,tou_5_power,UINT16,1,W,R/W,TOU,TOU slot 5 power target
+159,0x009F,tou6_power,tou_6_power,UINT16,1,W,R/W,TOU,TOU slot 6 power target
+166,0x00A6,tou1_soc,tou_1_battery,UINT16,1,%,R/W,TOU,TOU slot 1 target SOC
+167,0x00A7,tou2_soc,tou_2_battery,UINT16,1,%,R/W,TOU,TOU slot 2 target SOC
+168,0x00A8,tou3_soc,tou_3_battery,UINT16,1,%,R/W,TOU,TOU slot 3 target SOC
+169,0x00A9,tou4_soc,tou_4_battery,UINT16,1,%,R/W,TOU,TOU slot 4 target SOC
+170,0x00AA,tou5_soc,tou_5_battery,UINT16,1,%,R/W,TOU,TOU slot 5 target SOC
+171,0x00AB,tou6_soc,tou_6_battery,UINT16,1,%,R/W,TOU,TOU slot 6 target SOC
+172,0x00AC,tou1_grid_charge,tou_1_grid_charge,UINT16,1,,R/W,TOU,TOU slot 1 grid charge enable (0/1)
+173,0x00AD,tou2_grid_charge,tou_2_grid_charge,UINT16,1,,R/W,TOU,TOU slot 2 grid charge enable
+174,0x00AE,tou3_grid_charge,tou_3_grid_charge,UINT16,1,,R/W,TOU,TOU slot 3 grid charge enable
+175,0x00AF,tou4_grid_charge,tou_4_grid_charge,UINT16,1,,R/W,TOU,TOU slot 4 grid charge enable
+176,0x00B0,tou5_grid_charge,tou_5_grid_charge,UINT16,1,,R/W,TOU,TOU slot 5 grid charge enable
+177,0x00B1,tou6_grid_charge,tou_6_grid_charge,UINT16,1,,R/W,TOU,TOU slot 6 grid charge enable
+500,0x01F4,running_status,state,UINT16,1,,R,Status,0=Standby, 1=SelfCheck, 2=Normal, 3=Alarm, 4=Fault
+529,0x0211,pv_today_kwh,pv_today,UINT16,0.1,kWh,R,PV,PV generation today
+534,0x0216-0x0217,pv_total_kwh,pv_total,UINT32,0.1,kWh,R,PV,Total PV generation (hi<<16|lo)*0.1
+540,0x021C,dc_temp_c,temp_dc,INT16,0.1,°C,R,Temperature,DC heatsink temp: (raw-1000)*0.1
+541,0x021D,ac_temp_c,temp_ac,INT16,0.1,°C,R,Temperature,AC heatsink temp: (raw-1000)*0.1
+586,0x024A,battery_temp_c,battery_temp,INT16,0.1,°C,R,Battery,Battery temp: (raw-1000)*0.1
+587,0x024B,battery_voltage_v,battery_voltage,UINT16,0.01,V,R,Battery,Battery voltage
+588,0x024C,battery_soc,soc,UINT16,1,%,R,Battery,Battery State of Charge
+590,0x024E,battery_power_w,battery_power,INT16,1,W,R,Battery,Battery power (+ discharge, - charge)
+591,0x024F,battery_current_a,battery_current,INT16,0.01,A,R,Battery,Battery current
+598,0x0256,grid_l1_v,grid_l1_voltage,UINT16,0.1,V,R,Grid,Grid L1 voltage
+599,0x0257,grid_l2_v,grid_l2_voltage,UINT16,0.1,V,R,Grid,Grid L2 voltage
+600,0x0258,grid_l3_v,grid_l3_voltage,UINT16,0.1,V,R,Grid,Grid L3 voltage
+609,0x0261,grid_freq_hz,grid_frequency,UINT16,0.01,Hz,R,Grid,Grid frequency
+616,0x0268,ct_l1_w,grid_ct_l1_power,INT16,1,W,R,Grid,CT L1 power (+ import, - export)
+617,0x0269,ct_l2_w,grid_ct_l2_power,INT16,1,W,R,Grid,CT L2 power
+618,0x026A,ct_l3_w,grid_ct_l3_power,INT16,1,W,R,Grid,CT L3 power
+619,0x026B,ct_total_w,grid_ct_total_power,INT16,1,W,R,Grid,CT total power (+ import, - export)
+622,0x026E,grid_l1_w,grid_l1_power,INT16,1,W,R,Grid,Grid terminal L1 power
+623,0x026F,grid_l2_w,grid_l2_power,INT16,1,W,R,Grid,Grid terminal L2 power
+624,0x0270,grid_l3_w,grid_l3_power,INT16,1,W,R,Grid,Grid terminal L3 power
+625,0x0271,grid_total_w,grid_total_power,INT16,1,W,R,Grid,Grid terminal total power
+644,0x0284,load_l1_v,load_l1_voltage,UINT16,0.1,V,R,Load,Load/Backup L1 voltage
+645,0x0285,load_l2_v,load_l2_voltage,UINT16,0.1,V,R,Load,Load/Backup L2 voltage
+646,0x0286,load_l3_v,load_l3_voltage,UINT16,0.1,V,R,Load,Load/Backup L3 voltage
+650,0x028A,load_l1_w,load_l1_power,INT16,1,W,R,Load,Load L1 power
+651,0x028B,load_l2_w,load_l2_power,INT16,1,W,R,Load,Load L2 power
+652,0x028C,load_l3_w,load_l3_power,INT16,1,W,R,Load,Load L3 power
+653,0x028D,load_total_w,load_total_power,INT16,1,W,R,Load,Load total power
+664,0x0298,gen_l1_w,gen_l1_power,INT16,1,W,R,Generator,Generator L1 power
+665,0x0299,gen_l2_w,gen_l2_power,INT16,1,W,R,Generator,Generator L2 power
+666,0x029A,gen_l3_w,gen_l3_power,INT16,1,W,R,Generator,Generator L3 power
+667,0x029B,gen_total_w,gen_total_power,INT16,1,W,R,Generator,Generator total power
+672,0x02A0,pv1_w,pv1_power,UINT16,1,W,R,PV,PV1 power
+673,0x02A1,pv2_w,pv2_power,UINT16,1,W,R,PV,PV2 power
+674,0x02A2,pv3_w,pv3_power,UINT16,1,W,R,PV,PV3 power (if 4 MPPT)
+675,0x02A3,pv4_w,pv4_power,UINT16,1,W,R,PV,PV4 power (if 4 MPPT)
+676,0x02A4,pv1_v,pv1_voltage,UINT16,0.1,V,R,PV,PV1 voltage
+677,0x02A5,pv1_a,pv1_current,UINT16,0.1,A,R,PV,PV1 current
+678,0x02A6,pv2_v,pv2_voltage,UINT16,0.1,V,R,PV,PV2 voltage
+679,0x02A7,pv2_a,pv2_current,UINT16,0.1,A,R,PV,PV2 current

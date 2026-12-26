@@ -1,0 +1,103 @@
+version: '3.8'
+
+services:
+  # TimescaleDB - база данных для телеметрии
+  timescaledb:
+    image: timescale/timescaledb:latest-pg14
+    container_name: deye-timescaledb
+    environment:
+      POSTGRES_DB: deye_hub
+      POSTGRES_USER: deye_user
+      POSTGRES_PASSWORD: deye_password
+    # Ports NOT exposed externally - only internal network
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deye_user -d deye_hub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - deye-network
+
+  # Mosquitto - MQTT брокер
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: deye-mosquitto
+    # Ports NOT exposed externally - only internal network
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./docker/passwords:/mosquitto/config/passwords
+      - ./docker/acls:/mosquitto/config/acls
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_logs:/mosquitto/log
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "localhost", "-t", "test", "-W", "5"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - deye-network
+
+  # FastAPI - веб-сервер и API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deye-api
+    # Port NOT exposed externally - only via nginx
+    environment:
+      - DATABASE_URL=postgresql://deye_user:deye_password@timescaledb:5432/deye_hub
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=1883
+      - MQTT_USERNAME=deye_user
+      - MQTT_PASSWORD=deye_password
+      - ADMIN_API_KEY=${ADMIN_API_KEY}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://localhost}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    volumes:
+      - ./config:/app/config
+    restart: unless-stopped
+    networks:
+      - deye-network
+
+  # Nginx - обратный прокси с TLS
+  nginx:
+    image: nginx:alpine
+    container_name: deye-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf
+      - ./docker/ssl:/etc/nginx/ssl
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - deye-network
+
+  # Certbot для автоматического получения SSL сертификатов (Let's Encrypt)
+  certbot:
+    image: certbot/certbot:latest
+    container_name: deye-certbot
+    volumes:
+      - ./docker/ssl:/etc/letsencrypt
+      - ./docker/webroot:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
+    networks:
+      - deye-network
+
+volumes:
+  timescaledb_data:
+  mosquitto_data:
+  mosquitto_logs:
+
+networks:
+  deye-network:
+    driver: bridge
